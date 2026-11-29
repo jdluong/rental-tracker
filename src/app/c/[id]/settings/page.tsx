@@ -1,0 +1,36 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { getDb } from "@/db/client";
+import { getCollection } from "@/db/repo";
+import { RenameCollectionForm } from "@/components/CollectionForms";
+
+export default function SettingsPage(props: PageProps<"/c/[id]/settings">) {
+  return (
+    <div className="mx-auto w-full max-w-2xl px-4 py-6">
+      <Suspense fallback={<div className="h-96 animate-pulse rounded-xl bg-slate-100" />}>
+        <Settings {...props} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function Settings({ params }: PageProps<"/c/[id]/settings">) {
+  await connection();
+  const { id } = await params;
+  const db = await getDb();
+  const collection = await getCollection(db, id);
+  if (!collection) notFound();
+  return (
+    <div className="space-y-8">
+      <div>
+        <Link href={`/c/${id}`} className="text-sm text-slate-600 underline">
+          ← Back to {collection.name}
+        </Link>
+        <h1 className="mt-2 text-xl font-semibold text-slate-900">Collection settings</h1>
+      </div>
+      <RenameCollectionForm collectionId={id} name={collection.name} />
+    </div>
+  );
+}
