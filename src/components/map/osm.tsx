@@ -1,0 +1,163 @@
+"use client";
+
+// Fallback map used when no Google Maps key is configured: Leaflet + OpenStreetMap tiles.
+// Lets the app run before any Google setup.
+//
+// This drives Leaflet directly instead of using react-leaflet: Next.js keeps visited pages
+// mounted and re-runs their effects when they are shown again, and react-leaflet then tries to
+// reuse a container Leaflet still owns. Here every mount gets a fresh container element.
+
+import "leaflet/dist/leaflet.css";
+import L from "leaflet";
+import { useEffect, useRef, useState } from "react";
+import { DEFAULT_CENTER, DEFAULT_ZOOM } from "@/lib/config";
+import { pinClassName, type LatLng, type ListingsMapProps, type LocationPickerProps } from "./types";
+
+const escapeHtml = (s: string) =>
+  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+function pinIcon(label: string, selected: boolean, id: string) {
+  return L.divIcon({
+    className: "",
+    html: `<span role="button" tabindex="0" class="${pinClassName(selected)} inline-block -translate-x-1/2 -translate-y-1/2" data-pin-id="${escapeHtml(id)}">${escapeHtml(label)}</span>`,
+    iconSize: [0, 0],
+  });
+}
+
+const dotIcon = L.divIcon({
+  className: "",
+  html: '<span class="block h-5 w-5 -translate-x-1/2 -translate-y-full rounded-full border-2 border-white bg-red-600 shadow" data-testid="picker-pin"></span>',
+  iconSize: [0, 0],
+});
+
+/** Creates a Leaflet map in a fresh element inside `host`, and removes it on unmount. */
+function useLeafletMap(center: LatLng, zoom: number): [React.RefObject<HTMLDivElement | null>, L.Map | null] {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [map, setMap] = useState<L.Map | null>(null);
+  const initial = useRef({ center, zoom });
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const el = document.createElement("div");
+    el.style.cssText = "position:absolute;inset:0";
+    host.appendChild(el);
+    const m = L.map(el, { zoomControl: true }).setView(initial.current.center, initial.current.zoom);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    }).addTo(m);
+    // Leaflet doesn't notice container size changes on its own.
+    const ro = new ResizeObserver(() => m.invalidateSize());
+    ro.observe(el);
+    // Publishing the map instance created by this external library is the point of this effect.
+    setMap(m);
+    return () => {
+      ro.disconnect();
+      m.remove();
+      el.remove();
+      setMap(null);
+    };
+  }, []);
+
+  return [hostRef, map];
+}
+
+/** Keeps the latest callback in a ref so Leaflet handlers never go stale. */
+function useLatest<T>(value: T) {
+  const ref = useRef(value);
+  useEffect(() => {
+    ref.current = value;
+  });
+  return ref;
+}
+
+export function OsmListingsMap({ points, selectedId, onSelect }: ListingsMapProps) {
+  const [hostRef, map] = useLeafletMap(DEFAULT_CENTER, DEFAULT_ZOOM);
+  const onSelectRef = useLatest(onSelect);
+
+  // Clicking empty map clears the selection.
+  useEffect(() => {
+    if (!map) return;
+    const handler = () => onSelectRef.current(null);
+    map.on("click", handler);
+    return () => {
+      map.off("click", handler);
+    };
+  }, [map, onSelectRef]);
+
+  // Pins.
+  useEffect(() => {
+    if (!map) return;
+    const layer = L.layerGroup().addTo(map);
+    for (const p of points) {
+      const selected = p.id === selectedId;
+      L.marker(p, {
+        icon: pinIcon(p.label, selected, p.id),
+        title: p.title,
+        zIndexOffset: selected ? 1000 : 0,
+        keyboard: true,
+      })
+        .on("click", (e) => {
+          L.DomEvent.stopPropagation(e);
+          onSelectRef.current(p.id);
+        })
+        .addTo(layer);
+    }
+    return () => {
+      layer.remove();
+    };
+  }, [map, points, selectedId, onSelectRef]);
+
+  // Fit to all pins when the set of pins changes.
+  const boundsKey = points.map((p) => `${p.lat},${p.lng}`).join("|");
+  useEffect(() => {
+    if (!map || points.length === 0) return;
+    if (points.length === 1) map.setView(points[0], 15);
+    else map.fitBounds(L.latLngBounds(points.map((p) => [p.lat, p.lng])), { padding: [48, 48], maxZoom: 16 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, boundsKey]);
+
+  // Bring the selected pin into view.
+  const selected = points.find((p) => p.id === selectedId) ?? null;
+  const selLat = selected?.lat;
+  const selLng = selected?.lng;
+  useEffect(() => {
+    if (map && selLat !== undefined && selLng !== undefined) map.panTo([selLat, selLng]);
+  }, [map, selLat, selLng]);
+
+  return <div ref={hostRef} className="relative h-full w-full" />;
+}
+
+export function OsmLocationPicker({ value, onChange }: LocationPickerProps) {
+  const [hostRef, map] = useLeafletMap(value ?? DEFAULT_CENTER, value ? 16 : DEFAULT_ZOOM);
+  const onChangeRef = useLatest(onChange);
+
+  useEffect(() => {
+    if (!map) return;
+    const handler = (e: L.LeafletMouseEvent) => onChangeRef.current({ lat: e.latlng.lat, lng: e.latlng.lng });
+    map.on("click", handler);
+    return () => {
+      map.off("click", handler);
+    };
+  }, [map, onChangeRef]);
+
+  const lat = value?.lat;
+  const lng = value?.lng;
+  useEffect(() => {
+    if (!map || lat === undefined || lng === undefined) return;
+    const marker = L.marker([lat, lng], { icon: dotIcon, draggable: true, title: "Listing location" })
+      .on("dragend", () => {
+        const ll = marker.getLatLng();
+        onChangeRef.current({ lat: ll.lat, lng: ll.lng });
+      })
+      .addTo(map);
+    if (map.getZoom() < 16) map.setView([lat, lng], 16);
+    else map.panTo([lat, lng]);
+    return () => {
+      marker.remove();
+    };
+  }, [map, lat, lng, onChangeRef]);
+
+  return <div ref={hostRef} className="relative h-full w-full" />;
+}

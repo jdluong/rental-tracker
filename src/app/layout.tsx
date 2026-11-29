@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
+import { MapsProvider } from "@/components/map";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -22,7 +23,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             Rental Tracker
           </Link>
         </header>
-        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</main>
+        <MapsProvider>
+          <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</main>
+        </MapsProvider>
       </body>
     </html>
   );
