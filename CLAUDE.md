@@ -18,13 +18,14 @@ decisions). Check it before adding features; keep README's status table current.
   `<Suspense>` boundary. Visited pages stay mounted (hidden) for instant back navigation, so:
   - client components must handle props changing without a remount (see `CollectionView`), and
   - effects can unmount and re-run on the same DOM; never hand a DOM node to a library twice
-    (this broke react-leaflet; see the `maps` branch).
+    (see `components/map/osm.tsx`).
   - In Playwright, `getByLabel` can match inputs on hidden pages; add `.filter({ visible: true })`.
 - SQL lives in `src/db/repo.ts` with `$1` placeholders. Pass jsonb as `JSON.stringify(x)` with a
   `::jsonb` cast so both drivers (postgres.js and PGlite) behave the same.
 - Custom field values are keyed by the field's stable id, never its name. Value writes merge keys
   (`values || patch`) rather than replacing the object.
 - Never add a migration edit after it ships; append a new entry in `src/db/migrations.ts`.
-- Maps are deferred until the Google Maps keys exist. Draft map code lives on the `maps` branch;
-  `listings.lat`/`lng` are nullable (both or neither) until then.
+- Maps: `components/map/index.tsx` picks Google (browser key set) or Leaflet/OSM. Keep both
+  providers on the same props. `listings.lat`/`lng` are nullable (both or neither).
+- e2e builds without a Google key (`npm run test:e2e`), so tests never call paid APIs.
 - Secrets: only `NEXT_PUBLIC_*` values may reach the browser. Server keys never get that prefix.

@@ -64,6 +64,8 @@ try {
         title: "Example: sunny 1BR in the Mission",
         address: "Valencia St, San Francisco, CA",
         unit: "3",
+        lat: "37.7495",
+        lng: "-122.4205",
         price: "3250",
         beds: "1",
         baths: "1",
@@ -81,6 +83,8 @@ try {
       facts({
         title: "Example: 2BR condo near Golden Gate Park",
         address: "Clayton St, San Francisco, CA",
+        lat: "37.7691",
+        lng: "-122.4492",
         price: "4100",
         beds: "2",
         baths: "1.5",

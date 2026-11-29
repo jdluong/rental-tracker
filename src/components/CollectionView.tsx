@@ -5,14 +5,17 @@ import { formatFieldValue, type FieldDef } from "@/lib/fields";
 import { factsSummary, priceText } from "@/lib/format";
 import { listingDisplayTitle, type CollectionListing } from "@/lib/listings";
 import { ListingDetail } from "./ListingDetail";
-import { ButtonLink } from "./ui";
+import { ListingsMap, pinLabel, type MapPoint } from "./map";
+import { ButtonLink, buttonClass } from "./ui";
+
+type MobileView = "list" | "map";
 
 /** Choice values read fine alone ("garage"); other types need the field name ("Commute (min): 25"). */
 function chipText(f: FieldDef, v: string): string {
   return f.type === "choice" || f.type === "multi_choice" ? v : `${f.name}: ${v}`;
 }
 
-/** Keeps ?listing=<id> in the URL in sync with the open listing, without a navigation. */
+/** Keeps ?listing=<id> in the URL in sync with the selection, without a navigation. */
 function syncUrl(listingId: string | null) {
   const url = new URL(window.location.href);
   if (listingId) url.searchParams.set("listing", listingId);
@@ -21,8 +24,8 @@ function syncUrl(listingId: string | null) {
 }
 
 /**
- * The collection's listings as a list, with the selected listing's details beside it
- * (desktop) or over it (phone). The map view joins this once a Google Maps key exists.
+ * The collection's listings as a list and a map that share one selection.
+ * Desktop: list | map | details (when open). Phone: a List/Map toggle, details full screen.
  */
 export function CollectionView({
   collectionId,
@@ -36,7 +39,9 @@ export function CollectionView({
   initialListingId: string | null;
 }) {
   const valid = (id: string | null) => (id && listings.some((l) => l.id === id) ? id : null);
-  const [openId, setOpenId] = useState<string | null>(valid(initialListingId));
+  const [selectedId, setSelectedId] = useState<string | null>(valid(initialListingId));
+  const [detailOpen, setDetailOpen] = useState(valid(initialListingId) !== null);
+  const [mobileView, setMobileView] = useState<MobileView>("list");
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
 
   // Next.js keeps visited pages mounted, so a new ?listing= (e.g. after saving) arrives as a prop
@@ -44,26 +49,41 @@ export function CollectionView({
   const [lastInitial, setLastInitial] = useState(initialListingId);
   if (initialListingId !== lastInitial) {
     setLastInitial(initialListingId);
-    if (valid(initialListingId)) setOpenId(initialListingId);
+    if (valid(initialListingId)) {
+      setSelectedId(initialListingId);
+      setDetailOpen(true);
+    }
   }
 
-  const open = listings.find((l) => l.id === openId) ?? null;
+  const selected = listings.find((l) => l.id === selectedId) ?? null;
   const visibleFields = useMemo(() => fields.filter((f) => f.visible), [fields]);
 
-  const select = useCallback((id: string | null) => {
-    setOpenId(id);
+  const points: MapPoint[] = useMemo(
+    () =>
+      listings.flatMap((l) =>
+        l.lat !== null && l.lng !== null
+          ? [{ id: l.id, lat: l.lat, lng: l.lng, label: pinLabel(l.price), title: listingDisplayTitle(l) }]
+          : [],
+      ),
+    [listings],
+  );
+
+  const select = useCallback((id: string | null, opts: { openDetail?: boolean } = {}) => {
+    setSelectedId(id);
+    setDetailOpen(id !== null && !!opts.openDetail);
     syncUrl(id);
   }, []);
 
+  // A pin tap reveals its row in the list.
   useEffect(() => {
-    if (openId) rowRefs.current.get(openId)?.scrollIntoView({ block: "nearest" });
-  }, [openId]);
+    if (selectedId) rowRefs.current.get(selectedId)?.scrollIntoView({ block: "nearest" });
+  }, [selectedId]);
 
   if (listings.length === 0) {
     return (
       <div className="mx-auto mt-16 max-w-sm px-4 text-center">
         <p className="text-lg font-medium text-slate-900">No listings yet</p>
-        <p className="mt-1 text-sm text-slate-600">Add a rental you&apos;re interested in.</p>
+        <p className="mt-1 text-sm text-slate-600">Add a rental you&apos;re interested in to see it on the map.</p>
         <ButtonLink href={`/c/${collectionId}/new`} variant="primary" className="mt-4">
           Add your first listing
         </ButtonLink>
@@ -72,56 +92,117 @@ export function CollectionView({
   }
 
   return (
-    <div className={`relative flex min-h-0 flex-1 md:grid ${open ? "md:grid-cols-[1fr_minmax(320px,420px)]" : ""}`}>
-      <ul
-        className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto"
-        aria-label="Listings"
-        data-testid="listing-list"
-      >
-        {listings.map((l) => {
-          const isOpen = l.id === openId;
-          const chips = visibleFields
-            .map((f) => ({ f, v: formatFieldValue(f, l.values[f.id]) }))
-            .filter((x) => x.v)
-            .slice(0, 4);
-          return (
-            <li
-              key={l.id}
-              ref={(el) => {
-                if (el) rowRefs.current.set(l.id, el);
-                else rowRefs.current.delete(l.id);
-              }}
-              className={isOpen ? "bg-slate-100" : "hover:bg-slate-50"}
-              data-listing-id={l.id}
-              aria-current={isOpen ? "true" : undefined}
-            >
-              <button type="button" className="block w-full px-4 py-3 text-left" onClick={() => select(l.id)}>
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="truncate font-medium text-slate-900">{listingDisplayTitle(l)}</span>
-                  {l.price !== null && (
-                    <span className="shrink-0 text-sm font-semibold text-slate-900">{priceText(l.price)}</span>
-                  )}
-                </div>
-                <div className="mt-0.5 truncate text-sm text-slate-600">{factsSummary(l) || l.address}</div>
-                {chips.length > 0 && (
-                  <div className="mt-1.5 flex flex-wrap gap-1">
-                    {chips.map(({ f, v }) => (
-                      <span key={f.id} className="rounded bg-slate-200/70 px-1.5 py-0.5 text-xs text-slate-700">
-                        {chipText(f, v)}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+    <div
+      className={`relative flex min-h-0 flex-1 flex-col md:grid ${
+        selected && detailOpen
+          ? "md:grid-cols-[minmax(280px,380px)_1fr_minmax(320px,400px)]"
+          : "md:grid-cols-[minmax(320px,420px)_1fr]"
+      }`}
+    >
+      {/* Phone: one view at a time */}
+      <div className="flex gap-1 border-b border-slate-200 p-2 md:hidden" role="tablist" aria-label="View">
+        {(["list", "map"] as const).map((v) => (
+          <button
+            key={v}
+            role="tab"
+            aria-selected={mobileView === v}
+            onClick={() => setMobileView(v)}
+            className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium ${mobileView === v ? "bg-slate-900 text-white" : "text-slate-700"}`}
+          >
+            {v === "list" ? `List (${listings.length})` : "Map"}
+          </button>
+        ))}
+      </div>
 
-      {open && (
-        // Phone: full screen over the list. Desktop: a column beside it.
-        <div className="fixed inset-0 z-20 md:static md:z-auto md:min-h-0 md:border-l md:border-slate-200">
-          <ListingDetail listing={open} fields={fields} collectionId={collectionId} onClose={() => select(null)} />
+      {/* On phones the list sits over the map, so the map always has a real size (maps misbehave
+          when they start inside a display:none element). */}
+      <div className="relative min-h-0 flex-1 md:contents">
+        <ul
+          className={`${mobileView === "list" ? "block" : "hidden"} absolute inset-0 z-[1001] divide-y divide-slate-100 overflow-y-auto bg-white md:static md:z-auto md:block md:min-h-0 md:border-r md:border-slate-200`}
+          aria-label="Listings"
+          data-testid="listing-list"
+        >
+          {listings.map((l) => {
+            const isSelected = l.id === selectedId;
+            const chips = visibleFields
+              .map((f) => ({ f, v: formatFieldValue(f, l.values[f.id]) }))
+              .filter((x) => x.v)
+              .slice(0, 4);
+            return (
+              <li
+                key={l.id}
+                ref={(el) => {
+                  if (el) rowRefs.current.set(l.id, el);
+                  else rowRefs.current.delete(l.id);
+                }}
+                className={isSelected ? "bg-slate-100" : "hover:bg-slate-50"}
+                data-listing-id={l.id}
+                aria-current={isSelected ? "true" : undefined}
+              >
+                <button
+                  type="button"
+                  className="block w-full px-4 py-3 text-left"
+                  onClick={() => select(l.id, { openDetail: true })}
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="truncate font-medium text-slate-900">{listingDisplayTitle(l)}</span>
+                    {l.price !== null && (
+                      <span className="shrink-0 text-sm font-semibold text-slate-900">{priceText(l.price)}</span>
+                    )}
+                  </div>
+                  <div className="mt-0.5 truncate text-sm text-slate-600">
+                    {factsSummary(l) || l.address}
+                    {l.lat === null && <span className="ml-2 text-xs text-slate-400">· not on map</span>}
+                  </div>
+                  {chips.length > 0 && (
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {chips.map(({ f, v }) => (
+                        <span key={f.id} className="rounded bg-slate-200/70 px-1.5 py-0.5 text-xs text-slate-700">
+                          {chipText(f, v)}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+
+        <div className="absolute inset-0 md:relative md:min-h-0" data-testid="map-pane">
+          <ListingsMap points={points} selectedId={selectedId} onSelect={(id) => select(id)} />
+
+          {selected && !detailOpen && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1000] flex justify-center p-3">
+              <div
+                className="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-lg"
+                data-testid="preview-card"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium text-slate-900">{listingDisplayTitle(selected)}</p>
+                  <p className="truncate text-sm text-slate-600">
+                    {[priceText(selected.price), factsSummary(selected)].filter(Boolean).join(" · ") ||
+                      selected.address}
+                  </p>
+                </div>
+                <button type="button" className={buttonClass.primary} onClick={() => setDetailOpen(true)}>
+                  Details
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {selected && detailOpen && (
+        // Phone: full screen. Desktop: its own column, so the map narrows instead of hiding pins.
+        <div className="fixed inset-0 z-[1200] md:static md:z-auto md:min-h-0 md:border-l md:border-slate-200">
+          <ListingDetail
+            listing={selected}
+            fields={fields}
+            collectionId={collectionId}
+            onClose={() => setDetailOpen(false)}
+          />
         </div>
       )}
     </div>
