@@ -1,36 +1,65 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Rental Tracker
 
-## Getting Started
+A private web app for collecting rental listings into collections, tracking custom data per
+collection, and comparing them in a list (a map view comes later).
 
-First, run the development server:
+Spec: [Rental Tracker — Product & Technical Spec](https://claude.ai/artifact/8FiocZD341fLMwCV5w6G4K)
+
+## Status
+
+This first version is list-only. Maps wait for the Google Maps API keys.
+
+| # | Requirement (spec P0) | Status |
+| --- | --- | --- |
+| 1 | Manually add a listing to a collection | Done (no map pin yet) |
+| 2 | Custom fields per collection (8 types), values per listing | Done |
+| 3 | List view | Done |
+| 4–5 | Map view, tap a pin for details | Waiting on API keys; draft code on the `maps` branch |
+| 6 | Create / rename collections | Done (delete not yet) |
+| — | Open a listing's details, edit a listing | Done |
+| 7–11, 13–16 | Labels, favorites, filter/sort/search, remove/delete, add-existing, sign-in | Not started |
+
+![Example collection: list and listing details](docs/screenshot.png)
+
+## Run it locally
+
+Requires Node 20.9+.
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000. No accounts or keys are needed: data is stored in an embedded Postgres
+(PGlite) under `.data/pglite`. The first `npm run dev` adds an example collection,
+"Example: SF search", with four custom fields and two made-up listings.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+To add the example to another database (e.g. Supabase), run `npm run db:seed`. It does nothing if
+the example already exists.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Tests
 
-## Learn More
+```bash
+npm run check      # lint + typecheck + unit tests
+npm run test:e2e   # builds, then drives the app in Chromium (desktop and phone sizes)
+```
 
-To learn more about Next.js, take a look at the following resources:
+## How it's built
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- **Next.js 16** (App Router, Cache Components) + TypeScript + Tailwind CSS 4.
+- **Data:** `src/db/` — plain SQL through a small driver interface. Uses Postgres (Supabase) when
+  `DATABASE_URL`/`POSTGRES_URL` is set, otherwise PGlite. Migrations in `src/db/migrations.ts` run
+  automatically on first connection.
+- **Model** (see the spec's Data model section):
+  - `listings` — built-in facts about a place, shared by every collection. `lat`/`lng` are optional
+    until the map ships.
+  - `collections.fields` — the collection's own field definitions (JSON), each with a stable id.
+  - `collection_listings` — membership + per-collection `values` (JSON keyed by field id) and notes.
+- **Mutations:** server actions in `src/app/actions.ts`, validated with Zod.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Deploying
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Create a Supabase project and set `DATABASE_URL` (or add the Vercel ↔ Supabase integration).
+2. Import the repo in Vercel and set **`APP_PASSWORD`**. Until sign-in ships, it's the only thing
+   keeping the app private.
+3. Optional: `npm run db:seed` with `DATABASE_URL` set, to add the example collection.
