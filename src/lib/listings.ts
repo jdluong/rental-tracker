@@ -1,0 +1,144 @@
+import { z } from "zod";
+import { isValidIsoDate, parseNumber, parseUrl, FieldValueError } from "./fields";
+import type { FieldValues } from "./fields";
+
+export const PROPERTY_TYPES = ["apartment", "house", "condo", "townhouse", "room", "other"] as const;
+export type PropertyType = (typeof PROPERTY_TYPES)[number];
+
+export const PROPERTY_TYPE_LABELS: Record<PropertyType, string> = {
+  apartment: "Apartment",
+  house: "House",
+  condo: "Condo",
+  townhouse: "Townhouse",
+  room: "Room",
+  other: "Other",
+};
+
+/** Built-in facts about a place: shared by every collection the listing is in. */
+export interface ListingFacts {
+  title: string | null;
+  address: string;
+  unit: string | null;
+  /** Map position; optional until the map ships. */
+  lat: number | null;
+  lng: number | null;
+  price: number | null;
+  beds: number | null;
+  baths: number | null;
+  sqft: number | null;
+  propertyType: PropertyType | null;
+  availableDate: string | null;
+  urls: string[];
+  description: string | null;
+}
+
+export interface Listing extends ListingFacts {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A listing as seen inside one collection. */
+export interface CollectionListing extends Listing {
+  collectionId: string;
+  values: FieldValues;
+  notes: string | null;
+  isFavorite: boolean;
+  addedAt: string;
+}
+
+export function listingDisplayTitle(l: Pick<ListingFacts, "title" | "address" | "unit">): string {
+  if (l.title?.trim()) return l.title.trim();
+  return l.unit ? `${l.address} #${l.unit.replace(/^#/, "")}` : l.address;
+}
+
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((s) => (s === "" ? null : s));
+
+const optionalNumber = (label: string, opts: { int?: boolean; max: number }) =>
+  z.string().transform((s, ctx) => {
+    const n = parseNumber(s);
+    if (n === undefined) return null;
+    if (Number.isNaN(n) || n < 0 || n > opts.max || (opts.int && !Number.isInteger(n))) {
+      ctx.addIssue({
+        code: "custom",
+        message: `${label} must be ${opts.int ? "a whole number" : "a number"} from 0 to ${opts.max.toLocaleString("en-US")}`,
+      });
+      return z.NEVER;
+    }
+    return n;
+  });
+
+const coordinate = (limit: number) =>
+  z.string().transform((s, ctx) => {
+    if (s.trim() === "") return null;
+    const n = Number(s);
+    if (!Number.isFinite(n) || Math.abs(n) > limit) {
+      ctx.addIssue({ code: "custom", message: "Location is invalid" });
+      return z.NEVER;
+    }
+    return n;
+  });
+
+/** Parses the built-in part of the listing form. All inputs arrive as strings. */
+export const listingFactsSchema = z.object({
+  title: optionalText(120),
+  address: z.string().trim().min(1, "Address is required").max(300),
+  unit: optionalText(20).transform((s) => (s ? s.replace(/^#\s*/, "") : s)),
+  lat: coordinate(90),
+  lng: coordinate(180),
+  price: optionalNumber("Price", { int: true, max: 10_000_000 }),
+  beds: optionalNumber("Bedrooms", { max: 50 }),
+  baths: optionalNumber("Bathrooms", { max: 50 }),
+  sqft: optionalNumber("Square feet", { int: true, max: 1_000_000 }),
+  propertyType: z
+    .union([z.enum(PROPERTY_TYPES), z.literal("")])
+    .transform((s) => (s === "" ? null : s)),
+  availableDate: z.string().transform((s, ctx) => {
+    const v = s.trim();
+    if (v === "") return null;
+    if (!isValidIsoDate(v)) {
+      ctx.addIssue({ code: "custom", message: "Available date must be a valid date" });
+      return z.NEVER;
+    }
+    return v;
+  }),
+  urls: z.string().transform((s, ctx) => {
+    const out: string[] = [];
+    for (const line of s.split(/\s+/).map((x) => x.trim()).filter(Boolean)) {
+      try {
+        const u = parseUrl(line, "Listing link");
+        if (!out.includes(u)) out.push(u);
+      } catch (e) {
+        ctx.addIssue({ code: "custom", message: e instanceof FieldValueError ? e.message : "Invalid link" });
+        return z.NEVER;
+      }
+    }
+    return out.slice(0, 10);
+  }),
+  description: optionalText(10_000),
+}).refine((f) => (f.lat === null) === (f.lng === null), {
+  message: "Location needs both latitude and longitude",
+}) satisfies z.ZodType<ListingFacts, Record<keyof ListingFacts, string>>;
+
+export const LISTING_FACT_KEYS: (keyof ListingFacts)[] = [
+  "title",
+  "address",
+  "unit",
+  "lat",
+  "lng",
+  "price",
+  "beds",
+  "baths",
+  "sqft",
+  "propertyType",
+  "availableDate",
+  "urls",
+  "description",
+];
+
+export const notesSchema = optionalText(5_000);
