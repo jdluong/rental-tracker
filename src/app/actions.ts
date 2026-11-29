@@ -157,3 +157,37 @@ export async function saveListingAction(
   }
   redirect(`/c/${collectionId}?listing=${savedId}`);
 }
+
+// ---------- geocoding fallback ----------
+
+export interface AddressResult {
+  label: string;
+  lat: number;
+  lng: number;
+}
+
+/**
+ * Address search used only when no Google Maps key is configured.
+ * Uses OpenStreetMap's Nominatim, which allows light personal use
+ * (max 1 request per second, identifying User-Agent).
+ */
+export async function searchAddressAction(query: string): Promise<AddressResult[]> {
+  const q = query.trim().slice(0, 200);
+  if (q.length < 3) return [];
+  const url = new URL("https://nominatim.openstreetmap.org/search");
+  url.searchParams.set("q", q);
+  url.searchParams.set("format", "jsonv2");
+  url.searchParams.set("limit", "5");
+  url.searchParams.set("countrycodes", process.env.GEOCODE_COUNTRY_CODES ?? "us");
+  try {
+    const res = await fetch(url, {
+      headers: { "User-Agent": "rental-tracker/0.1 (personal, low-volume)" },
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { display_name: string; lat: string; lon: string }[];
+    return data.map((d) => ({ label: d.display_name, lat: Number(d.lat), lng: Number(d.lon) }));
+  } catch {
+    return [];
+  }
+}
