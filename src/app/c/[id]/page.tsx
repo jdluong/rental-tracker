@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getDb } from "@/db/client";
 import * as repo from "@/db/repo";
+import { CollectionView } from "@/components/CollectionView";
 import { ButtonLink } from "@/components/ui";
 
 export default function CollectionPage(props: PageProps<"/c/[id]">) {
@@ -13,9 +14,10 @@ export default function CollectionPage(props: PageProps<"/c/[id]">) {
   );
 }
 
-async function Collection({ params }: PageProps<"/c/[id]">) {
+async function Collection({ params, searchParams }: PageProps<"/c/[id]">) {
   await connection();
   const { id } = await params;
+  const { listing } = await searchParams;
   const db = await getDb();
   const collection = await repo.getCollection(db, id);
   if (!collection) notFound();
@@ -32,9 +34,12 @@ async function Collection({ params }: PageProps<"/c/[id]">) {
           + Add listing
         </ButtonLink>
       </div>
-      <p className="p-4 text-sm text-slate-600">
-        {listings.length} {listings.length === 1 ? "listing" : "listings"}
-      </p>
+      <CollectionView
+        collectionId={id}
+        fields={collection.fields}
+        listings={listings}
+        initialListingId={typeof listing === "string" ? listing : null}
+      />
     </div>
   );
 }
