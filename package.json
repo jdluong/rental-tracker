@@ -4,8 +4,10 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "predev": "tsx --conditions=react-server scripts/seed.mts --if-empty --local-only",
     "build": "next build",
     "start": "next start",
+    "db:seed": "tsx --conditions=react-server scripts/seed.mts",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
