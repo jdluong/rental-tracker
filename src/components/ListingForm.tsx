@@ -1,0 +1,284 @@
+"use client";
+
+import { useActionState } from "react";
+import Link from "next/link";
+import { saveListingAction, type ListingFormState } from "@/app/actions";
+import { fieldValueToInput, FIELD_TYPE_LABELS, type FieldDef } from "@/lib/fields";
+import { fieldInputName, type RawListingForm } from "@/lib/listing-form";
+import { PROPERTY_TYPES, PROPERTY_TYPE_LABELS, type CollectionListing } from "@/lib/listings";
+import { buttonClass, ErrorList, inputClass, labelClass } from "./ui";
+
+type Initial = Record<string, string | string[]>;
+
+function initialFromListing(listing: CollectionListing | null, fields: FieldDef[]): Initial {
+  const out: Initial = {
+    title: listing?.title ?? "",
+    address: listing?.address ?? "",
+    unit: listing?.unit ?? "",
+    lat: listing?.lat?.toString() ?? "",
+    lng: listing?.lng?.toString() ?? "",
+    price: listing?.price?.toString() ?? "",
+    beds: listing?.beds?.toString() ?? "",
+    baths: listing?.baths?.toString() ?? "",
+    sqft: listing?.sqft?.toString() ?? "",
+    propertyType: listing?.propertyType ?? "",
+    availableDate: listing?.availableDate ?? "",
+    urls: listing?.urls.join("\n") ?? "",
+    description: listing?.description ?? "",
+    notes: listing?.notes ?? "",
+  };
+  for (const f of fields) out[fieldInputName(f.id)] = fieldValueToInput(f, listing?.values[f.id]);
+  return out;
+}
+
+const str = (v: string | string[] | undefined) => (Array.isArray(v) ? (v[0] ?? "") : (v ?? ""));
+
+export function ListingForm({
+  collectionId,
+  fields,
+  listing,
+}: {
+  collectionId: string;
+  fields: FieldDef[];
+  listing: CollectionListing | null;
+}) {
+  const [state, formAction, pending] = useActionState<ListingFormState, FormData>(
+    saveListingAction.bind(null, collectionId, listing?.id ?? null),
+    undefined,
+  );
+  const initial = initialFromListing(listing, fields);
+  const values: RawListingForm = state?.raw ?? initial;
+
+  return (
+    <form action={formAction} className="space-y-8" noValidate>
+      <ErrorList errors={state?.errors} />
+
+      {/* Remount uncontrolled inputs after a failed save so they show what was submitted. */}
+      <div key={state?.raw ? JSON.stringify(state.raw) : "initial"} className="space-y-8">
+        <section className="space-y-4">
+          <h2 className="text-base font-semibold text-slate-900">Where</h2>
+          <div>
+            <label htmlFor="address" className={labelClass}>
+              Address <span className="text-red-600">*</span>
+            </label>
+            <input
+              id="address"
+              name="address"
+              className={inputClass}
+              placeholder="e.g. 1450 Valencia St, San Francisco, CA"
+              autoComplete="street-address"
+              defaultValue={str(values.address)}
+              required
+            />
+          </div>
+          {/* Map position isn't editable until the map ships; keep any saved value. */}
+          <input type="hidden" name="lat" value={str(values.lat)} />
+          <input type="hidden" name="lng" value={str(values.lng)} />
+          <div className="grid grid-cols-2 gap-4">
+            <TextInput name="unit" label="Unit" placeholder="e.g. 4B" defaultValue={str(values.unit)} />
+            <TextInput
+              name="title"
+              label="Title"
+              placeholder="Defaults to the address"
+              defaultValue={str(values.title)}
+            />
+          </div>
+        </section>
+
+        <section className="space-y-4">
+          <h2 className="text-base font-semibold text-slate-900">Details</h2>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <TextInput name="price" label="Rent / month ($)" inputMode="numeric" defaultValue={str(values.price)} />
+            <TextInput name="beds" label="Bedrooms" inputMode="decimal" placeholder="0 = studio" defaultValue={str(values.beds)} />
+            <TextInput name="baths" label="Bathrooms" inputMode="decimal" defaultValue={str(values.baths)} />
+            <TextInput name="sqft" label="Sq ft" inputMode="numeric" defaultValue={str(values.sqft)} />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="propertyType" className={labelClass}>
+                Type
+              </label>
+              <select id="propertyType" name="propertyType" className={inputClass} defaultValue={str(values.propertyType)}>
+                <option value="">—</option>
+                {PROPERTY_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {PROPERTY_TYPE_LABELS[t]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <TextInput name="availableDate" label="Available" type="date" defaultValue={str(values.availableDate)} />
+          </div>
+          <div>
+            <label htmlFor="urls" className={labelClass}>
+              Links
+            </label>
+            <textarea
+              id="urls"
+              name="urls"
+              rows={2}
+              className={inputClass}
+              placeholder="One link per line"
+              defaultValue={str(values.urls)}
+            />
+          </div>
+          <div>
+            <label htmlFor="description" className={labelClass}>
+              Description
+            </label>
+            <textarea
+              id="description"
+              name="description"
+              rows={3}
+              className={inputClass}
+              placeholder="Listing text, pasted from the site"
+              defaultValue={str(values.description)}
+            />
+          </div>
+        </section>
+
+        <section className="space-y-4">
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-base font-semibold text-slate-900">This collection&apos;s fields</h2>
+            <Link href={`/c/${collectionId}/settings`} className="text-sm text-slate-600 underline">
+              Manage fields
+            </Link>
+          </div>
+          {fields.length === 0 ? (
+            <p className="text-sm text-slate-500">
+              No custom fields yet. Add fields like Parking or Laundry in{" "}
+              <Link href={`/c/${collectionId}/settings`} className="underline">
+                collection settings
+              </Link>
+              .
+            </p>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              {fields.map((f) => (
+                <CustomFieldInput key={f.id} def={f} value={values[fieldInputName(f.id)]} />
+              ))}
+            </div>
+          )}
+          <div>
+            <label htmlFor="notes" className={labelClass}>
+              Notes
+            </label>
+            <textarea
+              id="notes"
+              name="notes"
+              rows={3}
+              className={inputClass}
+              placeholder="Only shown in this collection"
+              defaultValue={str(values.notes)}
+            />
+          </div>
+        </section>
+      </div>
+
+      <div className="sticky bottom-0 -mx-4 flex gap-2 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur">
+        <button type="submit" className={buttonClass.primary} disabled={pending}>
+          {pending ? "Saving…" : listing ? "Save changes" : "Add listing"}
+        </button>
+        <Link
+          href={listing ? `/c/${collectionId}?listing=${listing.id}` : `/c/${collectionId}`}
+          className={buttonClass.ghost}
+        >
+          Cancel
+        </Link>
+      </div>
+    </form>
+  );
+}
+
+function TextInput({
+  name,
+  label,
+  ...rest
+}: { name: string; label: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <div>
+      <label htmlFor={name} className={labelClass}>
+        {label}
+      </label>
+      <input id={name} name={name} className={inputClass} {...rest} />
+    </div>
+  );
+}
+
+function CustomFieldInput({ def, value }: { def: FieldDef; value: string | string[] | undefined }) {
+  const name = fieldInputName(def.id);
+  const id = `cf-${def.id}`;
+  const label = (
+    <label htmlFor={id} className={labelClass}>
+      {def.name}
+      {!def.visible && <span className="ml-1 text-xs font-normal text-slate-400">(hidden)</span>}
+    </label>
+  );
+  const s = str(value);
+
+  switch (def.type) {
+    case "boolean":
+      return (
+        <div>
+          {label}
+          <select id={id} name={name} className={inputClass} defaultValue={s}>
+            <option value="">—</option>
+            <option value="yes">Yes</option>
+            <option value="no">No</option>
+          </select>
+        </div>
+      );
+    case "choice":
+      return (
+        <div>
+          {label}
+          <select id={id} name={name} className={inputClass} defaultValue={s}>
+            <option value="">—</option>
+            {(def.options ?? []).map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+            {s && !(def.options ?? []).includes(s) && <option value={s}>{s}</option>}
+          </select>
+        </div>
+      );
+    case "multi_choice": {
+      const selected = new Set(Array.isArray(value) ? value : value ? [value] : []);
+      return (
+        <fieldset>
+          <legend className={labelClass}>{def.name}</legend>
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            {(def.options ?? []).map((o) => (
+              <label key={o} className="flex items-center gap-1.5 text-sm text-slate-700">
+                <input type="checkbox" name={name} value={o} defaultChecked={selected.has(o)} />
+                {o}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      );
+    }
+    case "date":
+      return (
+        <div>
+          {label}
+          <input id={id} name={name} type="date" className={inputClass} defaultValue={s} />
+        </div>
+      );
+    default:
+      return (
+        <div>
+          {label}
+          <input
+            id={id}
+            name={name}
+            className={inputClass}
+            defaultValue={s}
+            inputMode={def.type === "number" || def.type === "money" ? "decimal" : def.type === "url" ? "url" : undefined}
+            placeholder={def.type === "money" ? "$" : FIELD_TYPE_LABELS[def.type]}
+          />
+        </div>
+      );
+  }
+}

@@ -7,7 +7,9 @@ import {
   type FieldDef,
   type FieldType,
   type FieldValue,
+  type FieldValues,
 } from "@/lib/fields";
+import type { CollectionListing, ListingFacts, PropertyType } from "@/lib/listings";
 
 export interface CollectionSummary {
   id: string;
@@ -25,6 +27,8 @@ export class NotFoundError extends Error {}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (s: string) => UUID.test(s);
+
+const iso = (col: string) => `to_char(${col} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
 
 // ---------- collections ----------
 
@@ -199,5 +203,165 @@ export function deleteField(db: Db, collectionId: string, fieldId: string): Prom
       fieldId,
     ]);
     return fields.filter((f) => f.id !== fieldId);
+  });
+}
+
+// ---------- listings ----------
+
+interface ListingRow {
+  id: string;
+  collection_id: string;
+  title: string | null;
+  address: string;
+  unit: string | null;
+  lat: number | null;
+  lng: number | null;
+  price: number | null;
+  beds: number | null;
+  baths: number | null;
+  sqft: number | null;
+  property_type: PropertyType | null;
+  available_date: string | null;
+  urls: string[];
+  description: string | null;
+  created_at: string;
+  updated_at: string;
+  values: FieldValues;
+  notes: string | null;
+  is_favorite: boolean;
+  added_at: string;
+}
+
+const LISTING_SELECT = `
+  select l.id, cl.collection_id, l.title, l.address, l.unit, l.lat, l.lng, l.price, l.beds, l.baths, l.sqft,
+         l.property_type, to_char(l.available_date, 'YYYY-MM-DD') as available_date, l.urls, l.description,
+         ${iso("l.created_at")} as created_at, ${iso("l.updated_at")} as updated_at,
+         cl."values", cl.notes, cl.is_favorite, ${iso("cl.added_at")} as added_at
+    from collection_listings cl
+    join listings l on l.id = cl.listing_id`;
+
+function toCollectionListing(r: ListingRow): CollectionListing {
+  return {
+    id: r.id,
+    collectionId: r.collection_id,
+    title: r.title,
+    address: r.address,
+    unit: r.unit,
+    lat: r.lat === null ? null : Number(r.lat),
+    lng: r.lng === null ? null : Number(r.lng),
+    price: r.price === null ? null : Number(r.price),
+    beds: r.beds === null ? null : Number(r.beds),
+    baths: r.baths === null ? null : Number(r.baths),
+    sqft: r.sqft === null ? null : Number(r.sqft),
+    propertyType: r.property_type,
+    availableDate: r.available_date,
+    urls: Array.isArray(r.urls) ? r.urls : [],
+    description: r.description,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+    values: r.values && typeof r.values === "object" ? r.values : {},
+    notes: r.notes,
+    isFavorite: r.is_favorite,
+    addedAt: r.added_at,
+  };
+}
+
+/** Listings in a collection, newest added first (the default "Date added" sort). */
+export async function listCollectionListings(db: Queryable, collectionId: string): Promise<CollectionListing[]> {
+  if (!isUuid(collectionId)) return [];
+  const rows = await db.query<ListingRow>(
+    `${LISTING_SELECT} where cl.collection_id = $1 order by cl.added_at desc, l.id`,
+    [collectionId],
+  );
+  return rows.map(toCollectionListing);
+}
+
+export async function getCollectionListing(
+  db: Queryable,
+  collectionId: string,
+  listingId: string,
+): Promise<CollectionListing | null> {
+  if (!isUuid(collectionId) || !isUuid(listingId)) return null;
+  const [row] = await db.query<ListingRow>(`${LISTING_SELECT} where cl.collection_id = $1 and cl.listing_id = $2`, [
+    collectionId,
+    listingId,
+  ]);
+  return row ? toCollectionListing(row) : null;
+}
+
+function factParams(f: ListingFacts): unknown[] {
+  return [
+    f.title,
+    f.address,
+    f.unit,
+    f.lat,
+    f.lng,
+    f.price,
+    f.beds,
+    f.baths,
+    f.sqft,
+    f.propertyType,
+    f.availableDate,
+    JSON.stringify(f.urls),
+    f.description,
+  ];
+}
+
+/** Creates a listing and adds it to a collection in one transaction. */
+export function createListingInCollection(
+  db: Db,
+  collectionId: string,
+  facts: ListingFacts,
+  values: FieldValues,
+  notes: string | null,
+): Promise<string> {
+  return db.transaction(async (tx) => {
+    const [listing] = await tx.query<{ id: string }>(
+      `insert into listings (title, address, unit, lat, lng, price, beds, baths, sqft, property_type,
+                             available_date, urls, description)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date, $12::jsonb, $13)
+       returning id`,
+      factParams(facts),
+    );
+    await tx.query(
+      `insert into collection_listings (collection_id, listing_id, "values", notes) values ($1, $2, $3::jsonb, $4)`,
+      [collectionId, listing.id, JSON.stringify(values), notes],
+    );
+    return listing.id;
+  });
+}
+
+/**
+ * Updates a listing's facts (shared everywhere) and its values and notes in one collection.
+ * `values` are merged key by key; keys in `cleared` are removed. Other keys are untouched,
+ * so two people editing different fields at once don't overwrite each other.
+ */
+export function updateListingInCollection(
+  db: Db,
+  collectionId: string,
+  listingId: string,
+  facts: ListingFacts,
+  values: FieldValues,
+  cleared: string[],
+  notes: string | null,
+): Promise<void> {
+  return db.transaction(async (tx) => {
+    const updated = await tx.query(
+      `update listings set title = $2, address = $3, unit = $4, lat = $5, lng = $6, price = $7, beds = $8,
+              baths = $9, sqft = $10, property_type = $11, available_date = $12::date, urls = $13::jsonb,
+              description = $14, updated_at = now()
+        where id = $1 returning id`,
+      [listingId, ...factParams(facts)],
+    );
+    if (updated.length === 0) throw new NotFoundError("Listing not found");
+    const member = await tx.query(
+      `update collection_listings
+          set "values" = ("values" || $3::jsonb)
+                         - coalesce((select array_agg(k) from jsonb_array_elements_text($4::jsonb) k), '{}'::text[]),
+              notes = $5, updated_at = now()
+        where collection_id = $1 and listing_id = $2 returning listing_id`,
+      [collectionId, listingId, JSON.stringify(values), JSON.stringify(cleared), notes],
+    );
+    if (member.length === 0) throw new NotFoundError("Listing is not in this collection");
   });
 }

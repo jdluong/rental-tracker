@@ -6,6 +6,7 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import * as repo from "@/db/repo";
 import { FIELD_TYPES, hasOptions, parseOptions } from "@/lib/fields";
+import { parseListingForm, type RawListingForm } from "@/lib/listing-form";
 
 // NOTE: these actions are callable by anyone who can reach the server.
 // Until sign-in ships (P0 #16), set APP_PASSWORD on any deployed instance (see src/proxy.ts).
@@ -18,6 +19,13 @@ function message(e: unknown): string {
   if (e instanceof z.ZodError) return e.issues[0]?.message ?? "Invalid input";
   if (e instanceof Error) return e.message;
   return "Something went wrong";
+}
+
+async function requireCollection(id: string) {
+  const db = await getDb();
+  const collection = await repo.getCollection(db, id);
+  if (!collection) throw new repo.NotFoundError("Collection not found");
+  return { db, collection };
 }
 
 // ---------- collections ----------
@@ -112,4 +120,40 @@ export async function moveFieldAction(collectionId: string, fieldId: string, del
 export async function deleteFieldAction(collectionId: string, fieldId: string) {
   await repo.deleteField(await getDb(), collectionId, fieldId);
   refresh();
+}
+
+// ---------- listings ----------
+
+export type ListingFormState = { errors?: string[]; raw?: RawListingForm } | undefined;
+
+/** Creates (listingId = null) or updates a listing in a collection, then returns to the collection. */
+export async function saveListingAction(
+  collectionId: string,
+  listingId: string | null,
+  _: ListingFormState,
+  fd: FormData,
+): Promise<ListingFormState> {
+  let savedId: string;
+  try {
+    const { db, collection } = await requireCollection(collectionId);
+    const parsed = parseListingForm(fd, collection.fields);
+    if (!parsed.ok) return { errors: parsed.errors, raw: parsed.raw };
+    if (listingId) {
+      await repo.updateListingInCollection(
+        db,
+        collectionId,
+        listingId,
+        parsed.facts,
+        parsed.values,
+        parsed.cleared,
+        parsed.notes,
+      );
+      savedId = listingId;
+    } else {
+      savedId = await repo.createListingInCollection(db, collectionId, parsed.facts, parsed.values, parsed.notes);
+    }
+  } catch (e) {
+    return { errors: [message(e)] };
+  }
+  redirect(`/c/${collectionId}?listing=${savedId}`);
 }

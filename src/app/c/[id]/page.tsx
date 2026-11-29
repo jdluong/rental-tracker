@@ -16,8 +16,10 @@ export default function CollectionPage(props: PageProps<"/c/[id]">) {
 async function Collection({ params }: PageProps<"/c/[id]">) {
   await connection();
   const { id } = await params;
-  const collection = await repo.getCollection(await getDb(), id);
+  const db = await getDb();
+  const collection = await repo.getCollection(db, id);
   if (!collection) notFound();
+  const listings = await repo.listCollectionListings(db, id);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -26,7 +28,13 @@ async function Collection({ params }: PageProps<"/c/[id]">) {
         <ButtonLink href={`/c/${id}/settings`} variant="ghost">
           Fields
         </ButtonLink>
+        <ButtonLink href={`/c/${id}/new`} variant="primary">
+          + Add listing
+        </ButtonLink>
       </div>
+      <p className="p-4 text-sm text-slate-600">
+        {listings.length} {listings.length === 1 ? "listing" : "listings"}
+      </p>
     </div>
   );
 }
