@@ -5,6 +5,7 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import * as repo from "@/db/repo";
+import { FIELD_TYPES, hasOptions, parseOptions } from "@/lib/fields";
 
 // NOTE: these actions are callable by anyone who can reach the server.
 // Until sign-in ships (P0 #16), set APP_PASSWORD on any deployed instance (see src/proxy.ts).
@@ -38,4 +39,77 @@ export async function renameCollectionAction(collectionId: string, _: FormState,
   }
   refresh();
   return { ok: true };
+}
+
+// ---------- fields ----------
+
+const fieldInputSchema = z
+  .object({
+    name: nameSchema,
+    type: z.enum(FIELD_TYPES),
+    options: z.string().default(""),
+  })
+  .transform((v, ctx) => {
+    const options = hasOptions(v.type) ? parseOptions(v.options) : undefined;
+    if (options && options.length === 0) {
+      ctx.addIssue({ code: "custom", message: "Add at least one option, separated by commas" });
+      return z.NEVER;
+    }
+    return { name: v.name, type: v.type, options };
+  });
+
+export async function addFieldAction(collectionId: string, _: FormState, fd: FormData): Promise<FormState> {
+  const input = fieldInputSchema.safeParse({
+    name: fd.get("name") ?? "",
+    type: fd.get("type") ?? "",
+    options: fd.get("options") ?? "",
+  });
+  if (!input.success) return { error: input.error.issues[0].message };
+  try {
+    await repo.addField(await getDb(), collectionId, input.data);
+  } catch (e) {
+    return { error: message(e) };
+  }
+  refresh();
+  return { ok: true };
+}
+
+export async function updateFieldAction(
+  collectionId: string,
+  fieldId: string,
+  _: FormState,
+  fd: FormData,
+): Promise<FormState> {
+  const input = fieldInputSchema.safeParse({
+    name: fd.get("name") ?? "",
+    type: fd.get("type") ?? "",
+    options: fd.get("options") ?? "",
+  });
+  if (!input.success) return { error: input.error.issues[0].message };
+  try {
+    await repo.updateField(await getDb(), collectionId, fieldId, {
+      name: input.data.name,
+      type: input.data.type,
+      ...(input.data.options ? { options: input.data.options } : {}),
+    });
+  } catch (e) {
+    return { error: message(e) };
+  }
+  refresh();
+  return { ok: true };
+}
+
+export async function setFieldVisibleAction(collectionId: string, fieldId: string, visible: boolean) {
+  await repo.updateField(await getDb(), collectionId, fieldId, { visible });
+  refresh();
+}
+
+export async function moveFieldAction(collectionId: string, fieldId: string, delta: -1 | 1) {
+  await repo.moveField(await getDb(), collectionId, fieldId, delta);
+  refresh();
+}
+
+export async function deleteFieldAction(collectionId: string, fieldId: string) {
+  await repo.deleteField(await getDb(), collectionId, fieldId);
+  refresh();
 }

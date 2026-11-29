@@ -1,6 +1,13 @@
 import "server-only";
-import type { Queryable } from "./client";
-import { fieldDefsSchema, type FieldDef } from "@/lib/fields";
+import type { Db, Queryable } from "./client";
+import {
+  convertValue,
+  fieldDefsSchema,
+  newFieldId,
+  type FieldDef,
+  type FieldType,
+  type FieldValue,
+} from "@/lib/fields";
 
 export interface CollectionSummary {
   id: string;
@@ -61,3 +68,136 @@ export async function renameCollection(db: Queryable, id: string, name: string):
   if (rows.length === 0) throw new NotFoundError("Collection not found");
 }
 
+// ---------- fields ----------
+
+/**
+ * Field definitions used in other collections, offered as suggestions when adding a field.
+ * Picking one copies its name, type and options; nothing stays linked.
+ */
+export async function listFieldSuggestions(
+  db: Queryable,
+  excludeCollectionId: string,
+): Promise<Pick<FieldDef, "name" | "type" | "options">[]> {
+  const rows = await db.query<{ fields: unknown }>(
+    "select fields from collections where id <> $1 order by updated_at desc",
+    [excludeCollectionId],
+  );
+  const seen = new Set<string>();
+  const out: Pick<FieldDef, "name" | "type" | "options">[] = [];
+  for (const r of rows) {
+    for (const f of toCollection({ id: "", name: "", fields: r.fields }).fields) {
+      const key = f.name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ name: f.name, type: f.type, ...(f.options ? { options: f.options } : {}) });
+    }
+  }
+  return out;
+}
+
+/** Read-modify-write of a collection's field list, locked against concurrent edits. */
+async function withFields(
+  db: Db,
+  collectionId: string,
+  fn: (fields: FieldDef[], tx: Queryable) => Promise<FieldDef[]>,
+): Promise<FieldDef[]> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx.query<{ id: string; name: string; fields: unknown }>(
+      "select id, name, fields from collections where id = $1 for update",
+      [collectionId],
+    );
+    if (!row) throw new NotFoundError("Collection not found");
+    const next = fieldDefsSchema.parse(await fn(toCollection(row).fields, tx));
+    await tx.query("update collections set fields = $2::jsonb, updated_at = now() where id = $1", [
+      collectionId,
+      JSON.stringify(next),
+    ]);
+    return next;
+  });
+}
+
+export function addField(
+  db: Db,
+  collectionId: string,
+  input: { name: string; type: FieldType; options?: string[] },
+): Promise<FieldDef[]> {
+  return withFields(db, collectionId, async (fields) => {
+    if (fields.some((f) => f.name.toLowerCase() === input.name.toLowerCase()))
+      throw new Error(`A field named "${input.name}" already exists`);
+    const def: FieldDef = {
+      id: newFieldId(fields.map((f) => f.id)),
+      name: input.name,
+      type: input.type,
+      visible: true,
+      ...(input.options ? { options: input.options } : {}),
+    };
+    return [...fields, def];
+  });
+}
+
+/**
+ * Updates a field's name, type, options or visibility. When the type or options
+ * change, existing values are converted, and values that no longer fit are removed.
+ */
+export function updateField(
+  db: Db,
+  collectionId: string,
+  fieldId: string,
+  patch: { name?: string; type?: FieldType; options?: string[]; visible?: boolean },
+): Promise<FieldDef[]> {
+  return withFields(db, collectionId, async (fields, tx) => {
+    const idx = fields.findIndex((f) => f.id === fieldId);
+    if (idx < 0) throw new NotFoundError("Field not found");
+    const old = fields[idx];
+    if (patch.name && fields.some((f) => f.id !== fieldId && f.name.toLowerCase() === patch.name!.toLowerCase()))
+      throw new Error(`A field named "${patch.name}" already exists`);
+    const next: FieldDef = { ...old, ...patch };
+    if (next.type !== "choice" && next.type !== "multi_choice") delete next.options;
+
+    const shapeChanged =
+      next.type !== old.type || JSON.stringify(next.options ?? []) !== JSON.stringify(old.options ?? []);
+    if (shapeChanged) {
+      const rows = await tx.query<{ listing_id: string; value: FieldValue }>(
+        `select listing_id, "values" -> $2 as value from collection_listings
+          where collection_id = $1 and "values" ? $2`,
+        [collectionId, fieldId],
+      );
+      for (const r of rows) {
+        const converted = convertValue(next, r.value);
+        await tx.query(
+          converted === undefined
+            ? `update collection_listings set "values" = "values" - $3::text where collection_id = $1 and listing_id = $2`
+            : `update collection_listings set "values" = jsonb_set("values", array[$3::text], $4::jsonb) where collection_id = $1 and listing_id = $2`,
+          converted === undefined
+            ? [collectionId, r.listing_id, fieldId]
+            : [collectionId, r.listing_id, fieldId, JSON.stringify(converted)],
+        );
+      }
+    }
+    const out = [...fields];
+    out[idx] = next;
+    return out;
+  });
+}
+
+export function moveField(db: Db, collectionId: string, fieldId: string, delta: -1 | 1): Promise<FieldDef[]> {
+  return withFields(db, collectionId, async (fields) => {
+    const i = fields.findIndex((f) => f.id === fieldId);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= fields.length) return fields;
+    const out = [...fields];
+    [out[i], out[j]] = [out[j], out[i]];
+    return out;
+  });
+}
+
+/** Deletes a field and its values in this collection only. */
+export function deleteField(db: Db, collectionId: string, fieldId: string): Promise<FieldDef[]> {
+  return withFields(db, collectionId, async (fields, tx) => {
+    await tx.query(`update collection_listings set "values" = "values" - $2::text where collection_id = $1`, [
+      collectionId,
+      fieldId,
+    ]);
+    return fields.filter((f) => f.id !== fieldId);
+  });
+}
