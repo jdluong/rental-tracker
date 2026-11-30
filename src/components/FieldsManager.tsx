@@ -211,7 +211,7 @@ function FieldRow({
     <li className={`flex flex-wrap items-center gap-2 px-4 py-3 ${busy ? "opacity-60" : ""}`}>
       <div className="min-w-0 flex-1">
         <p className={`font-medium ${field.visible ? "text-slate-900" : "text-slate-400"}`}>
-          {field.name}
+          <span>{field.name}</span>
           {!field.visible && <span className="ml-2 text-xs font-normal">hidden</span>}
         </p>
         <p className="truncate text-xs text-slate-500">

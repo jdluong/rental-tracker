@@ -66,8 +66,17 @@ export function ListingDetail({
               {visibleFields.map((f) => {
                 const v = formatFieldValue(f, listing.values[f.id]);
                 return (
-                  <div key={f.id} className="contents">
-                    <dt className="text-slate-500">{f.name}</dt>
+                  // Each name/value pair is a group named after the field, so assistive tech (and
+                  // tests) can address "the value of Parking".
+                  <div
+                    key={f.id}
+                    role="group"
+                    aria-labelledby={`term-${f.id}`}
+                    className="col-span-2 grid grid-cols-subgrid"
+                  >
+                    <dt id={`term-${f.id}`} className="text-slate-500">
+                      {f.name}
+                    </dt>
                     <dd className={v ? "text-slate-900" : "text-slate-400"}>
                       {f.type === "url" && v ? (
                         <a href={v} target="_blank" rel="noreferrer noopener" className="underline">

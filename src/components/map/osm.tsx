@@ -16,17 +16,22 @@ import { pinClassName, type LatLng, type ListingsMapProps, type LocationPickerPr
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-function pinIcon(label: string, selected: boolean, id: string) {
+/**
+ * The visible price label is the pin's button, named after the listing, so screen readers (and
+ * tests) find pins the way people do. Leaflet's own wrapper element has no size, so it stays out of
+ * the accessibility tree (`keyboard: false` on the marker).
+ */
+function pinIcon(label: string, title: string, selected: boolean, id: string) {
   return L.divIcon({
     className: "",
-    html: `<span role="button" tabindex="0" class="${pinClassName(selected)} inline-block -translate-x-1/2 -translate-y-1/2" data-pin-id="${escapeHtml(id)}">${escapeHtml(label)}</span>`,
+    html: `<span role="button" tabindex="0" aria-label="${escapeHtml(title)}" aria-pressed="${selected}" class="${pinClassName(selected)} inline-block -translate-x-1/2 -translate-y-1/2" data-testid="map-pin" data-pin-id="${escapeHtml(id)}">${escapeHtml(label)}</span>`,
     iconSize: [0, 0],
   });
 }
 
 const dotIcon = L.divIcon({
   className: "",
-  html: '<span class="block h-5 w-5 -translate-x-1/2 -translate-y-full rounded-full border-2 border-white bg-red-600 shadow" data-testid="picker-pin"></span>',
+  html: '<span role="img" aria-label="Listing location" class="block h-5 w-5 -translate-x-1/2 -translate-y-full rounded-full border-2 border-white bg-red-600 shadow"></span>',
   iconSize: [0, 0],
 });
 
@@ -92,17 +97,25 @@ export function OsmListingsMap({ points, selectedId, onSelect }: ListingsMapProp
     const layer = L.layerGroup().addTo(map);
     for (const p of points) {
       const selected = p.id === selectedId;
-      L.marker(p, {
-        icon: pinIcon(p.label, selected, p.id),
-        title: p.title,
+      const marker = L.marker(p, {
+        icon: pinIcon(p.label, p.title, selected, p.id),
         zIndexOffset: selected ? 1000 : 0,
-        keyboard: true,
+        keyboard: false,
       })
         .on("click", (e) => {
           L.DomEvent.stopPropagation(e);
           onSelectRef.current(p.id);
         })
         .addTo(layer);
+      // Enter or Space on a focused pin selects it, like a click.
+      marker
+        .getElement()
+        ?.querySelector<HTMLElement>('[role="button"]')
+        ?.addEventListener("keydown", (e) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
+          e.preventDefault();
+          onSelectRef.current(p.id);
+        });
     }
     return () => {
       layer.remove();
