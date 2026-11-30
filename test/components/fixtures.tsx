@@ -35,6 +35,7 @@ export function listing(over: Partial<CollectionListing> = {}): CollectionListin
     propertyType: "apartment",
     availableDate: null,
     url: null,
+    unavailable: false,
     description: null,
     createdAt: "2026-11-01T00:00:00Z",
     updatedAt: "2026-11-01T00:00:00Z",
@@ -63,6 +64,7 @@ export function FakeListingsMap({ points, selectedId, onSelect }: ListingsMapPro
           onClick={() => onSelect(p.id)}
         >
           {p.label}
+          {p.muted ? " (faded)" : ""}
         </button>
       ))}
       <button type="button" onClick={() => onSelect(null)}>

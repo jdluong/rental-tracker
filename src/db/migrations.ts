@@ -77,4 +77,11 @@ export const migrations: { id: string; sql: string }[] = [
       alter table listings drop column urls;
     `,
   },
+  {
+    // L6: a listing that's no longer available (e.g. rented). Per listing, so it shows everywhere.
+    id: "003_unavailable",
+    sql: /* sql */ `
+      alter table listings add column unavailable boolean not null default false;
+    `,
+  },
 ];

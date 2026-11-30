@@ -1,6 +1,8 @@
 "use client";
 
+import { useTransition } from "react";
 import Link from "next/link";
+import { setListingUnavailableAction } from "@/app/actions";
 import { formatDate, formatFieldValue, type FieldDef } from "@/lib/fields";
 import { availableText, factsSummary, hostOf, priceText, propertyTypeText } from "@/lib/format";
 import { listingDisplayTitle, type CollectionListing } from "@/lib/listings";
@@ -66,6 +68,12 @@ export function ListingDetail({
       </div>
 
       <div className="flex-1 space-y-6 overflow-y-auto p-4">
+        {listing.unavailable && (
+          <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-medium text-slate-700">
+            No longer available
+          </p>
+        )}
+
         {facts.length > 0 && (
           <ul className="space-y-1 text-sm text-slate-800">
             {facts.map((f) => (
@@ -123,7 +131,36 @@ export function ListingDetail({
         )}
 
         <p className="text-xs text-slate-400">Added {formatDate(listing.addedAt.slice(0, 10))}</p>
+
+        <ListingActions listing={listing} />
       </div>
     </aside>
+  );
+}
+
+/** Changes to the listing itself, as opposed to its fields (Edit). */
+function ListingActions({ listing }: { listing: CollectionListing }) {
+  const [pending, startTransition] = useTransition();
+  return (
+    <section aria-labelledby="listing-actions" className="space-y-2 border-t border-slate-200 pt-4">
+      <h3 id="listing-actions" className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+        Manage
+      </h3>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className={buttonClass.secondary}
+          disabled={pending}
+          onClick={() => startTransition(() => setListingUnavailableAction(listing.id, !listing.unavailable))}
+        >
+          {listing.unavailable ? "Mark as available again" : "Mark as no longer available"}
+        </button>
+      </div>
+      <p className="text-xs text-slate-500">
+        {listing.unavailable
+          ? "Shown struck through in every collection."
+          : "For a rented or withdrawn listing. It stays in every collection, struck through."}
+      </p>
+    </section>
   );
 }

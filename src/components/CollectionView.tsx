@@ -62,7 +62,16 @@ export function CollectionView({
     () =>
       listings.flatMap((l) =>
         l.lat !== null && l.lng !== null
-          ? [{ id: l.id, lat: l.lat, lng: l.lng, label: pinLabel(l.price), title: listingDisplayTitle(l) }]
+          ? [
+              {
+                id: l.id,
+                lat: l.lat,
+                lng: l.lng,
+                label: pinLabel(l.price),
+                title: listingDisplayTitle(l),
+                muted: l.unavailable,
+              },
+            ]
           : [],
       ),
     [listings],
@@ -145,11 +154,21 @@ export function CollectionView({
                   onClick={() => select(l.id, { openDetail: true })}
                 >
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="truncate font-medium text-slate-900">{listingDisplayTitle(l)}</span>
+                    {/* No longer available: struck through and faded, but still opens like any row. */}
+                    <span
+                      className={`truncate font-medium ${l.unavailable ? "text-slate-400 line-through" : "text-slate-900"}`}
+                    >
+                      {listingDisplayTitle(l)}
+                    </span>
                     {l.price !== null && (
-                      <span className="shrink-0 text-sm font-semibold text-slate-900">{priceText(l.price)}</span>
+                      <span
+                        className={`shrink-0 text-sm font-semibold ${l.unavailable ? "text-slate-400 line-through" : "text-slate-900"}`}
+                      >
+                        {priceText(l.price)}
+                      </span>
                     )}
                   </div>
+                  {l.unavailable && <div className="mt-0.5 text-xs font-medium text-slate-500">No longer available</div>}
                   <div className="mt-0.5 truncate text-sm text-slate-600">
                     {factsSummary(l) || l.address}
                     {l.lat === null && <span className="ml-2 text-xs text-slate-400">· not on map</span>}
@@ -180,6 +199,7 @@ export function CollectionView({
               >
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium text-slate-900">{listingDisplayTitle(selected)}</p>
+                  {selected.unavailable && <p className="text-xs font-medium text-slate-500">No longer available</p>}
                   <p className="truncate text-sm text-slate-600">
                     {[priceText(selected.price), factsSummary(selected)].filter(Boolean).join(" · ") ||
                       selected.address}

@@ -188,3 +188,25 @@ describe("V4: list and map share one selection", () => {
     expect(screen.queryAllByRole("button", { pressed: true })).toHaveLength(0);
   });
 });
+
+describe("L6: listings that are no longer available", () => {
+  const rented = listing({ address: "4 Rented St", unavailable: true, price: 2000 });
+
+  it("stay in the list, marked as no longer available, and still open", async () => {
+    const user = userEvent.setup();
+    const { row } = renderView([oak, rented]);
+    expect(row("4 Rented St")).toHaveTextContent("No longer available");
+    expect(row("9 Oak Ave")).not.toHaveTextContent("No longer available");
+    await user.click(within(row("4 Rented St")).getByRole("button"));
+    expect(screen.getByRole("dialog", { name: "4 Rented St" })).toHaveTextContent("No longer available");
+  });
+
+  it("are drawn faded on the map, and say so in the preview card", async () => {
+    const user = userEvent.setup();
+    renderView([oak, rented]);
+    expect(screen.getByRole("button", { name: "4 Rented St" })).toHaveTextContent("(faded)");
+    expect(screen.getByRole("button", { name: "9 Oak Ave" })).not.toHaveTextContent("(faded)");
+    await user.click(screen.getByRole("button", { name: "4 Rented St" }));
+    expect(screen.getByTestId("preview-card")).toHaveTextContent("No longer available");
+  });
+});

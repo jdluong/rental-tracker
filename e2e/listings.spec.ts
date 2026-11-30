@@ -8,6 +8,7 @@ import {
   expect,
   fillListingForm,
   listRow,
+  listRows,
   openFieldSettings,
   showList,
   test,
@@ -109,4 +110,27 @@ test("L3: notes are saved with the listing and can be edited", async ({ page }) 
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(details(page, "123 Main St")).toContainText("Permit included.");
   await expect(details(page, "123 Main St")).not.toContainText("Ask about the parking permit.");
+});
+
+test("L6: mark a listing as no longer available, then available again", async ({ page }) => {
+  await createCollection(page);
+  await addListing(page, { address: "1 Open St" });
+  await closeDetails(page);
+  await addListing(page, { address: "2 Rented St" });
+  // Newest first, until it's marked unavailable.
+  await details(page).getByRole("button", { name: "Mark as no longer available" }).click();
+  await expect(details(page, "2 Rented St")).toContainText("No longer available");
+  await closeDetails(page);
+
+  await showList(page);
+  await expect(listRows(page)).toHaveText([/^1 Open St/, /^2 Rented St/]);
+  await expect(listRow(page, "2 Rented St")).toContainText("No longer available");
+
+  // It still opens like any listing, and can be marked available again.
+  await listRow(page, "2 Rented St").getByRole("button").click();
+  await details(page).getByRole("button", { name: "Mark as available again" }).click();
+  await expect(details(page, "2 Rented St")).not.toContainText("No longer available");
+  await closeDetails(page);
+  await showList(page);
+  await expect(listRows(page)).toHaveText([/^2 Rented St/, /^1 Open St/]);
 });

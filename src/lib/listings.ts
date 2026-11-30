@@ -35,6 +35,8 @@ export interface ListingFacts {
 
 export interface Listing extends ListingFacts {
   id: string;
+  /** No longer available (e.g. rented). Set from the details panel, not the form. */
+  unavailable: boolean;
   createdAt: string;
   updatedAt: string;
 }

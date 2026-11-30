@@ -212,4 +212,27 @@ describe("database", () => {
     const rows = await old.query<{ id: string; url: string | null }>("select id, url from listings");
     expect(Object.fromEntries(rows.map((r) => [r.id, r.url]))).toEqual({ [withLinks]: "https://a.com/1", [without]: null });
   });
+
+  it("L6: marking a listing no longer available applies in every collection and lists it last", async () => {
+    const a = await repo.createCollection(db, "A");
+    const b = await repo.createCollection(db, "B");
+    const rented = await repo.createListingInCollection(db, a, facts({ address: "1 Rented St" }), {}, null);
+    const open = await repo.createListingInCollection(db, a, facts({ address: "2 Open St" }), {}, null);
+    // `rented` is the older listing; make it the newest so the default order would put it first.
+    await db.query("update collection_listings set added_at = now() + interval '1 hour' where listing_id = $1", [rented]);
+    await db.query(`insert into collection_listings (collection_id, listing_id) values ($1, $2)`, [b, rented]);
+
+    await repo.setListingUnavailable(db, rented, true);
+    expect((await repo.listCollectionListings(db, a)).map((l) => [l.id, l.unavailable])).toEqual([
+      [open, false],
+      [rented, true],
+    ]);
+    expect((await repo.getCollectionListing(db, b, rented))?.unavailable).toBe(true);
+
+    await repo.setListingUnavailable(db, rented, false);
+    expect((await repo.listCollectionListings(db, a)).map((l) => l.id)).toEqual([rented, open]);
+    await expect(repo.setListingUnavailable(db, "00000000-0000-4000-8000-000000000000", true)).rejects.toThrow(
+      repo.NotFoundError,
+    );
+  });
 });

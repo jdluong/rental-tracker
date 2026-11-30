@@ -60,7 +60,7 @@ export function GoogleListingsMap({ points, selectedId, onSelect }: ListingsMapP
           zIndex={p.id === selectedId ? 1000 : undefined}
           onClick={() => onSelect(p.id)}
         >
-          <span className={pinClassName(p.id === selectedId)} data-testid="map-pin" data-pin-id={p.id}>
+          <span className={pinClassName(p.id === selectedId, p.muted)} data-testid="map-pin" data-pin-id={p.id}>
             {p.label}
           </span>
         </AdvancedMarker>

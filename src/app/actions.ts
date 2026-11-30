@@ -158,6 +158,11 @@ export async function saveListingAction(
   redirect(`/c/${collectionId}?listing=${savedId}`);
 }
 
+export async function setListingUnavailableAction(listingId: string, unavailable: boolean) {
+  await repo.setListingUnavailable(await getDb(), listingId, unavailable);
+  refresh();
+}
+
 // ---------- geocoding fallback ----------
 
 export interface AddressResult {

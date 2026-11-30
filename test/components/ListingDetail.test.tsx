@@ -5,6 +5,9 @@ import userEvent from "@testing-library/user-event";
 import { ListingDetail } from "@/components/ListingDetail";
 import { COLLECTION_ID, fields, listing } from "./fixtures";
 
+const actions = vi.hoisted(() => ({ setListingUnavailableAction: vi.fn(async () => {}) }));
+vi.mock("@/app/actions", () => actions);
+
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
     <a href={href} {...rest}>
@@ -119,5 +122,25 @@ describe("L4: a listing without a link", () => {
     const { panel } = renderDetail(listing({ address: "9 Oak Ave", url: null }));
     expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent("9 Oak Ave");
     expect(within(within(panel).getByRole("heading", { level: 2 })).queryByRole("link")).not.toBeInTheDocument();
+  });
+});
+
+describe("L6: mark a listing as no longer available", () => {
+  it("marks an available listing as no longer available", async () => {
+    const user = userEvent.setup();
+    const l = listing({ address: "9 Oak Ave" });
+    const { panel } = renderDetail(l);
+    expect(panel).not.toHaveTextContent("No longer available");
+    await user.click(within(panel).getByRole("button", { name: "Mark as no longer available" }));
+    expect(actions.setListingUnavailableAction).toHaveBeenLastCalledWith(l.id, true);
+  });
+
+  it("shows that a listing is no longer available and can mark it available again", async () => {
+    const user = userEvent.setup();
+    const l = listing({ address: "4 Rented St", unavailable: true });
+    const { panel } = renderDetail(l);
+    expect(panel).toHaveTextContent("No longer available");
+    await user.click(within(panel).getByRole("button", { name: "Mark as available again" }));
+    expect(actions.setListingUnavailableAction).toHaveBeenLastCalledWith(l.id, false);
   });
 });

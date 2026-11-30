@@ -229,12 +229,13 @@ interface ListingRow {
   values: FieldValues;
   notes: string | null;
   is_favorite: boolean;
+  unavailable: boolean;
   added_at: string;
 }
 
 const LISTING_SELECT = `
   select l.id, cl.collection_id, l.title, l.address, l.unit, l.lat, l.lng, l.price, l.beds, l.baths, l.sqft,
-         l.property_type, to_char(l.available_date, 'YYYY-MM-DD') as available_date, l.url, l.description,
+         l.property_type, to_char(l.available_date, 'YYYY-MM-DD') as available_date, l.url, l.description, l.unavailable,
          ${iso("l.created_at")} as created_at, ${iso("l.updated_at")} as updated_at,
          cl."values", cl.notes, cl.is_favorite, ${iso("cl.added_at")} as added_at
     from collection_listings cl
@@ -262,15 +263,19 @@ function toCollectionListing(r: ListingRow): CollectionListing {
     values: r.values && typeof r.values === "object" ? r.values : {},
     notes: r.notes,
     isFavorite: r.is_favorite,
+    unavailable: r.unavailable,
     addedAt: r.added_at,
   };
 }
 
-/** Listings in a collection, newest added first (the default "Date added" sort). */
+/**
+ * Listings in a collection, newest added first (the default "Date added" sort), with listings that
+ * are no longer available after all the others.
+ */
 export async function listCollectionListings(db: Queryable, collectionId: string): Promise<CollectionListing[]> {
   if (!isUuid(collectionId)) return [];
   const rows = await db.query<ListingRow>(
-    `${LISTING_SELECT} where cl.collection_id = $1 order by cl.added_at desc, l.id`,
+    `${LISTING_SELECT} where cl.collection_id = $1 order by l.unavailable, cl.added_at desc, l.id`,
     [collectionId],
   );
   return rows.map(toCollectionListing);
@@ -364,4 +369,13 @@ export function updateListingInCollection(
     );
     if (member.length === 0) throw new NotFoundError("Listing is not in this collection");
   });
+}
+
+/** Marks a listing as no longer available (or available again), in every collection. */
+export async function setListingUnavailable(db: Queryable, listingId: string, unavailable: boolean): Promise<void> {
+  const rows = await db.query("update listings set unavailable = $2, updated_at = now() where id = $1 returning id", [
+    listingId,
+    unavailable,
+  ]);
+  if (rows.length === 0) throw new NotFoundError("Listing not found");
 }

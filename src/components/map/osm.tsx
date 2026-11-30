@@ -21,10 +21,11 @@ const escapeHtml = (s: string) =>
  * tests) find pins the way people do. Leaflet's own wrapper element has no size, so it stays out of
  * the accessibility tree (`keyboard: false` on the marker).
  */
-function pinIcon(label: string, title: string, selected: boolean, id: string) {
+function pinIcon(label: string, title: string, selected: boolean, id: string, muted = false) {
+  const tooltip = muted ? `${title} (no longer available)` : title;
   return L.divIcon({
     className: "",
-    html: `<span role="button" tabindex="0" aria-label="${escapeHtml(title)}" title="${escapeHtml(title)}" aria-pressed="${selected}" class="${pinClassName(selected)} inline-block -translate-x-1/2 -translate-y-1/2" data-testid="map-pin" data-pin-id="${escapeHtml(id)}">${escapeHtml(label)}</span>`,
+    html: `<span role="button" tabindex="0" aria-label="${escapeHtml(title)}" title="${escapeHtml(tooltip)}" aria-pressed="${selected}" class="${pinClassName(selected, muted)} inline-block -translate-x-1/2 -translate-y-1/2" data-testid="map-pin" data-pin-id="${escapeHtml(id)}">${escapeHtml(label)}</span>`,
     iconSize: [0, 0],
   });
 }
@@ -98,7 +99,7 @@ export function OsmListingsMap({ points, selectedId, onSelect }: ListingsMapProp
     for (const p of points) {
       const selected = p.id === selectedId;
       const marker = L.marker(p, {
-        icon: pinIcon(p.label, p.title, selected, p.id),
+        icon: pinIcon(p.label, p.title, selected, p.id, p.muted),
         zIndexOffset: selected ? 1000 : 0,
         keyboard: false,
       })
