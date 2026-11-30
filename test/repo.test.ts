@@ -68,10 +68,19 @@ describe("database", () => {
     const [a, b] = await repo.addField(db, c, { name: "A", type: "text" }).then(() =>
       repo.addField(db, c, { name: "B", type: "number" }),
     );
-    const id = await repo.createListingInCollection(db, c, facts(), { [a.id]: "x", [b.id]: 1 }, null);
+    const fields = await repo.addField(db, c, { name: "C", type: "text" });
+    const untouched = fields[2];
+    const id = await repo.createListingInCollection(
+      db,
+      c,
+      facts(),
+      { [a.id]: "x", [b.id]: 1, [untouched.id]: "keep me" },
+      null,
+    );
+    // Change B, clear A, and say nothing about C: C must survive (merge, not replace).
     await repo.updateListingInCollection(db, c, id, facts({ price: "2500" }), { [b.id]: 2 }, [a.id], "n");
     const l = await repo.getCollectionListing(db, c, id);
-    expect(l?.values).toEqual({ [b.id]: 2 });
+    expect(l?.values).toEqual({ [b.id]: 2, [untouched.id]: "keep me" });
     expect(l?.price).toBe(2500);
     expect(l?.notes).toBe("n");
   });
@@ -105,11 +114,88 @@ describe("database", () => {
     expect(await repo.listCollectionListings(db, "nope")).toEqual([]);
   });
 
-  it("F1: reorders fields", async () => {
+  it("F1: reorders fields, and moving past either end changes nothing", async () => {
     const c = await repo.createCollection(db, "A");
     await repo.addField(db, c, { name: "One", type: "text" });
-    const [, two] = await repo.addField(db, c, { name: "Two", type: "text" });
-    const out = await repo.moveField(db, c, two.id, -1);
-    expect(out.map((f) => f.name)).toEqual(["Two", "One"]);
+    const [one, two] = await repo.addField(db, c, { name: "Two", type: "text" });
+    expect((await repo.moveField(db, c, two.id, -1)).map((f) => f.name)).toEqual(["Two", "One"]);
+    expect((await repo.moveField(db, c, two.id, -1)).map((f) => f.name)).toEqual(["Two", "One"]);
+    expect((await repo.moveField(db, c, one.id, 1)).map((f) => f.name)).toEqual(["Two", "One"]);
+    expect((await repo.moveField(db, c, two.id, 1)).map((f) => f.name)).toEqual(["One", "Two"]);
+  });
+
+  it("F1: removing an option clears values that used it; hiding a field keeps its values", async () => {
+    const c = await repo.createCollection(db, "A");
+    const [f] = await repo.addField(db, c, { name: "Parking", type: "choice", options: ["street", "garage"] });
+    const street = await repo.createListingInCollection(db, c, facts(), { [f.id]: "street" }, null);
+    const garage = await repo.createListingInCollection(db, c, facts(), { [f.id]: "garage" }, null);
+
+    await repo.updateField(db, c, f.id, { visible: false });
+    expect((await repo.getCollectionListing(db, c, street))?.values).toEqual({ [f.id]: "street" });
+
+    await repo.updateField(db, c, f.id, { options: ["street"] });
+    expect((await repo.getCollectionListing(db, c, street))?.values).toEqual({ [f.id]: "street" });
+    expect((await repo.getCollectionListing(db, c, garage))?.values).toEqual({});
+  });
+
+  it("C1: counts listings per collection (an empty one has 0) and renames", async () => {
+    const empty = await repo.createCollection(db, "Empty");
+    const full = await repo.createCollection(db, "Full");
+    await repo.createListingInCollection(db, full, facts(), {}, null);
+    await repo.createListingInCollection(db, full, facts(), {}, null);
+    expect(await repo.listCollections(db)).toEqual([
+      { id: empty, name: "Empty", listingCount: 0 },
+      { id: full, name: "Full", listingCount: 2 },
+    ]);
+
+    await repo.renameCollection(db, empty, "Renamed");
+    expect((await repo.getCollection(db, empty))?.name).toBe("Renamed");
+    await expect(repo.renameCollection(db, "00000000-0000-4000-8000-000000000000", "X")).rejects.toThrow(
+      repo.NotFoundError,
+    );
+  });
+
+  it("V1: lists a collection's listings newest first", async () => {
+    const c = await repo.createCollection(db, "A");
+    const first = await repo.createListingInCollection(db, c, facts({ address: "1 First St" }), {}, null);
+    const second = await repo.createListingInCollection(db, c, facts({ address: "2 Second St" }), {}, null);
+    // Make the order unambiguous even if both inserts land in the same clock tick.
+    await db.query("update collection_listings set added_at = now() - interval '1 hour' where listing_id = $1", [first]);
+    expect((await repo.listCollectionListings(db, c)).map((l) => l.id)).toEqual([second, first]);
+  });
+
+  it("L2/L3: a listing's values and notes belong to one collection; editing in one leaves the other alone", async () => {
+    const a = await repo.createCollection(db, "A");
+    const b = await repo.createCollection(db, "B");
+    const [fa] = await repo.addField(db, a, { name: "Parking", type: "text" });
+    const id = await repo.createListingInCollection(db, a, facts(), { [fa.id]: "garage" }, "note in A");
+    // The same listing in a second collection (C2 will do this through the UI).
+    await db.query(
+      `insert into collection_listings (collection_id, listing_id, "values", notes) values ($1, $2, '{"f_bbbbbb": 7}'::jsonb, 'note in B')`,
+      [b, id],
+    );
+
+    await repo.updateListingInCollection(db, a, id, facts({ price: "2600" }), { [fa.id]: "street" }, [], "edited in A");
+
+    const inB = await repo.getCollectionListing(db, b, id);
+    expect(inB?.values).toEqual({ f_bbbbbb: 7 });
+    expect(inB?.notes).toBe("note in B");
+    // Built-in facts are shared, so the price changed everywhere.
+    expect(inB?.price).toBe(2600);
+    expect((await repo.getCollectionListing(db, a, id))?.notes).toBe("edited in A");
+  });
+
+  it("F1: suggests field definitions from other collections, once per name", async () => {
+    const a = await repo.createCollection(db, "A");
+    const b = await repo.createCollection(db, "B");
+    const current = await repo.createCollection(db, "Current");
+    await repo.addField(db, a, { name: "Parking", type: "choice", options: ["none", "garage"] });
+    await repo.addField(db, b, { name: "parking", type: "text" });
+    await repo.addField(db, b, { name: "Pets", type: "boolean" });
+    await repo.addField(db, current, { name: "Already here", type: "text" });
+
+    const out = await repo.listFieldSuggestions(db, current);
+    expect(out.map((f) => f.name.toLowerCase()).sort()).toEqual(["parking", "pets"]);
+    expect(out.some((f) => f.name === "Already here")).toBe(false);
   });
 });

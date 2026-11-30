@@ -30,15 +30,18 @@ function Harness({ onPick }: { onPick: (p: PickedAddress) => void }) {
 }
 
 describe("L1: address suggestions", () => {
-  it("suggests addresses once three characters are typed", async () => {
+  it("doesn't search until three characters are typed, then searches once typing pauses", async () => {
     const user = userEvent.setup();
     render(<Harness onPick={vi.fn()} />);
     await user.type(screen.getByRole("combobox", { name: "Address" }), "12");
+    // Wait past the 0.7 s typing pause: two characters must never trigger a search.
+    await new Promise((r) => setTimeout(r, 1000));
     expect(searchAddressAction).not.toHaveBeenCalled();
 
     await user.type(screen.getByRole("combobox"), "3 Main");
+    expect(searchAddressAction).not.toHaveBeenCalled(); // still typing
     expect(await screen.findAllByRole("option", {}, { timeout: 3000 })).toHaveLength(2);
-    // Typing is debounced into one request, not one per keystroke.
+    // One request for the whole burst of typing, not one per keystroke.
     expect(searchAddressAction).toHaveBeenCalledOnce();
     expect(searchAddressAction).toHaveBeenCalledWith("123 Main");
   });
@@ -63,6 +66,9 @@ describe("L1: address suggestions", () => {
     await screen.findAllByRole("option", {}, { timeout: 3000 });
     await user.keyboard("{ArrowDown}");
     expect(screen.getByRole("option", { name: "123 Main St, San Francisco, CA" })).toHaveAttribute("aria-selected", "true");
+    await user.keyboard("{ArrowDown}{ArrowUp}");
+    expect(screen.getByRole("option", { name: "123 Main St, San Francisco, CA" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("option", { name: "123 Main St, Oakland, CA" })).toHaveAttribute("aria-selected", "false");
     await user.keyboard("{Enter}");
     expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ lat: 37.79, lng: -122.39 }));
   });

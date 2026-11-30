@@ -26,6 +26,9 @@ describe("A1: site password until sign-in ships", () => {
     expect(proxy(request(basic("john", "wrong"))).status).toBe(401);
     expect(proxy(request(basic("john", "s3cret-pass"))).status).toBe(200);
     expect(proxy(request(basic("", "s3cret-pass"))).status).toBe(200);
+    // Partial matches don't count: a prefix, or the right password with extra characters.
+    expect(proxy(request(basic("john", "s3cret"))).status).toBe(401);
+    expect(proxy(request(basic("john", "s3cret-pass!"))).status).toBe(401);
   });
 
   it("handles passwords containing a colon and malformed headers", () => {

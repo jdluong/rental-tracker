@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   convertValue,
   formatFieldValue,
@@ -8,7 +8,9 @@ import {
   type FieldDef,
 } from "@/lib/fields";
 import { fieldInputName, parseListingForm } from "@/lib/listing-form";
-import { listingDisplayTitle } from "@/lib/listings";
+import { listingDisplayTitle, listingFactsSchema } from "@/lib/listings";
+
+afterEach(() => vi.restoreAllMocks());
 
 const def = (over: Partial<FieldDef>): FieldDef => ({ id: "f_abc123", name: "F", type: "text", visible: true, ...over });
 
@@ -23,6 +25,11 @@ describe("F1: field values", () => {
     expect(parseFieldValue(def({ type: "money" }), "$2,400.50")).toBe(2400.5);
     expect(parseFieldValue(def({ type: "number" }), "1.5")).toBe(1.5);
     expect(() => parseFieldValue(def({ type: "number", name: "Size" }), "big")).toThrow("Size: must be a number");
+  });
+
+  it("limits text to 2,000 characters", () => {
+    expect(parseFieldValue(def({ type: "text" }), "x".repeat(2000))).toHaveLength(2000);
+    expect(() => parseFieldValue(def({ type: "text", name: "Notes" }), "x".repeat(2001))).toThrow(/too long/);
   });
 
   it("validates choices, dates, booleans and links", () => {
@@ -50,19 +57,29 @@ describe("F1: field helpers", () => {
     expect(convertValue(def({ type: "number" }), "700")).toBe(700);
     expect(convertValue(def({ type: "number" }), "big")).toBeUndefined();
     expect(convertValue(def({ type: "text" }), true)).toBe("yes");
+    expect(convertValue(def({ type: "text" }), false)).toBe("no");
     expect(convertValue(def({ type: "choice", options: ["x"] }), "y")).toBeUndefined();
   });
 
-  it("generates unique ids and parses option lists", () => {
-    const ids = new Set(Array.from({ length: 200 }, () => newFieldId()));
-    expect(ids.size).toBe(200);
-    for (const id of ids) expect(id).toMatch(/^f_[a-z0-9]{6}$/);
+  it("generates field ids that don't collide with existing ones", () => {
+    for (let i = 0; i < 50; i++) expect(newFieldId()).toMatch(/^f_[a-z0-9]{6}$/);
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
+    const taken = newFieldId();
+    // The next draw repeats the taken id, so the generator must draw again.
+    random.mockReturnValueOnce(0.5).mockReturnValueOnce(0.25);
+    const fresh = newFieldId([taken]);
+    expect(fresh).not.toBe(taken);
+    expect(fresh).toMatch(/^f_[a-z0-9]{6}$/);
+  });
+
+  it("parses option lists", () => {
     expect(parseOptions("none, Street,\n garage, street,,")).toEqual(["none", "Street", "garage"]);
   });
 
   it("V1: titles listings by title, else address and unit", () => {
     expect(listingDisplayTitle({ title: null, address: "1 Main St", unit: "4" })).toBe("1 Main St #4");
-    expect(listingDisplayTitle({ title: "Sunny loft", address: "1 Main St", unit: null })).toBe("Sunny loft");
+    expect(listingDisplayTitle({ title: "  Sunny loft ", address: "1 Main St", unit: null })).toBe("Sunny loft");
+    expect(listingDisplayTitle({ title: "   ", address: "1 Main St", unit: null })).toBe("1 Main St");
   });
 });
 
@@ -80,10 +97,23 @@ describe("L1/L2: listing form validation", () => {
 
   it("allows no location, but not half of one", () => {
     const none = parseListingForm(form({ lat: "", lng: "" }), []);
-    expect(none.ok && none.facts.lat === null && none.facts.lng === null).toBe(true);
+    expect(none.ok).toBe(true);
+    if (none.ok) expect([none.facts.lat, none.facts.lng]).toEqual([null, null]);
     const half = parseListingForm(form({ lat: "37.7", lng: "" }), []);
     expect(half.ok).toBe(false);
     if (!half.ok) expect(half.errors.join()).toMatch(/both latitude and longitude/);
+  });
+
+  it("reads every checked option of a multiple-choice field", () => {
+    const r = parseListingForm(form({ [fieldInputName(pets.id)]: ["cats", "dogs"] }), [pets]);
+    expect(r.ok && r.values).toEqual({ f_pets01: ["cats", "dogs"] });
+  });
+
+  it("limits notes to 5,000 characters", () => {
+    expect(parseListingForm(form({ notes: "x".repeat(5000) }), []).ok).toBe(true);
+    const r = parseListingForm(form({ notes: "x".repeat(5001) }), []);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.join()).toMatch(/Notes are too long/);
   });
 
   it("splits values into set and cleared", () => {
@@ -105,5 +135,33 @@ describe("L1/L2: listing form validation", () => {
       expect(r.errors.join("\n")).toMatch(/Parking/);
       expect(r.raw.price).toBe("-5");
     }
+  });
+});
+
+describe("L1: built-in listing facts", () => {
+  const base = {
+    title: "", address: "1 Main St", unit: "", lat: "", lng: "", price: "", beds: "", baths: "",
+    sqft: "", propertyType: "", availableDate: "", urls: "", description: "",
+  };
+  const parse = (over: Record<string, string>) => listingFactsSchema.safeParse({ ...base, ...over });
+
+  it("requires whole-dollar rent and whole square feet", () => {
+    expect(parse({ price: "2400" }).success).toBe(true);
+    expect(parse({ price: "2400.50" }).success).toBe(false);
+    expect(parse({ sqft: "650.5" }).success).toBe(false);
+    expect(parse({ baths: "1.5" }).success).toBe(true);
+  });
+
+  it("checks that a location is on Earth", () => {
+    expect(parse({ lat: "90", lng: "180" }).success).toBe(true);
+    expect(parse({ lat: "91", lng: "0" }).success).toBe(false);
+    expect(parse({ lat: "0", lng: "181" }).success).toBe(false);
+  });
+
+  it("keeps at most 10 distinct links", () => {
+    const links = Array.from({ length: 12 }, (_, i) => `example.com/${i}`);
+    const r = parse({ urls: [...links, "example.com/0"].join("\n") });
+    expect(r.success && r.data.urls).toHaveLength(10);
+    expect(r.success && r.data.urls[0]).toBe("https://example.com/0");
   });
 });

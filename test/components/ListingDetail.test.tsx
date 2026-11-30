@@ -67,10 +67,11 @@ describe("V3: listing details", () => {
     const { panel } = renderDetail();
     expect(panel).toHaveTextContent("Ask about the parking permit.");
     expect(panel).toHaveTextContent("Corner unit, south-facing.");
-    expect(within(panel).getByRole("link", { name: "zillow.com" })).toHaveAttribute(
-      "href",
-      "https://www.zillow.com/homedetails/1",
-    );
+    const source = within(panel).getByRole("link", { name: "zillow.com" });
+    expect(source).toHaveAttribute("href", "https://www.zillow.com/homedetails/1");
+    // External links open in a new tab without giving that site access to this page.
+    expect(source).toHaveAttribute("target", "_blank");
+    expect(source.getAttribute("rel")).toContain("noopener");
     expect(panel).toHaveTextContent("Added Nov 29, 2026");
   });
 

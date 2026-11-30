@@ -54,8 +54,15 @@ export function FakeListingsMap({ points, selectedId, onSelect }: ListingsMapPro
   return (
     <div data-testid="fake-map">
       {points.map((p) => (
-        <button key={p.id} type="button" data-testid="map-pin" aria-pressed={p.id === selectedId} onClick={() => onSelect(p.id)}>
-          {p.title}
+        <button
+          key={p.id}
+          type="button"
+          data-testid="map-pin"
+          aria-label={p.title}
+          aria-pressed={p.id === selectedId}
+          onClick={() => onSelect(p.id)}
+        >
+          {p.label}
         </button>
       ))}
       <button type="button" onClick={() => onSelect(null)}>

@@ -97,7 +97,9 @@ describe("F1: manage existing fields", () => {
     expect(screen.getByRole("button", { name: "Move Parking up" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Move Landlord phone down" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Move Parking down" }));
-    expect(actions.moveFieldAction).toHaveBeenCalledWith(COLLECTION_ID, "f_park01", 1);
+    expect(actions.moveFieldAction).toHaveBeenLastCalledWith(COLLECTION_ID, "f_park01", 1);
+    await user.click(screen.getByRole("button", { name: "Move Landlord phone up" }));
+    expect(actions.moveFieldAction).toHaveBeenLastCalledWith(COLLECTION_ID, "f_secr01", -1);
   });
 
   it("hides and shows fields", async () => {

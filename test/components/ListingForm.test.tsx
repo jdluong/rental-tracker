@@ -16,12 +16,16 @@ vi.mock("next/link", () => ({
     </a>
   ),
 }));
-vi.mock("@/app/actions", () => ({ saveListingAction, searchAddressAction: vi.fn(async () => []) }));
+const { searchAddressAction } = vi.hoisted(() => ({ searchAddressAction: vi.fn() }));
+vi.mock("@/app/actions", () => ({ saveListingAction, searchAddressAction }));
 vi.mock("@/components/map", async () => ({
   LocationPicker: (await import("./fixtures")).FakeLocationPicker,
 }));
 
-beforeEach(() => saveListingAction.mockReset());
+beforeEach(() => {
+  saveListingAction.mockReset();
+  searchAddressAction.mockReset().mockResolvedValue([]);
+});
 
 /** The FormData the form submitted on its last save. */
 function submitted(): FormData {
@@ -77,6 +81,19 @@ describe("L1: add a listing by hand", () => {
     expect(fd.get("field:f_laun01")).toBe("yes");
     expect(fd.getAll("field:f_pets01")).toEqual(["cats"]);
     expect(fd.get("notes")).toBe("Great light");
+  });
+
+  it("picking a suggested address places the pin there", async () => {
+    const user = userEvent.setup();
+    searchAddressAction.mockResolvedValue([{ label: "123 Main St, Oakland, CA", lat: 37.8, lng: -122.27 }]);
+    render(<ListingForm collectionId={COLLECTION_ID} fields={[]} listing={null} />);
+    await user.type(screen.getByLabelText(/^Address/), "123 Main");
+    await user.click(await screen.findByRole("option", { name: "123 Main St, Oakland, CA" }, { timeout: 3000 }));
+
+    expect(screen.getByText("Pin at 37.8,-122.27")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add listing" }));
+    expect(submitted().get("address")).toBe("123 Main St, Oakland, CA");
+    expect([submitted().get("lat"), submitted().get("lng")]).toEqual(["37.8", "-122.27"]);
   });
 
   it("can save without a map pin", async () => {

@@ -61,6 +61,26 @@ describe("V1: list view", () => {
     expect(r).not.toHaveTextContent("555-0100");
   });
 
+  it("shows at most four field values per row, in field order", () => {
+    const many = listing({
+      address: "5 Busy St",
+      values: {
+        f_park01: "garage",
+        f_laun01: true,
+        f_pets01: ["cats"],
+        f_comm01: 25,
+        f_link01: "https://example.com/plan",
+        f_dep001: 3000,
+      },
+    });
+    const { row } = renderView([many]);
+    const r = row("5 Busy St");
+    for (const chip of ["garage", "In-unit laundry: Yes", "cats", "Commute (min): 25"])
+      expect(within(r).getByText(chip)).toBeInTheDocument();
+    expect(r).not.toHaveTextContent("Floor plan");
+    expect(r).not.toHaveTextContent("Deposit");
+  });
+
   it("marks listings without a pin as not on the map", () => {
     const { row } = renderView();
     expect(row("77 Elm St")).toHaveTextContent("not on map");
@@ -77,10 +97,17 @@ describe("V1: list view", () => {
 });
 
 describe("V2: map view", () => {
-  it("puts a pin on the map for each listing with a location, and none for the rest", () => {
+  it("puts a pin on the map for each listing with a location, labelled with its price", () => {
     renderView();
     const pins = screen.getAllByTestId("map-pin");
-    expect(pins.map((p) => p.textContent)).toEqual(["9 Oak Ave", "123 Main St"]);
+    expect(pins.map((p) => p.getAttribute("aria-label"))).toEqual(["9 Oak Ave", "123 Main St"]);
+    expect(pins.map((p) => p.textContent)).toEqual(["$3.1k", "$2.4k"]);
+  });
+
+  it("leaves out listings without a complete location", () => {
+    const half = listing({ address: "5 Half St", lat: 37.7, lng: null });
+    renderView([oak, noPin, half]);
+    expect(screen.getAllByTestId("map-pin").map((p) => p.getAttribute("aria-label"))).toEqual(["9 Oak Ave"]);
   });
 });
 
@@ -138,19 +165,26 @@ describe("V4: list and map share one selection", () => {
     expect(row("9 Oak Ave")).toHaveAttribute("aria-current", "true");
   });
 
-  it("opens the listing named in the URL, including when it changes after a save", () => {
-    const { rerender } = renderView(undefined, main.id);
+  it("opens the listing named in the URL on first render", () => {
+    renderView(undefined, main.id);
     expect(screen.getByRole("dialog", { name: "123 Main St" })).toBeInTheDocument();
+  });
 
-    // Next.js keeps the page mounted, so a save that redirects to ?listing=<new> is a prop change.
+  it("opens a listing named in the URL after mounting, as happens when a save redirects back", () => {
+    // Next.js keeps the page mounted, so ?listing=<saved id> arrives as a prop change, not a mount.
+    const { rerender } = renderView(undefined, null);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     rerender(
       <CollectionView collectionId={COLLECTION_ID} fields={fields} listings={[oak, main, noPin]} initialListingId={oak.id} />,
     );
     expect(screen.getByRole("dialog", { name: "9 Oak Ave" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "9 Oak Ave", pressed: true })).toBeInTheDocument();
   });
 
   it("ignores a URL listing that isn't in this collection", () => {
-    renderView(undefined, "99999999-9999-4999-8999-999999999999");
+    const { list } = renderView(undefined, "99999999-9999-4999-8999-999999999999");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(within(list).getAllByRole("listitem").filter((li) => li.getAttribute("aria-current"))).toHaveLength(0);
+    expect(screen.queryAllByRole("button", { pressed: true })).toHaveLength(0);
   });
 });
