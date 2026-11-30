@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { sanitizeDatabaseUrl } from "@/db/client";
 
-describe("sanitizeDatabaseUrl", () => {
+describe("infra: database URL", () => {
   it("keeps sslmode and drops provider-specific parameters", () => {
     const out = sanitizeDatabaseUrl(
       "postgres://postgres.abc:p%40ss@aws-0-us-east-1.pooler.supabase.com:6543/postgres?sslmode=require&supa=base-pooler.x",

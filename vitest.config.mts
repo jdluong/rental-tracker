@@ -9,5 +9,12 @@ export default defineConfig({
       "server-only": path.resolve(import.meta.dirname, "test/server-only-stub.ts"),
     },
   },
-  test: { include: ["test/**/*.test.ts"], environment: "node", testTimeout: 30_000 },
+  test: {
+    include: ["test/**/*.test.{ts,tsx}"],
+    // Logic and database tests run in Node. Component tests opt into a browser-like DOM with a
+    // `// @vitest-environment jsdom` comment at the top of the file.
+    environment: "node",
+    setupFiles: ["test/setup.ts"],
+    testTimeout: 30_000,
+  },
 });

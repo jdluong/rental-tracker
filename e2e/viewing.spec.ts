@@ -1,0 +1,108 @@
+import {
+  addField,
+  addListing,
+  backToCollection,
+  closeDetails,
+  createCollection,
+  details,
+  expect,
+  listRow,
+  listRows,
+  mapPin,
+  mapPins,
+  openFieldSettings,
+  showList,
+  showMap,
+  test,
+} from "./helpers";
+
+test("V1: the list shows listings newest first, with price, facts and field values", async ({ page }) => {
+  const name = await createCollection(page);
+  await openFieldSettings(page);
+  await addField(page, "Parking", "Choice (one)", "none, street, garage");
+  await addField(page, "In-unit laundry", "Yes / no");
+  await backToCollection(page, name);
+
+  await addListing(page, { address: "123 Main St", price: "2400", beds: "0", fields: { Parking: "garage", "In-unit laundry": "yes" } });
+  await closeDetails(page);
+  await addListing(page, { address: "9 Oak Ave", price: "3100", beds: "2", baths: "1", fields: { Parking: "street" } });
+  await closeDetails(page);
+
+  await showList(page);
+  await expect(listRows(page)).toHaveText([/^9 Oak Ave/, /^123 Main St/]);
+  await expect(listRow(page, "9 Oak Ave")).toContainText("$3,100/mo");
+  await expect(listRow(page, "9 Oak Ave")).toContainText("2 bd · 1 ba");
+  await expect(listRow(page, "123 Main St")).toContainText("Studio");
+  await expect(listRow(page, "123 Main St")).toContainText("garage");
+  await expect(listRow(page, "123 Main St")).toContainText("In-unit laundry: Yes");
+});
+
+test("V2: a pin appears on the map for each listing given a location, and not for others", async ({ page }) => {
+  await createCollection(page);
+
+  await addListing(page, { address: "77 Elm St" });
+  await closeDetails(page);
+  await showList(page);
+  await expect(listRow(page, "77 Elm St")).toContainText("not on map");
+  await showMap(page);
+  await expect(mapPins(page)).toHaveCount(0);
+
+  await addListing(page, { address: "123 Main St", pin: true });
+  await closeDetails(page);
+  await showMap(page);
+  await expect(mapPins(page)).toHaveCount(1);
+  await expect(mapPin(page, "123 Main St")).toBeVisible();
+});
+
+test("V3: tapping a pin shows a preview card, and Details opens the full details", async ({ page }) => {
+  await createCollection(page);
+  await addListing(page, { address: "123 Main St", price: "2400", notes: "Great light", pin: true });
+  await closeDetails(page);
+
+  await showMap(page);
+  await mapPin(page, "123 Main St").click();
+  const preview = page.getByTestId("preview-card");
+  await expect(preview).toContainText("123 Main St");
+  await expect(preview).toContainText("$2,400/mo");
+  await expect(details(page)).toBeHidden();
+
+  await preview.getByRole("button", { name: "Details" }).click();
+  await expect(details(page, "123 Main St")).toContainText("Great light");
+});
+
+test("V4: the list and the map share one selection", async ({ page }) => {
+  // One listing with a pin and one without, so the test never depends on where pins land.
+  await createCollection(page);
+  await addListing(page, { address: "123 Main St", pin: true });
+  await closeDetails(page);
+  await addListing(page, { address: "77 Elm St" });
+  await closeDetails(page);
+
+  // Opening a row selects its pin and puts the listing in the URL.
+  await showList(page);
+  await listRow(page, "123 Main St").getByRole("button").click();
+  await expect(details(page, "123 Main St")).toBeVisible();
+  await expect(mapPin(page, "123 Main St")).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/[?&]listing=/);
+  await closeDetails(page);
+
+  // Opening a different row deselects the pin.
+  await showList(page);
+  await listRow(page, "77 Elm St").getByRole("button").click();
+  await expect(mapPin(page, "123 Main St")).toHaveAttribute("aria-pressed", "false");
+  await closeDetails(page);
+
+  // Tapping the pin selects its row again.
+  await showMap(page);
+  await mapPin(page, "123 Main St").click();
+  await showList(page);
+  await expect(listRow(page, "123 Main St")).toHaveAttribute("aria-current", "true");
+  await expect(listRow(page, "77 Elm St")).not.toHaveAttribute("aria-current", "true");
+});
+
+test("V4: the open listing survives a page reload", async ({ page }) => {
+  await createCollection(page);
+  await addListing(page, { address: "123 Main St" });
+  await page.reload();
+  await expect(details(page, "123 Main St")).toBeVisible();
+});

@@ -1,0 +1,110 @@
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { ListingDetail } from "@/components/ListingDetail";
+import { COLLECTION_ID, fields, listing } from "./fixtures";
+
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
+const full = listing({
+  address: "1450 Valencia St, San Francisco, CA",
+  unit: "3",
+  price: 3250,
+  beds: 1,
+  baths: 1,
+  sqft: 720,
+  propertyType: "condo",
+  availableDate: "2027-02-01",
+  urls: ["https://www.zillow.com/homedetails/1"],
+  description: "Corner unit, south-facing.",
+  notes: "Ask about the parking permit.",
+  addedAt: "2026-11-29T10:00:00Z",
+  values: {
+    f_park01: "street",
+    f_laun01: false,
+    f_pets01: ["cats", "dogs"],
+    f_comm01: 25,
+    f_secr01: "555-0100",
+    f_link01: "https://example.com/plan.pdf",
+    f_dep001: 3250,
+    f_tour01: "2026-12-05",
+  },
+});
+
+function renderDetail(l = full, onClose = vi.fn()) {
+  render(<ListingDetail listing={l} fields={fields} collectionId={COLLECTION_ID} onClose={onClose} />);
+  return { panel: screen.getByRole("dialog"), onClose };
+}
+
+describe("V3: listing details", () => {
+  it("titles the panel with the address and unit when there's no custom title", () => {
+    const { panel } = renderDetail();
+    expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent("1450 Valencia St, San Francisco, CA #3");
+    // The address isn't repeated underneath a title that already is the address.
+    expect(within(panel).getAllByText(/1450 Valencia St/)).toHaveLength(1);
+  });
+
+  it("shows the address under a custom title", () => {
+    const { panel } = renderDetail(listing({ title: "Sunny loft", address: "1 Main St", unit: "4" }));
+    expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent("Sunny loft");
+    expect(panel).toHaveTextContent("1 Main St · Unit 4");
+  });
+
+  it("shows the built-in facts", () => {
+    const { panel } = renderDetail();
+    for (const text of ["$3,250/mo", "1 bd · 1 ba · 720 sq ft", "Condo", "Available Feb 1, 2027"])
+      expect(panel).toHaveTextContent(text);
+  });
+
+  it("shows notes, description, source links and when the listing was added", () => {
+    const { panel } = renderDetail();
+    expect(panel).toHaveTextContent("Ask about the parking permit.");
+    expect(panel).toHaveTextContent("Corner unit, south-facing.");
+    expect(within(panel).getByRole("link", { name: "zillow.com" })).toHaveAttribute(
+      "href",
+      "https://www.zillow.com/homedetails/1",
+    );
+    expect(panel).toHaveTextContent("Added Nov 29, 2026");
+  });
+
+  it("links to the edit form and closes on request", async () => {
+    const user = userEvent.setup();
+    const { panel, onClose } = renderDetail();
+    expect(within(panel).getByRole("link", { name: "Edit" })).toHaveAttribute(
+      "href",
+      `/c/${COLLECTION_ID}/l/${full.id}/edit`,
+    );
+    await user.click(within(panel).getByRole("button", { name: "Close details" }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
+describe("F1: custom field values in details", () => {
+  it("formats each field type", () => {
+    const { panel } = renderDetail();
+    const value = (name: string) => within(within(panel).getByRole("group", { name })).getByRole("definition");
+    expect(value("Parking")).toHaveTextContent("street");
+    expect(value("In-unit laundry")).toHaveTextContent("No");
+    expect(value("Pets")).toHaveTextContent("cats, dogs");
+    expect(value("Commute (min)")).toHaveTextContent("25");
+    expect(value("Deposit")).toHaveTextContent("$3,250");
+    expect(value("Tour date")).toHaveTextContent("Dec 5, 2026");
+    expect(within(panel).getByRole("link", { name: "example.com" })).toHaveAttribute(
+      "href",
+      "https://example.com/plan.pdf",
+    );
+  });
+
+  it("shows a dash for fields without a value and leaves out hidden fields", () => {
+    const { panel } = renderDetail(listing({ values: {} }));
+    expect(within(within(panel).getByRole("group", { name: "Parking" })).getByRole("definition")).toHaveTextContent("—");
+    expect(within(panel).queryByText("Landlord phone")).not.toBeInTheDocument();
+  });
+});

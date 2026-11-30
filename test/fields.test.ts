@@ -12,7 +12,7 @@ import { listingDisplayTitle } from "@/lib/listings";
 
 const def = (over: Partial<FieldDef>): FieldDef => ({ id: "f_abc123", name: "F", type: "text", visible: true, ...over });
 
-describe("parseFieldValue", () => {
+describe("F1: field values", () => {
   it("treats empty input as no value", () => {
     for (const type of ["text", "number", "money", "boolean", "choice", "date", "url"] as const)
       expect(parseFieldValue(def({ type, options: ["a"] }), "  ")).toBeUndefined();
@@ -38,7 +38,7 @@ describe("parseFieldValue", () => {
   });
 });
 
-describe("field helpers", () => {
+describe("F1: field helpers", () => {
   it("formats values for display", () => {
     expect(formatFieldValue(def({ type: "money" }), 2400)).toBe("$2,400");
     expect(formatFieldValue(def({ type: "boolean" }), true)).toBe("Yes");
@@ -60,13 +60,13 @@ describe("field helpers", () => {
     expect(parseOptions("none, Street,\n garage, street,,")).toEqual(["none", "Street", "garage"]);
   });
 
-  it("titles listings", () => {
+  it("V1: titles listings by title, else address and unit", () => {
     expect(listingDisplayTitle({ title: null, address: "1 Main St", unit: "4" })).toBe("1 Main St #4");
     expect(listingDisplayTitle({ title: "Sunny loft", address: "1 Main St", unit: null })).toBe("Sunny loft");
   });
 });
 
-describe("parseListingForm", () => {
+describe("L1/L2: listing form validation", () => {
   const parking = def({ id: "f_park01", name: "Parking", type: "choice", options: ["none", "garage"] });
   const pets = def({ id: "f_pets01", name: "Pets", type: "multi_choice", options: ["cats", "dogs"] });
 

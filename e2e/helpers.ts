@@ -1,0 +1,164 @@
+import { expect, test as base, type Locator, type Page } from "@playwright/test";
+
+/**
+ * Every e2e test uses this `test`: it fails the test if the page throws an uncaught error, so a
+ * crash is never hidden behind a passing assertion.
+ *
+ * Selector rules (see CLAUDE.md): find things the way a person does, by role and visible name or
+ * by label (`getByRole`, `getByLabel`, `getByText`). Use a `data-testid` only for a region with no
+ * natural name. Never use CSS classes, element positions, coordinates, or list indexes to locate
+ * something.
+ */
+export const test = base.extend({
+  page: async ({ page }, provide) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await provide(page);
+    expect(errors, "uncaught errors in the page").toEqual([]);
+  },
+});
+export { expect };
+
+// Next.js keeps visited pages mounted but hidden, and getByLabel also matches hidden inputs.
+export const visible = (l: Locator) => l.filter({ visible: true });
+const field = (page: Page, label: string | RegExp) =>
+  visible(page.getByLabel(label, typeof label === "string" ? { exact: true } : undefined));
+
+let counter = 0;
+/** A collection name no other test (or earlier run) uses. */
+export const uniqueName = (prefix: string) => `${prefix} ${Date.now()}-${++counter}`;
+
+export async function createCollection(page: Page, name = uniqueName("Search")) {
+  await page.goto("/");
+  await field(page, "New collection").fill(name);
+  await page.getByRole("button", { name: "Create" }).click();
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  return name;
+}
+
+export async function openFieldSettings(page: Page) {
+  await page.getByRole("link", { name: "Fields" }).click();
+  await expect(page.getByRole("heading", { name: "Collection settings" })).toBeVisible();
+}
+
+export async function backToCollection(page: Page, name: string) {
+  await page.getByRole("link", { name: `← Back to ${name}` }).click();
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+}
+
+export async function addField(page: Page, name: string, type: string, options?: string) {
+  const form = page.getByRole("form", { name: "Add field" });
+  await form.getByLabel("Name").fill(name);
+  await form.getByLabel("Type").selectOption({ label: type });
+  if (options) await form.getByLabel("Options").fill(options);
+  await form.getByRole("button", { name: "Add field" }).click();
+  await expect(fieldRow(page, name)).toBeVisible();
+  await expect(form.getByLabel("Name")).toHaveValue("");
+}
+
+/** A field's row in collection settings. */
+export const fieldRow = (page: Page, name: string) =>
+  page.getByTestId("field-list").getByRole("listitem").filter({ has: page.getByText(name, { exact: true }) });
+
+export interface ListingInput {
+  address?: string;
+  unit?: string;
+  title?: string;
+  price?: string;
+  beds?: string;
+  baths?: string;
+  sqft?: string;
+  type?: string;
+  available?: string;
+  links?: string;
+  description?: string;
+  notes?: string;
+  /** Custom field values by field name: an option for choice and yes/no fields, a list for multiple choice. */
+  fields?: Record<string, string | string[]>;
+  /** Place the map pin by tapping the location map. */
+  pin?: boolean;
+}
+
+/** Fills the listing form with whatever is given; leaves the rest as it is. */
+export async function fillListingForm(page: Page, l: ListingInput) {
+  if (l.address !== undefined) await field(page, /^Address/).fill(l.address);
+  if (l.pin) {
+    // Any tap on the map places the pin; where doesn't matter.
+    await visible(page.getByTestId("location-picker")).click();
+    await expect(visible(page.getByText(/Pin placed/))).toBeVisible();
+  }
+  const text: [keyof ListingInput, string][] = [
+    ["unit", "Unit"],
+    ["title", "Title"],
+    ["price", "Rent / month ($)"],
+    ["beds", "Bedrooms"],
+    ["baths", "Bathrooms"],
+    ["sqft", "Sq ft"],
+    ["available", "Available"],
+    ["links", "Links"],
+    ["description", "Description"],
+    ["notes", "Notes"],
+  ];
+  for (const [key, label] of text) {
+    const v = l[key];
+    if (typeof v === "string") await field(page, label).fill(v);
+  }
+  if (l.type) await field(page, "Type").selectOption({ label: l.type });
+  for (const [name, value] of Object.entries(l.fields ?? {})) {
+    if (Array.isArray(value)) {
+      const group = visible(page.getByRole("group", { name }));
+      for (const box of await group.getByRole("checkbox").all()) {
+        const option = await box.getAttribute("value");
+        await box.setChecked(value.includes(option ?? ""));
+      }
+      continue;
+    }
+    const input = field(page, name);
+    const tag = await input.evaluate((el) => el.tagName);
+    if (tag === "SELECT") await input.selectOption(value);
+    else await input.fill(value);
+  }
+}
+
+/** Adds a listing from the collection page and returns its open details panel. */
+export async function addListing(page: Page, l: ListingInput & { address: string }) {
+  await page.getByRole("link", { name: /Add (your first )?listing/ }).first().click();
+  await expect(page.getByRole("heading", { name: /^Add listing/ })).toBeVisible();
+  await fillListingForm(page, l);
+  await page.getByRole("button", { name: "Add listing" }).click();
+  const panel = details(page);
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+/** The open listing details panel. */
+export const details = (page: Page, title?: string) =>
+  page.getByRole("dialog", title ? { name: title } : undefined);
+
+export async function closeDetails(page: Page) {
+  await details(page).getByRole("button", { name: "Close details" }).click();
+  await expect(details(page)).toBeHidden();
+}
+
+/** A listing's row in the list, by its title. */
+export const listRow = (page: Page, title: string) =>
+  page
+    .getByRole("list", { name: "Listings" })
+    .getByRole("listitem")
+    .filter({ has: page.getByText(title, { exact: true }) });
+
+export const listRows = (page: Page) => page.getByRole("list", { name: "Listings" }).getByRole("listitem");
+
+/** Phones show the list or the map, not both. */
+export async function showList(page: Page) {
+  const tab = page.getByRole("tab", { name: /^List/ });
+  if (await tab.isVisible()) await tab.click();
+}
+export async function showMap(page: Page) {
+  const tab = page.getByRole("tab", { name: "Map" });
+  if (await tab.isVisible()) await tab.click();
+}
+
+/** A listing's pin on the collection map, by the listing's title. */
+export const mapPin = (page: Page, title: string) => page.getByTestId("map-pane").getByRole("button", { name: title });
+export const mapPins = (page: Page) => page.getByTestId("map-pane").getByTestId("map-pin");

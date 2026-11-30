@@ -26,8 +26,8 @@ const facts = (over: Record<string, string> = {}) =>
     ...over,
   });
 
-describe("repo", () => {
-  it("migrations are idempotent", async () => {
+describe("database", () => {
+  it("infra: migrations are idempotent", async () => {
     const { migrate } = await import("@/db/client");
     await migrate(db);
     await migrate(db);
@@ -35,7 +35,7 @@ describe("repo", () => {
     expect(rows[0].n).toBe(1);
   });
 
-  it("creates a collection, fields and a listing with values", async () => {
+  it("L1: creates a collection, fields and a listing with values", async () => {
     const c = await repo.createCollection(db, "SF search");
     let fields = await repo.addField(db, c, { name: "Parking", type: "choice", options: ["none", "street", "garage"] });
     fields = await repo.addField(db, c, { name: "Laundry", type: "boolean" });
@@ -63,7 +63,7 @@ describe("repo", () => {
     expect((await repo.listCollections(db))[0]).toMatchObject({ name: "SF search", listingCount: 1 });
   });
 
-  it("merges values on update and removes cleared keys", async () => {
+  it("L2: merges values on update and removes cleared keys", async () => {
     const c = await repo.createCollection(db, "A");
     const [a, b] = await repo.addField(db, c, { name: "A", type: "text" }).then(() =>
       repo.addField(db, c, { name: "B", type: "number" }),
@@ -76,7 +76,7 @@ describe("repo", () => {
     expect(l?.notes).toBe("n");
   });
 
-  it("converts or drops values when a field's type changes, and deletes values with the field", async () => {
+  it("F1: converts or drops values when a field's type changes, and deletes values with the field", async () => {
     const c = await repo.createCollection(db, "A");
     const [f] = await repo.addField(db, c, { name: "Size", type: "text" });
     const id1 = await repo.createListingInCollection(db, c, facts(), { [f.id]: "700" }, null);
@@ -91,13 +91,13 @@ describe("repo", () => {
     expect((await repo.getCollectionListing(db, c, id1))?.values).toEqual({});
   });
 
-  it("stores listings without a location", async () => {
+  it("L1: stores listings without a location", async () => {
     const c = await repo.createCollection(db, "A");
     const id = await repo.createListingInCollection(db, c, facts({ lat: "", lng: "" }), {}, null);
     expect(await repo.getCollectionListing(db, c, id)).toMatchObject({ lat: null, lng: null });
   });
 
-  it("rejects duplicate field names and handles bad ids", async () => {
+  it("F1: rejects duplicate field names and handles bad ids", async () => {
     const c = await repo.createCollection(db, "A");
     await repo.addField(db, c, { name: "Parking", type: "text" });
     await expect(repo.addField(db, c, { name: "parking", type: "text" })).rejects.toThrow(/already exists/);
@@ -105,7 +105,7 @@ describe("repo", () => {
     expect(await repo.listCollectionListings(db, "nope")).toEqual([]);
   });
 
-  it("reorders fields", async () => {
+  it("F1: reorders fields", async () => {
     const c = await repo.createCollection(db, "A");
     await repo.addField(db, c, { name: "One", type: "text" });
     const [, two] = await repo.addField(db, c, { name: "Two", type: "text" });
