@@ -23,10 +23,23 @@ export interface Db extends Queryable {
 
 const MIGRATION_LOCK_KEY = 724_001;
 
+/**
+ * postgres.js sends any query parameter it doesn't recognize to the server as a startup setting,
+ * and Postgres rejects unknown ones. Provider URLs carry extras (Supabase adds `supa=...`), so keep
+ * only the SSL mode.
+ */
+export function sanitizeDatabaseUrl(raw: string): string {
+  const url = new URL(raw);
+  const sslmode = url.searchParams.get("sslmode");
+  url.search = "";
+  if (sslmode) url.searchParams.set("sslmode", sslmode);
+  return url.toString();
+}
+
 async function createPostgresDb(url: string): Promise<Db> {
   const { default: postgres } = await import("postgres");
   // prepare:false keeps us compatible with Supabase's transaction pooler.
-  const sql = postgres(url, { prepare: false, max: 5 });
+  const sql = postgres(sanitizeDatabaseUrl(url), { prepare: false, max: 5 });
   type Sql = typeof sql;
   const wrap = (s: Sql): Queryable => ({
     query: async <T,>(text: string, params: unknown[] = []) =>
