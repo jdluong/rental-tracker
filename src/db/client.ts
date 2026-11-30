@@ -7,7 +7,7 @@ import { migrations } from "./migrations";
  * - PGlite (embedded Postgres, no install) otherwise, stored in .data/pglite.
  *
  * Queries use $1-style placeholders. Pass jsonb values as JSON strings with an
- * explicit `::jsonb` cast so both drivers behave the same.
+ * `::text::jsonb` cast: postgres.js would otherwise encode the string again, storing a JSON string.
  */
 export interface Queryable {
   query<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<T[]>;

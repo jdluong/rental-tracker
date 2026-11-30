@@ -70,10 +70,39 @@ export const migrations: { id: string; sql: string }[] = [
   },
   {
     // L4: one link per listing. Keeps the first of any existing links.
+    //
+    // First repairs JSON written by the original code through postgres.js (production), which
+    // stored each JSON value as a JSON string ('"[...]"'), and turned an edited listing's values
+    // into an array of such strings. Correct data is left as it is.
     id: "002_single_link",
     sql: /* sql */ `
+      update collections set
+        fields  = case when jsonb_typeof(fields)  = 'string' then (fields  #>> '{}')::jsonb else fields end,
+        labels  = case when jsonb_typeof(labels)  = 'string' then (labels  #>> '{}')::jsonb else labels end,
+        display = case when jsonb_typeof(display) = 'string' then (display #>> '{}')::jsonb else display end
+      where 'string' in (jsonb_typeof(fields), jsonb_typeof(labels), jsonb_typeof(display));
+
+      update listings set urls = (urls #>> '{}')::jsonb where jsonb_typeof(urls) = 'string';
+
+      update collection_listings set label_ids = (label_ids #>> '{}')::jsonb
+      where jsonb_typeof(label_ids) = 'string';
+
+      -- An array of values: merge its objects in order, later keys winning.
+      update collection_listings cl set "values" = case jsonb_typeof(cl."values")
+          when 'string' then (cl."values" #>> '{}')::jsonb
+          else coalesce((
+            select jsonb_object_agg(kv.key, kv.value order by e.ord)
+            from jsonb_array_elements(cl."values") with ordinality as e(elem, ord)
+            cross join lateral (
+              select case when jsonb_typeof(e.elem) = 'string' then (e.elem #>> '{}')::jsonb else e.elem end as obj
+            ) parsed
+            cross join lateral jsonb_each(case when jsonb_typeof(parsed.obj) = 'object' then parsed.obj else '{}'::jsonb end) kv
+          ), '{}'::jsonb)
+        end
+      where jsonb_typeof(cl."values") in ('string', 'array');
+
       alter table listings add column url text;
-      update listings set url = urls ->> 0 where jsonb_array_length(urls) > 0;
+      update listings set url = urls ->> 0 where jsonb_typeof(urls) = 'array' and jsonb_array_length(urls) > 0;
       alter table listings drop column urls;
     `,
   },

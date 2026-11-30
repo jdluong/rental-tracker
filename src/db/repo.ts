@@ -113,7 +113,7 @@ async function withFields(
     );
     if (!row) throw new NotFoundError("Collection not found");
     const next = fieldDefsSchema.parse(await fn(toCollection(row).fields, tx));
-    await tx.query("update collections set fields = $2::jsonb, updated_at = now() where id = $1", [
+    await tx.query("update collections set fields = $2::text::jsonb, updated_at = now() where id = $1", [
       collectionId,
       JSON.stringify(next),
     ]);
@@ -172,7 +172,7 @@ export function updateField(
         await tx.query(
           converted === undefined
             ? `update collection_listings set "values" = "values" - $3::text where collection_id = $1 and listing_id = $2`
-            : `update collection_listings set "values" = jsonb_set("values", array[$3::text], $4::jsonb) where collection_id = $1 and listing_id = $2`,
+            : `update collection_listings set "values" = jsonb_set("values", array[$3::text], $4::text::jsonb) where collection_id = $1 and listing_id = $2`,
           converted === undefined
             ? [collectionId, r.listing_id, fieldId]
             : [collectionId, r.listing_id, fieldId, JSON.stringify(converted)],
@@ -336,7 +336,7 @@ export function createListingInCollection(
       factParams(facts),
     );
     await tx.query(
-      `insert into collection_listings (collection_id, listing_id, "values", notes) values ($1, $2, $3::jsonb, $4)`,
+      `insert into collection_listings (collection_id, listing_id, "values", notes) values ($1, $2, $3::text::jsonb, $4)`,
       [collectionId, listing.id, JSON.stringify(values), notes],
     );
     return listing.id;
@@ -368,8 +368,8 @@ export function updateListingInCollection(
     if (updated.length === 0) throw new NotFoundError("Listing not found");
     const member = await tx.query(
       `update collection_listings
-          set "values" = ("values" || $3::jsonb)
-                         - coalesce((select array_agg(k) from jsonb_array_elements_text($4::jsonb) k), '{}'::text[]),
+          set "values" = ("values" || $3::text::jsonb)
+                         - coalesce((select array_agg(k) from jsonb_array_elements_text($4::text::jsonb) k), '{}'::text[]),
               notes = $5, updated_at = now()
         where collection_id = $1 and listing_id = $2 returning listing_id`,
       [collectionId, listingId, JSON.stringify(values), JSON.stringify(cleared), notes],

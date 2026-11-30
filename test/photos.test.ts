@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db/client";
 import * as repo from "@/db/repo";
+import { freshDatabaseUrl } from "./db";
 import { listingFactsSchema } from "@/lib/listings";
 import { PhotoError, photoUrl, readPhotoFromForm, type PhotoUpload } from "@/lib/photos";
 
@@ -52,13 +53,15 @@ describe("L5: reading an uploaded photo", () => {
 });
 
 describe("L5: storing and serving photos", () => {
-  // The app's shared connection, pointed at an in-memory database, so the photo route uses it too.
+  // The app's shared connection, pointed at an empty test database, so the photo route uses it too.
   let db: Db;
   let GET: typeof import("@/app/photos/[listingId]/route").GET;
   beforeAll(async () => {
     process.env.PGLITE_DIR = "memory://";
-    delete process.env.DATABASE_URL;
     delete process.env.POSTGRES_URL;
+    const url = await freshDatabaseUrl();
+    if (url) process.env.DATABASE_URL = url;
+    else delete process.env.DATABASE_URL;
     db = await (await import("@/db/client")).getDb();
     ({ GET } = await import("@/app/photos/[listingId]/route"));
   });

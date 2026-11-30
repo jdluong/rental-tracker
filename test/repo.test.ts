@@ -1,12 +1,16 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { migrate, openDb, type Db } from "@/db/client";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { freshDb } from "./db";
+import { migrate, type Db } from "@/db/client";
 import { migrations } from "@/db/migrations";
 import * as repo from "@/db/repo";
 import { listingFactsSchema } from "@/lib/listings";
 
 let db: Db;
 beforeEach(async () => {
-  db = await openDb({ url: "", pgliteDir: "memory://" });
+  db = await freshDb();
+});
+afterEach(async () => {
+  await db.close();
 });
 
 const facts = (over: Record<string, string> = {}) =>
@@ -201,7 +205,7 @@ describe("database", () => {
   });
 
   it("L4: upgrading to one link per listing keeps each listing's first link", async () => {
-    const old = await openDb({ url: "", pgliteDir: "memory://", skipMigrations: true });
+    const old = await freshDb({ skipMigrations: true });
     await migrate(old, migrations.slice(0, 1));
     const [{ id: withLinks }] = await old.query<{ id: string }>(
       `insert into listings (address, urls) values ('1 Main St', '["https://a.com/1", "https://b.com/2"]') returning id`,
@@ -211,6 +215,53 @@ describe("database", () => {
     await migrate(old);
     const rows = await old.query<{ id: string; url: string | null }>("select id, url from listings");
     expect(Object.fromEntries(rows.map((r) => [r.id, r.url]))).toEqual({ [withLinks]: "https://a.com/1", [without]: null });
+    await old.close();
+  });
+
+  it("infra: upgrading repairs JSON the first release stored as strings, and keeps it usable", async () => {
+    // What production looked like: each JSON value stored as a JSON string, and an edited
+    // listing's values turned into an array of those strings.
+    const old = await freshDb({ skipMigrations: true });
+    await migrate(old, migrations.slice(0, 1));
+    const field = { id: "f_park", name: "Parking", type: "text" };
+    const str = (x: unknown) => JSON.stringify(JSON.stringify(x));
+    const [{ id: c }] = await old.query<{ id: string }>(
+      `insert into collections (name, fields) values ('Old', '${str([field])}') returning id`,
+    );
+    const [{ id: added }] = await old.query<{ id: string }>(
+      `insert into listings (address, urls) values ('1 Main St', '${str(["https://a.com/1"])}') returning id`,
+    );
+    const [{ id: edited }] = await old.query<{ id: string }>(`insert into listings (address) values ('2 Main St') returning id`);
+    await old.query(
+      `insert into collection_listings (collection_id, listing_id, "values", label_ids) values
+         ($1, $2, '${str({ f_park: "garage" })}', '${str([])}'),
+         ($1, $3, jsonb_build_array('${str({ f_park: "street", gone: 1 })}'::jsonb, '${str({ f_park: "garage" })}'::jsonb), '[]')`,
+      [c, added, edited],
+    );
+
+    await migrate(old);
+    expect((await repo.getCollection(old, c))?.fields).toMatchObject([field]);
+    const byId = Object.fromEntries((await repo.listCollectionListings(old, c)).map((l) => [l.id, l]));
+    expect(byId[added].values).toEqual({ f_park: "garage" });
+    expect(byId[added].url).toBe("https://a.com/1");
+    expect(byId[edited].values).toEqual({ f_park: "garage", gone: 1 });
+
+    // And the repaired rows take edits.
+    await repo.updateListingInCollection(old, c, added, facts(), { f_park: "carport" }, [], "");
+    expect((await repo.getCollectionListing(old, c, added))?.values).toEqual({ f_park: "carport" });
+    await old.close();
+  });
+
+  it("infra: JSON is stored as objects and arrays, not as text", async () => {
+    const c = await repo.createCollection(db, "Kinds");
+    const [f] = await repo.addField(db, c, { name: "Parking", type: "text" });
+    await repo.createListingInCollection(db, c, facts(), { [f.id]: "garage" }, null);
+    const [kinds] = await db.query<{ fields: string; values: string }>(
+      `select jsonb_typeof(c.fields) as fields, jsonb_typeof(cl."values") as values
+       from collections c join collection_listings cl on cl.collection_id = c.id where c.id = $1`,
+      [c],
+    );
+    expect(kinds).toEqual({ fields: "array", values: "object" });
   });
 
   it("L6: marking a listing no longer available applies in every collection and lists it last", async () => {
