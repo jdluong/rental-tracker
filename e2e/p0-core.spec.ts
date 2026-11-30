@@ -105,3 +105,32 @@ test("shows every error at once and keeps what was typed", async ({ page }) => {
   await expect(visible(page.getByLabel("Rent / month ($)", { exact: true }))).toHaveValue("abc");
   await expect(visible(page.getByLabel("Bedrooms", { exact: true }))).toHaveValue("2");
 });
+
+// P0 #4–5: the map. Address search needs a geocoder, so the test places the pin by tapping the map.
+test("places a listing on the map and opens it from its pin", async ({ page, isMobile }) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (e) => pageErrors.push(e.message));
+  await createCollection(page, `Map ${Date.now()}`);
+
+  await page.getByRole("link", { name: "Add your first listing" }).click();
+  await visible(page.getByLabel(/^Address/)).fill("123 Main St");
+  const picker = visible(page.getByTestId("location-picker"));
+  await picker.locator(".leaflet-container").waitFor();
+  const box = (await picker.boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.4, box.y + box.height * 0.4);
+  await expect(page.getByText("Pin placed.")).toBeVisible();
+  await visible(page.getByLabel("Rent / month ($)", { exact: true })).fill("2400");
+  await page.getByRole("button", { name: "Add listing" }).click();
+  await page.getByTestId("listing-detail").getByRole("button", { name: "Close details" }).click();
+
+  if (isMobile) await page.getByRole("tab", { name: "Map" }).click();
+  const map = page.getByTestId("map-pane");
+  await expect(map.locator("[data-pin-id]")).toHaveCount(1);
+  await map.getByText("$2.4k").click();
+  const preview = page.getByTestId("preview-card");
+  await expect(preview).toContainText("123 Main St");
+  await preview.getByRole("button", { name: "Details" }).click();
+  await expect(page.getByTestId("listing-detail").getByRole("heading", { name: "123 Main St" })).toBeVisible();
+
+  expect(pageErrors).toEqual([]);
+});

@@ -1,11 +1,13 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import Link from "next/link";
 import { saveListingAction, type ListingFormState } from "@/app/actions";
 import { fieldValueToInput, FIELD_TYPE_LABELS, type FieldDef } from "@/lib/fields";
 import { fieldInputName, type RawListingForm } from "@/lib/listing-form";
 import { PROPERTY_TYPES, PROPERTY_TYPE_LABELS, type CollectionListing } from "@/lib/listings";
+import { AddressSearch } from "./AddressSearch";
+import { LocationPicker, type LatLng } from "./map";
 import { buttonClass, ErrorList, inputClass, labelClass } from "./ui";
 
 type Initial = Record<string, string | string[]>;
@@ -49,6 +51,12 @@ export function ListingForm({
   const initial = initialFromListing(listing, fields);
   const values: RawListingForm = state?.raw ?? initial;
 
+  // Location is controlled so the address search and the map stay in sync.
+  const [address, setAddress] = useState(str(initial.address));
+  const [location, setLocation] = useState<LatLng | null>(
+    listing?.lat != null && listing.lng != null ? { lat: listing.lat, lng: listing.lng } : null,
+  );
+
   return (
     <form action={formAction} className="space-y-8" noValidate>
       <ErrorList errors={state?.errors} />
@@ -61,19 +69,22 @@ export function ListingForm({
             <label htmlFor="address" className={labelClass}>
               Address <span className="text-red-600">*</span>
             </label>
-            <input
-              id="address"
-              name="address"
-              className={inputClass}
-              placeholder="e.g. 1450 Valencia St, San Francisco, CA"
-              autoComplete="street-address"
-              defaultValue={str(values.address)}
-              required
+            <AddressSearch
+              value={address}
+              onTextChange={setAddress}
+              onPick={(p) => setLocation({ lat: p.lat, lng: p.lng })}
             />
           </div>
-          {/* Map position isn't editable until the map ships; keep any saved value. */}
-          <input type="hidden" name="lat" value={str(values.lat)} />
-          <input type="hidden" name="lng" value={str(values.lng)} />
+          <div className="h-64 overflow-hidden rounded-lg border border-slate-200" data-testid="location-picker">
+            <LocationPicker value={location} onChange={setLocation} />
+          </div>
+          <p className="text-xs text-slate-500">
+            {location
+              ? "Pin placed. Drag it or tap the map to adjust."
+              : "Pick an address from the suggestions, or tap the map to place the pin. Without a pin, the listing only shows in the list."}
+          </p>
+          <input type="hidden" name="lat" value={location?.lat ?? ""} />
+          <input type="hidden" name="lng" value={location?.lng ?? ""} />
           <div className="grid grid-cols-2 gap-4">
             <TextInput name="unit" label="Unit" placeholder="e.g. 4B" defaultValue={str(values.unit)} />
             <TextInput
