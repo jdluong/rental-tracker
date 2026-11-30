@@ -6,10 +6,15 @@ export default defineConfig({
   testDir: "e2e",
   timeout: 60_000,
   fullyParallel: false,
+  // A failed test runs once more, and only that rerun is recorded (see `video` below). A test
+  // that then passes is reported as "flaky": investigate it, don't ignore it.
+  retries: 1,
   reporter: [["list"]],
   use: {
     baseURL: `http://localhost:${PORT}`,
     trace: "off",
+    // Passing runs record nothing; a failure leaves test-results/<test>/video.webm.
+    video: "on-first-retry",
     viewport: { width: 1280, height: 800 },
   },
   projects: [

@@ -57,4 +57,7 @@ and PRs, and when one changes, update its status mark (✅ ◐ ⬜) in the spec 
 - **Phones**: details open full screen and the map/list are tabs; close details or switch tabs
   (`closeDetails`, `showList`, `showMap`) the way a person would.
 - e2e builds without a Google key (`npm run test:e2e`), so tests never call paid APIs.
+- **Failures**: a failed e2e test reruns once and that rerun is recorded to
+  `test-results/<test>/video.webm`; watch it to see what happened. A test reported as "flaky"
+  (failed, then passed on the rerun) is a bug in the test or the app: find the cause, don't ignore it.
 
