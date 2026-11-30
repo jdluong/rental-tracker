@@ -9,16 +9,16 @@ Spec: [Rental Tracker — Product & Technical Spec](https://claude.ai/artifact/8
 
 Maps use Google Maps when `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY` is set, otherwise OpenStreetMap.
 
-| # | Requirement (spec P0) | Status |
-| --- | --- | --- |
-| 1 | Manually add a listing to a collection, placed on the map | Done |
-| 2 | Custom fields per collection (8 types), values per listing | Done |
-| 3 | List view | Done |
-| 4–5 | Map view, tap a pin for a preview and details | Done; Google path untested until a key exists |
-| 12 | List and map share one selection | Done |
-| 6 | Create / rename collections | Done (delete not yet) |
-| — | Open a listing's details, edit a listing | Done |
-| 7–11, 13–16 | Labels, favorites, filter/sort/search, remove/delete, add-existing, sign-in | Not started |
+Requirement status is tracked in the spec, where each P0 item has an ID and a mark
+(✅ done · ◐ partly done · ⬜ not started). Summary:
+
+| Status | P0 requirements |
+| --- | --- |
+| ✅ Done | L1 add a listing · L3 notes · F1 custom fields · V1–V4 list, map, pin details, synced selection |
+| ◐ Partly | C1 collections (no delete yet) · L2 edit listings (no delete/remove yet) · A1 access (shared password until sign-in) |
+| ⬜ Not started | C2 add to another collection · L4 one link · L5 photos · L6 unavailable · F2 labels · H1–H2 favorites · S1 filter/sort · S2 search |
+
+The Google Maps path is untested until a key exists.
 
 ![Example collection: list and listing details](docs/screenshot.png)
 

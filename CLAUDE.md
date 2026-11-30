@@ -3,7 +3,8 @@
 # Rental Tracker
 
 Product spec: https://claude.ai/artifact/8FiocZD341fLMwCV5w6G4K (P0/P1/P2 requirements, data model,
-decisions). Check it before adding features; keep README's status table current.
+decisions). Check it before adding features. Refer to requirements by ID (e.g. L5) in commits
+and PRs, and when one changes, update its status mark (✅ ◐ ⬜) in the spec and the README summary.
 
 ## Commands
 
