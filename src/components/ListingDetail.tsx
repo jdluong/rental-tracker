@@ -32,7 +32,22 @@ export function ListingDetail({
       <div className="flex items-start gap-2 border-b border-slate-200 p-4">
         <div className="min-w-0 flex-1">
           <h2 id="listing-detail-title" className="text-lg font-semibold leading-tight text-slate-900">
-            {title}
+            {listing.url ? (
+              <a
+                href={listing.url}
+                target="_blank"
+                rel="noreferrer noopener"
+                title={`Open on ${hostOf(listing.url)}`}
+                className="underline decoration-slate-300 underline-offset-2 hover:decoration-slate-900"
+              >
+                {title}
+                <span aria-hidden="true" className="ml-1 text-sm text-slate-400">
+                  ↗
+                </span>
+              </a>
+            ) : (
+              title
+            )}
           </h2>
           {/* The title defaults to the address; only repeat the address under a custom title. */}
           {listing.title?.trim() && (
@@ -97,21 +112,6 @@ export function ListingDetail({
           <section>
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Notes</h3>
             <p className="whitespace-pre-wrap text-sm text-slate-800">{listing.notes}</p>
-          </section>
-        )}
-
-        {listing.urls.length > 0 && (
-          <section>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Links</h3>
-            <ul className="space-y-1 text-sm">
-              {listing.urls.map((u) => (
-                <li key={u}>
-                  <a href={u} target="_blank" rel="noreferrer noopener" className="text-slate-900 underline">
-                    {hostOf(u)}
-                  </a>
-                </li>
-              ))}
-            </ul>
           </section>
         )}
 

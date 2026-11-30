@@ -68,4 +68,13 @@ export const migrations: { id: string; sql: string }[] = [
       create index collection_listings_favorite_idx on collection_listings (listing_id) where is_favorite;
     `,
   },
+  {
+    // L4: one link per listing. Keeps the first of any existing links.
+    id: "002_single_link",
+    sql: /* sql */ `
+      alter table listings add column url text;
+      update listings set url = urls ->> 0 where jsonb_array_length(urls) > 0;
+      alter table listings drop column urls;
+    `,
+  },
 ];

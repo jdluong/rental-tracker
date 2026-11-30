@@ -25,7 +25,7 @@ function initialFromListing(listing: CollectionListing | null, fields: FieldDef[
     sqft: listing?.sqft?.toString() ?? "",
     propertyType: listing?.propertyType ?? "",
     availableDate: listing?.availableDate ?? "",
-    urls: listing?.urls.join("\n") ?? "",
+    url: listing?.url ?? "",
     description: listing?.description ?? "",
     notes: listing?.notes ?? "",
   };
@@ -120,19 +120,13 @@ export function ListingForm({
             </div>
             <TextInput name="availableDate" label="Available" type="date" defaultValue={str(values.availableDate)} />
           </div>
-          <div>
-            <label htmlFor="urls" className={labelClass}>
-              Links
-            </label>
-            <textarea
-              id="urls"
-              name="urls"
-              rows={2}
-              className={inputClass}
-              placeholder="One link per line"
-              defaultValue={str(values.urls)}
-            />
-          </div>
+          <TextInput
+            name="url"
+            label="Link"
+            inputMode="url"
+            placeholder="The listing's page, e.g. on Zillow"
+            defaultValue={str(values.url)}
+          />
           <div>
             <label htmlFor="description" className={labelClass}>
               Description

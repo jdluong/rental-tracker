@@ -78,7 +78,7 @@ async function createPgliteDb(dataDir: string): Promise<Db> {
   };
 }
 
-export async function migrate(db: Db): Promise<void> {
+export async function migrate(db: Db, list = migrations): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.query("select pg_advisory_xact_lock($1)", [MIGRATION_LOCK_KEY]);
     await tx.exec(
@@ -87,7 +87,7 @@ export async function migrate(db: Db): Promise<void> {
     const applied = new Set(
       (await tx.query<{ id: string }>("select id from schema_migrations")).map((r) => r.id),
     );
-    for (const m of migrations) {
+    for (const m of list) {
       if (applied.has(m.id)) continue;
       await tx.exec(m.sql);
       await tx.query("insert into schema_migrations (id) values ($1)", [m.id]);
@@ -99,12 +99,14 @@ export function databaseUrl(): string | undefined {
   return process.env.DATABASE_URL || process.env.POSTGRES_URL || undefined;
 }
 
-export async function openDb(opts: { url?: string; pgliteDir?: string } = {}): Promise<Db> {
+export async function openDb(
+  opts: { url?: string; pgliteDir?: string; /** Tests only: start from an empty schema. */ skipMigrations?: boolean } = {},
+): Promise<Db> {
   const url = opts.url ?? databaseUrl();
   const db = url
     ? await createPostgresDb(url)
     : await createPgliteDb(opts.pgliteDir ?? process.env.PGLITE_DIR ?? ".data/pglite");
-  await migrate(db);
+  if (!opts.skipMigrations) await migrate(db);
   return db;
 }
 

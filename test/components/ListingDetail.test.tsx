@@ -22,7 +22,7 @@ const full = listing({
   sqft: 720,
   propertyType: "condo",
   availableDate: "2027-02-01",
-  urls: ["https://www.zillow.com/homedetails/1"],
+  url: "https://www.zillow.com/homedetails/1",
   description: "Corner unit, south-facing.",
   notes: "Ask about the parking permit.",
   addedAt: "2026-11-29T10:00:00Z",
@@ -63,12 +63,16 @@ describe("V3: listing details", () => {
       expect(panel).toHaveTextContent(text);
   });
 
-  it("shows notes, description, source links and when the listing was added", () => {
+  it("L3/L4: shows notes, description, the title as a link to the listing's page, and when it was added", () => {
     const { panel } = renderDetail();
     expect(panel).toHaveTextContent("Ask about the parking permit.");
     expect(panel).toHaveTextContent("Corner unit, south-facing.");
-    const source = within(panel).getByRole("link", { name: "zillow.com" });
+    // L4: the title links to the listing's page.
+    const source = within(within(panel).getByRole("heading", { level: 2 })).getByRole("link", {
+      name: "1450 Valencia St, San Francisco, CA #3",
+    });
     expect(source).toHaveAttribute("href", "https://www.zillow.com/homedetails/1");
+    expect(source).toHaveAttribute("title", "Open on zillow.com");
     // External links open in a new tab without giving that site access to this page.
     expect(source).toHaveAttribute("target", "_blank");
     expect(source.getAttribute("rel")).toContain("noopener");
@@ -107,5 +111,13 @@ describe("F1: custom field values in details", () => {
     const { panel } = renderDetail(listing({ values: {} }));
     expect(within(within(panel).getByRole("group", { name: "Parking" })).getByRole("definition")).toHaveTextContent("—");
     expect(within(panel).queryByText("Landlord phone")).not.toBeInTheDocument();
+  });
+});
+
+describe("L4: a listing without a link", () => {
+  it("shows the title as plain text", () => {
+    const { panel } = renderDetail(listing({ address: "9 Oak Ave", url: null }));
+    expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent("9 Oak Ave");
+    expect(within(within(panel).getByRole("heading", { level: 2 })).queryByRole("link")).not.toBeInTheDocument();
   });
 });

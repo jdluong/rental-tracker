@@ -36,7 +36,7 @@ function submitted(): FormData {
 describe("L1: add a listing by hand", () => {
   it("has the built-in fields and one input per custom field, matching its type", () => {
     render(<ListingForm collectionId={COLLECTION_ID} fields={fields} listing={null} />);
-    for (const name of [/^Address/, "Unit", "Title", "Rent / month ($)", "Bedrooms", "Bathrooms", "Sq ft", "Type", "Available", "Links", "Description", "Notes"])
+    for (const name of [/^Address/, "Unit", "Title", "Rent / month ($)", "Bedrooms", "Bathrooms", "Sq ft", "Type", "Available", "Link", "Description", "Notes"])
       expect(screen.getByLabelText(name)).toBeInTheDocument();
 
     expect(within(screen.getByLabelText("Parking")).getAllByRole("option").map((o) => o.textContent)).toEqual([
@@ -130,7 +130,7 @@ describe("L2: edit a listing", () => {
     unit: "4",
     price: 3000,
     availableDate: "2027-01-15",
-    urls: ["https://example.com/a"],
+    url: "https://example.com/a",
     notes: "Ask about parking",
     values: { f_park01: "street", f_laun01: true, f_pets01: ["dogs"], f_comm01: 25 },
   });
@@ -141,7 +141,7 @@ describe("L2: edit a listing", () => {
     expect(screen.getByLabelText("Title")).toHaveValue("Sunny loft");
     expect(screen.getByLabelText("Rent / month ($)")).toHaveValue("3000");
     expect(screen.getByLabelText("Available")).toHaveValue("2027-01-15");
-    expect(screen.getByLabelText("Links")).toHaveValue("https://example.com/a");
+    expect(screen.getByLabelText("Link")).toHaveValue("https://example.com/a");
     expect(screen.getByLabelText("Parking")).toHaveValue("street");
     expect(screen.getByLabelText("In-unit laundry")).toHaveValue("yes");
     expect(screen.getByRole("checkbox", { name: "dogs" })).toBeChecked();

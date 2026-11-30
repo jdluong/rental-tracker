@@ -222,7 +222,7 @@ interface ListingRow {
   sqft: number | null;
   property_type: PropertyType | null;
   available_date: string | null;
-  urls: string[];
+  url: string | null;
   description: string | null;
   created_at: string;
   updated_at: string;
@@ -234,7 +234,7 @@ interface ListingRow {
 
 const LISTING_SELECT = `
   select l.id, cl.collection_id, l.title, l.address, l.unit, l.lat, l.lng, l.price, l.beds, l.baths, l.sqft,
-         l.property_type, to_char(l.available_date, 'YYYY-MM-DD') as available_date, l.urls, l.description,
+         l.property_type, to_char(l.available_date, 'YYYY-MM-DD') as available_date, l.url, l.description,
          ${iso("l.created_at")} as created_at, ${iso("l.updated_at")} as updated_at,
          cl."values", cl.notes, cl.is_favorite, ${iso("cl.added_at")} as added_at
     from collection_listings cl
@@ -255,7 +255,7 @@ function toCollectionListing(r: ListingRow): CollectionListing {
     sqft: r.sqft === null ? null : Number(r.sqft),
     propertyType: r.property_type,
     availableDate: r.available_date,
-    urls: Array.isArray(r.urls) ? r.urls : [],
+    url: r.url,
     description: r.description,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
@@ -302,7 +302,7 @@ function factParams(f: ListingFacts): unknown[] {
     f.sqft,
     f.propertyType,
     f.availableDate,
-    JSON.stringify(f.urls),
+    f.url,
     f.description,
   ];
 }
@@ -318,8 +318,8 @@ export function createListingInCollection(
   return db.transaction(async (tx) => {
     const [listing] = await tx.query<{ id: string }>(
       `insert into listings (title, address, unit, lat, lng, price, beds, baths, sqft, property_type,
-                             available_date, urls, description)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date, $12::jsonb, $13)
+                             available_date, url, description)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date, $12, $13)
        returning id`,
       factParams(facts),
     );
@@ -348,7 +348,7 @@ export function updateListingInCollection(
   return db.transaction(async (tx) => {
     const updated = await tx.query(
       `update listings set title = $2, address = $3, unit = $4, lat = $5, lng = $6, price = $7, beds = $8,
-              baths = $9, sqft = $10, property_type = $11, available_date = $12::date, urls = $13::jsonb,
+              baths = $9, sqft = $10, property_type = $11, available_date = $12::date, url = $13,
               description = $14, updated_at = now()
         where id = $1 returning id`,
       [listingId, ...factParams(facts)],

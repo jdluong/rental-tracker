@@ -89,7 +89,7 @@ describe("L1/L2: listing form validation", () => {
 
   function form(entries: Record<string, string | string[]>) {
     const fd = new FormData();
-    const base = { address: "1 Main St", lat: "37.7", lng: "-122.4", unit: "", title: "", price: "", beds: "", baths: "", sqft: "", propertyType: "", availableDate: "", urls: "", description: "", notes: "" };
+    const base = { address: "1 Main St", lat: "37.7", lng: "-122.4", unit: "", title: "", price: "", beds: "", baths: "", sqft: "", propertyType: "", availableDate: "", url: "", description: "", notes: "" };
     for (const [k, v] of Object.entries({ ...base, ...entries }))
       for (const x of Array.isArray(v) ? v : [v]) fd.append(k, x);
     return fd;
@@ -122,7 +122,7 @@ describe("L1/L2: listing form validation", () => {
     if (r.ok) {
       expect(r.values).toEqual({ f_park01: "garage" });
       expect(r.cleared).toEqual(["f_pets01"]);
-      expect(r.facts).toMatchObject({ address: "1 Main St", lat: 37.7, price: null, urls: [] });
+      expect(r.facts).toMatchObject({ address: "1 Main St", lat: 37.7, price: null, url: null });
     }
   });
 
@@ -141,7 +141,7 @@ describe("L1/L2: listing form validation", () => {
 describe("L1: built-in listing facts", () => {
   const base = {
     title: "", address: "1 Main St", unit: "", lat: "", lng: "", price: "", beds: "", baths: "",
-    sqft: "", propertyType: "", availableDate: "", urls: "", description: "",
+    sqft: "", propertyType: "", availableDate: "", url: "", description: "",
   };
   const parse = (over: Record<string, string>) => listingFactsSchema.safeParse({ ...base, ...over });
 
@@ -158,10 +158,11 @@ describe("L1: built-in listing facts", () => {
     expect(parse({ lat: "0", lng: "181" }).success).toBe(false);
   });
 
-  it("keeps at most 10 distinct links", () => {
-    const links = Array.from({ length: 12 }, (_, i) => `example.com/${i}`);
-    const r = parse({ urls: [...links, "example.com/0"].join("\n") });
-    expect(r.success && r.data.urls).toHaveLength(10);
-    expect(r.success && r.data.urls[0]).toBe("https://example.com/0");
+  it("L4: takes one link, adding https:// when it's missing", () => {
+    const r = parse({ url: "  zillow.com/homedetails/1 " });
+    expect(r.success && r.data.url).toBe("https://zillow.com/homedetails/1");
+    expect(parse({ url: "" }).success && parse({ url: "" }).data?.url).toBeNull();
+    expect(parse({ url: "javascript:alert(1)" }).success).toBe(false);
+    expect(parse({ url: "https://a.com b.com" }).success).toBe(false);
   });
 });

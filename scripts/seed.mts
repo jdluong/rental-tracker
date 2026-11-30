@@ -52,7 +52,7 @@ try {
         sqft: "",
         propertyType: "",
         availableDate: "",
-        urls: "",
+        url: "",
         description: "",
         ...over,
       });

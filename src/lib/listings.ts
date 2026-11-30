@@ -28,7 +28,8 @@ export interface ListingFacts {
   sqft: number | null;
   propertyType: PropertyType | null;
   availableDate: string | null;
-  urls: string[];
+  /** The listing's page, e.g. on Zillow. */
+  url: string | null;
   description: string | null;
 }
 
@@ -107,18 +108,19 @@ export const listingFactsSchema = z.object({
     }
     return v;
   }),
-  urls: z.string().transform((s, ctx) => {
-    const out: string[] = [];
-    for (const line of s.split(/\s+/).map((x) => x.trim()).filter(Boolean)) {
-      try {
-        const u = parseUrl(line, "Listing link");
-        if (!out.includes(u)) out.push(u);
-      } catch (e) {
-        ctx.addIssue({ code: "custom", message: e instanceof FieldValueError ? e.message : "Invalid link" });
-        return z.NEVER;
-      }
+  url: z.string().transform((s, ctx) => {
+    const v = s.trim();
+    if (v === "") return null;
+    if (v.length > 2000) {
+      ctx.addIssue({ code: "custom", message: "Link is too long" });
+      return z.NEVER;
     }
-    return out.slice(0, 10);
+    try {
+      return parseUrl(v, "Link");
+    } catch (e) {
+      ctx.addIssue({ code: "custom", message: e instanceof FieldValueError ? e.message : "Invalid link" });
+      return z.NEVER;
+    }
   }),
   description: optionalText(10_000),
 }).refine((f) => (f.lat === null) === (f.lng === null), {
@@ -137,7 +139,7 @@ export const LISTING_FACT_KEYS: (keyof ListingFacts)[] = [
   "sqft",
   "propertyType",
   "availableDate",
-  "urls",
+  "url",
   "description",
 ];
 

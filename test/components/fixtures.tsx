@@ -34,7 +34,7 @@ export function listing(over: Partial<CollectionListing> = {}): CollectionListin
     sqft: 650,
     propertyType: "apartment",
     availableDate: null,
-    urls: [],
+    url: null,
     description: null,
     createdAt: "2026-11-01T00:00:00Z",
     updatedAt: "2026-11-01T00:00:00Z",

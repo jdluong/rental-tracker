@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { openDb, type Db } from "@/db/client";
+import { migrate, openDb, type Db } from "@/db/client";
+import { migrations } from "@/db/migrations";
 import * as repo from "@/db/repo";
 import { listingFactsSchema } from "@/lib/listings";
 
@@ -21,18 +22,17 @@ const facts = (over: Record<string, string> = {}) =>
     sqft: "650",
     propertyType: "apartment",
     availableDate: "2027-01-15",
-    urls: "zillow.com/homedetails/123",
+    url: "zillow.com/homedetails/123",
     description: "",
     ...over,
   });
 
 describe("database", () => {
   it("infra: migrations are idempotent", async () => {
-    const { migrate } = await import("@/db/client");
     await migrate(db);
     await migrate(db);
-    const rows = await db.query<{ n: number }>("select count(*)::int as n from schema_migrations");
-    expect(rows[0].n).toBe(1);
+    const rows = await db.query<{ id: string }>("select id from schema_migrations order by id");
+    expect(rows.map((r) => r.id)).toEqual(migrations.map((m) => m.id));
   });
 
   it("L1: creates a collection, fields and a listing with values", async () => {
@@ -44,7 +44,7 @@ describe("database", () => {
     const f = facts();
     expect(f.unit).toBe("4");
     expect(f.price).toBe(2400);
-    expect(f.urls).toEqual(["https://zillow.com/homedetails/123"]);
+    expect(f.url).toBe("https://zillow.com/homedetails/123");
 
     const id = await repo.createListingInCollection(db, c, f, { [parking.id]: "garage", [laundry.id]: true }, "nice");
     const list = await repo.listCollectionListings(db, c);
@@ -143,7 +143,8 @@ describe("database", () => {
     const full = await repo.createCollection(db, "Full");
     await repo.createListingInCollection(db, full, facts(), {}, null);
     await repo.createListingInCollection(db, full, facts(), {}, null);
-    expect(await repo.listCollections(db)).toEqual([
+    const byName = (await repo.listCollections(db)).sort((x, y) => x.name.localeCompare(y.name));
+    expect(byName).toEqual([
       { id: empty, name: "Empty", listingCount: 0 },
       { id: full, name: "Full", listingCount: 2 },
     ]);
@@ -197,5 +198,18 @@ describe("database", () => {
     const out = await repo.listFieldSuggestions(db, current);
     expect(out.map((f) => f.name.toLowerCase()).sort()).toEqual(["parking", "pets"]);
     expect(out.some((f) => f.name === "Already here")).toBe(false);
+  });
+
+  it("L4: upgrading to one link per listing keeps each listing's first link", async () => {
+    const old = await openDb({ url: "", pgliteDir: "memory://", skipMigrations: true });
+    await migrate(old, migrations.slice(0, 1));
+    const [{ id: withLinks }] = await old.query<{ id: string }>(
+      `insert into listings (address, urls) values ('1 Main St', '["https://a.com/1", "https://b.com/2"]') returning id`,
+    );
+    const [{ id: without }] = await old.query<{ id: string }>(`insert into listings (address) values ('2 Main St') returning id`);
+
+    await migrate(old);
+    const rows = await old.query<{ id: string; url: string | null }>("select id, url from listings");
+    expect(Object.fromEntries(rows.map((r) => [r.id, r.url]))).toEqual({ [withLinks]: "https://a.com/1", [without]: null });
   });
 });

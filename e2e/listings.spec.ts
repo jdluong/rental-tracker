@@ -14,7 +14,7 @@ import {
   visible,
 } from "./helpers";
 
-test("L1: add a listing by hand with every built-in detail", async ({ page }) => {
+test("L1/L4: add a listing by hand with every built-in detail; its title links to its page", async ({ page }) => {
   await createCollection(page);
   const panel = await addListing(page, {
     address: "1450 Valencia St, San Francisco, CA",
@@ -26,7 +26,7 @@ test("L1: add a listing by hand with every built-in detail", async ({ page }) =>
     sqft: "720",
     type: "Condo",
     available: "2027-02-01",
-    links: "zillow.com/homedetails/1",
+    link: "zillow.com/homedetails/1",
     description: "Corner unit, south-facing.",
   });
 
@@ -34,7 +34,8 @@ test("L1: add a listing by hand with every built-in detail", async ({ page }) =>
   await expect(panel).toContainText("1450 Valencia St, San Francisco, CA · Unit 3");
   for (const text of ["$3,250/mo", "1 bd · 1.5 ba · 720 sq ft", "Condo", "Available Feb 1, 2027", "Corner unit, south-facing."])
     await expect(panel).toContainText(text);
-  await expect(panel.getByRole("link", { name: "zillow.com" })).toHaveAttribute(
+  // L4: the title links to the listing's page.
+  await expect(panel.getByRole("heading", { level: 2 }).getByRole("link", { name: "Sunny Mission 1BR" })).toHaveAttribute(
     "href",
     "https://zillow.com/homedetails/1",
   );

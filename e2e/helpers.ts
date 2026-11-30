@@ -70,7 +70,7 @@ export interface ListingInput {
   sqft?: string;
   type?: string;
   available?: string;
-  links?: string;
+  link?: string;
   description?: string;
   notes?: string;
   /** Custom field values by field name: an option for choice and yes/no fields, a list for multiple choice. */
@@ -95,7 +95,7 @@ export async function fillListingForm(page: Page, l: ListingInput) {
     ["baths", "Bathrooms"],
     ["sqft", "Sq ft"],
     ["available", "Available"],
-    ["links", "Links"],
+    ["link", "Link"],
     ["description", "Description"],
     ["notes", "Notes"],
   ];
