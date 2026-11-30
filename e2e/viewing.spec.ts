@@ -52,6 +52,8 @@ test("V2: a pin appears on the map for each listing given a location, and not fo
   await showMap(page);
   await expect(mapPins(page)).toHaveCount(1);
   await expect(mapPin(page, "123 Main St")).toBeVisible();
+  // Hovering a pin on desktop shows the listing's title as a tooltip.
+  await expect(mapPin(page, "123 Main St")).toHaveAttribute("title", "123 Main St");
 });
 
 test("V3: tapping a pin shows a preview card, and Details opens the full details", async ({ page }) => {

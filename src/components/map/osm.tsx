@@ -24,7 +24,7 @@ const escapeHtml = (s: string) =>
 function pinIcon(label: string, title: string, selected: boolean, id: string) {
   return L.divIcon({
     className: "",
-    html: `<span role="button" tabindex="0" aria-label="${escapeHtml(title)}" aria-pressed="${selected}" class="${pinClassName(selected)} inline-block -translate-x-1/2 -translate-y-1/2" data-testid="map-pin" data-pin-id="${escapeHtml(id)}">${escapeHtml(label)}</span>`,
+    html: `<span role="button" tabindex="0" aria-label="${escapeHtml(title)}" title="${escapeHtml(title)}" aria-pressed="${selected}" class="${pinClassName(selected)} inline-block -translate-x-1/2 -translate-y-1/2" data-testid="map-pin" data-pin-id="${escapeHtml(id)}">${escapeHtml(label)}</span>`,
     iconSize: [0, 0],
   });
 }
