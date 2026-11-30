@@ -84,4 +84,21 @@ export const migrations: { id: string; sql: string }[] = [
       alter table listings add column unavailable boolean not null default false;
     `,
   },
+  {
+    // L5: one photo per listing, compressed in the browser. Stored in the database (not file
+    // storage) so it works the same locally, in previews and in tests, and goes with the listing.
+    id: "004_listing_photos",
+    sql: /* sql */ `
+      create table listing_photos (
+        listing_id   uuid primary key references listings(id) on delete cascade,
+        content_type text not null check (content_type in ('image/webp', 'image/jpeg', 'image/png')),
+        image        bytea not null,
+        thumbnail    bytea not null,
+        width        integer not null check (width > 0),
+        height       integer not null check (height > 0),
+        updated_at   timestamptz not null default now()
+      );
+      alter table listings drop column photos;
+    `,
+  },
 ];

@@ -3,9 +3,12 @@
 import { useActionState, useState } from "react";
 import Link from "next/link";
 import { saveListingAction, type ListingFormState } from "@/app/actions";
+import { appendPhoto, type CompressedPhoto } from "@/lib/compress-image";
+import { photoUrl } from "@/lib/photos";
+import { PhotoPicker } from "./PhotoPicker";
 import { fieldValueToInput, FIELD_TYPE_LABELS, type FieldDef } from "@/lib/fields";
 import { fieldInputName, type RawListingForm } from "@/lib/listing-form";
-import { PROPERTY_TYPES, PROPERTY_TYPE_LABELS, type CollectionListing } from "@/lib/listings";
+import { listingDisplayTitle, PROPERTY_TYPES, PROPERTY_TYPE_LABELS, type CollectionListing } from "@/lib/listings";
 import { AddressSearch } from "./AddressSearch";
 import { LocationPicker, type LatLng } from "./map";
 import { buttonClass, ErrorList, inputClass, labelClass } from "./ui";
@@ -51,6 +54,15 @@ export function ListingForm({
   const initial = initialFromListing(listing, fields);
   const values: RawListingForm = state?.raw ?? initial;
 
+  // The photo is held here until the form is saved: a new one, or a request to remove the current one.
+  const [newPhoto, setNewPhoto] = useState<{ photo: CompressedPhoto; previewUrl: string } | null>(null);
+  const [removePhoto, setRemovePhoto] = useState(false);
+  const choosePhoto = (photo: CompressedPhoto | null) => {
+    if (newPhoto) URL.revokeObjectURL(newPhoto.previewUrl);
+    setNewPhoto(photo && { photo, previewUrl: URL.createObjectURL(photo.image) });
+  };
+  const currentPhoto = listing?.photoVersion && !removePhoto ? photoUrl(listing.id, listing.photoVersion) : null;
+
   // Location is controlled so the address search and the map stay in sync.
   const [address, setAddress] = useState(str(initial.address));
   const [location, setLocation] = useState<LatLng | null>(
@@ -58,7 +70,15 @@ export function ListingForm({
   );
 
   return (
-    <form action={formAction} className="space-y-8" noValidate>
+    <form
+      action={(fd: FormData) => {
+        if (newPhoto) appendPhoto(fd, newPhoto.photo);
+        else if (removePhoto) fd.set("removePhoto", "1");
+        formAction(fd);
+      }}
+      className="space-y-8"
+      noValidate
+    >
       <ErrorList errors={state?.errors} />
 
       {/* Remount uncontrolled inputs after a failed save so they show what was submitted. */}
@@ -94,6 +114,22 @@ export function ListingForm({
               defaultValue={str(values.title)}
             />
           </div>
+        </section>
+
+        <section className="space-y-4">
+          <h2 className="text-base font-semibold text-slate-900">Photo</h2>
+          <PhotoPicker
+            title={listing ? listingDisplayTitle(listing) : "the new listing"}
+            src={newPhoto ? newPhoto.previewUrl : currentPhoto}
+            onPhoto={(photo) => {
+              choosePhoto(photo);
+              setRemovePhoto(false);
+            }}
+            onRemove={() => {
+              choosePhoto(null);
+              setRemovePhoto(true);
+            }}
+          />
         </section>
 
         <section className="space-y-4">

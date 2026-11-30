@@ -162,3 +162,24 @@ export async function showMap(page: Page) {
 /** A listing's pin on the collection map, by the listing's title. */
 export const mapPin = (page: Page, title: string) => page.getByTestId("map-pane").getByRole("button", { name: title });
 export const mapPins = (page: Page) => page.getByTestId("map-pane").getByTestId("map-pin");
+
+/** A small PNG used as a listing photo in tests. */
+export const PHOTO_FIXTURE = "e2e/fixtures/house.png";
+
+/** Pastes an image file the way "Copy image" then paste does: a paste event carrying the file. */
+export async function pasteImage(page: Page, path = PHOTO_FIXTURE) {
+  const { readFileSync } = await import("node:fs");
+  const base64 = readFileSync(path).toString("base64");
+  await page.evaluate((b64) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const data = new DataTransfer();
+    data.items.add(new File([bytes], "copied.png", { type: "image/png" }));
+    document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  }, base64);
+}
+
+/** Waits until an <img> has actually loaded a real image (not a broken link). */
+export async function expectImageLoaded(img: Locator) {
+  await expect(img).toBeVisible();
+  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
+}

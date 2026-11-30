@@ -7,6 +7,7 @@ import { getDb } from "@/db/client";
 import * as repo from "@/db/repo";
 import { FIELD_TYPES, hasOptions, parseOptions } from "@/lib/fields";
 import { parseListingForm, type RawListingForm } from "@/lib/listing-form";
+import { PhotoError, readPhotoFromForm, type PhotoUpload } from "@/lib/photos";
 
 // NOTE: these actions are callable by anyone who can reach the server.
 // Until sign-in ships (P0 #16), set APP_PASSWORD on any deployed instance (see src/proxy.ts).
@@ -137,6 +138,14 @@ export async function saveListingAction(
   try {
     const { db, collection } = await requireCollection(collectionId);
     const parsed = parseListingForm(fd, collection.fields);
+    // Check the photo before saving anything, so a bad photo can't leave a half-saved listing.
+    let photo: PhotoUpload | null = null;
+    try {
+      photo = await readPhotoFromForm(fd);
+    } catch (e) {
+      if (!(e instanceof PhotoError)) throw e;
+      return { errors: [...(parsed.ok ? [] : parsed.errors), e.message], raw: parsed.ok ? undefined : parsed.raw };
+    }
     if (!parsed.ok) return { errors: parsed.errors, raw: parsed.raw };
     if (listingId) {
       await repo.updateListingInCollection(
@@ -152,6 +161,8 @@ export async function saveListingAction(
     } else {
       savedId = await repo.createListingInCollection(db, collectionId, parsed.facts, parsed.values, parsed.notes);
     }
+    if (photo) await repo.setListingPhoto(db, savedId, photo);
+    else if (fd.get("removePhoto") === "1") await repo.deleteListingPhoto(db, savedId);
   } catch (e) {
     return { errors: [message(e)] };
   }
@@ -170,6 +181,23 @@ export async function deleteListingAction(listingId: string) {
 
 export async function removeListingFromCollectionAction(collectionId: string, listingId: string) {
   await repo.removeListingFromCollection(await getDb(), collectionId, listingId);
+  refresh();
+}
+
+/** Sets or replaces a listing's photo from the details panel. Returns an error message, if any. */
+export async function setListingPhotoAction(listingId: string, fd: FormData): Promise<string | undefined> {
+  try {
+    const photo = await readPhotoFromForm(fd);
+    if (!photo) return "No photo was received";
+    await repo.setListingPhoto(await getDb(), listingId, photo);
+  } catch (e) {
+    return message(e);
+  }
+  refresh();
+}
+
+export async function removeListingPhotoAction(listingId: string) {
+  await repo.deleteListingPhoto(await getDb(), listingId);
   refresh();
 }
 

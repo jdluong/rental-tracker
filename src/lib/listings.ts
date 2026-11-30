@@ -50,6 +50,8 @@ export interface CollectionListing extends Listing {
   addedAt: string;
   /** How many collections this listing is in, including this one. */
   collectionCount: number;
+  /** Changes whenever the photo does (for cache-busting URLs); null when there's no photo. */
+  photoVersion: string | null;
 }
 
 export function listingDisplayTitle(l: Pick<ListingFacts, "title" | "address" | "unit">): string {

@@ -13,6 +13,8 @@ The root CLAUDE.md rules apply; this adds how-to.
 - **Maps**: tap anywhere on the location map to place a pin (`fillListingForm(page, { pin: true })`);
   find pins with `mapPin(page, listingTitle)` and count them with `mapPins(page)`. Never depend on
   where a pin lands or what its price label says; two pins placed the same way overlap.
+- **Photos**: upload with `getByLabel("Upload photo").setInputFiles(PHOTO_FIXTURE)`, paste with
+  `pasteImage(page)`, and check a photo really loaded with `expectImageLoaded(img)`.
 - **Phones** (every test also runs on a phone size): details open full screen and list/map are tabs.
   Close details or switch tabs (`closeDetails`, `showList`, `showMap`) the way a person would.
 - `npm run test:e2e` builds without a Google key, so tests never call paid APIs.

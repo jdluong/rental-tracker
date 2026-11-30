@@ -1,8 +1,17 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
-import { deleteListingAction, removeListingFromCollectionAction, setListingUnavailableAction } from "@/app/actions";
+import {
+  deleteListingAction,
+  removeListingFromCollectionAction,
+  removeListingPhotoAction,
+  setListingPhotoAction,
+  setListingUnavailableAction,
+} from "@/app/actions";
+import { appendPhoto } from "@/lib/compress-image";
+import { photoUrl } from "@/lib/photos";
+import { PhotoPicker } from "./PhotoPicker";
 import { formatDate, formatFieldValue, type FieldDef } from "@/lib/fields";
 import { availableText, factsSummary, hostOf, priceText, propertyTypeText } from "@/lib/format";
 import { listingDisplayTitle, type CollectionListing } from "@/lib/listings";
@@ -71,6 +80,8 @@ export function ListingDetail({
       </div>
 
       <div className="flex-1 space-y-6 overflow-y-auto p-4">
+        <ListingPhoto listing={listing} title={title} />
+
         {listing.unavailable && (
           <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-medium text-slate-700">
             No longer available
@@ -208,5 +219,30 @@ function ListingActions({
           : "For a rented or withdrawn listing. It stays in every collection, struck through."}
       </p>
     </section>
+  );
+}
+
+/** The listing's photo, saved as soon as one is pasted or uploaded. */
+function ListingPhoto({ listing, title }: { listing: CollectionListing; title: string }) {
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | undefined>();
+  return (
+    <PhotoPicker
+      title={title}
+      src={listing.photoVersion ? photoUrl(listing.id, listing.photoVersion) : null}
+      busy={pending}
+      error={error}
+      onPhoto={(photo) =>
+        new Promise<void>((resolve) =>
+          startTransition(async () => {
+            const fd = new FormData();
+            appendPhoto(fd, photo);
+            setError(await setListingPhotoAction(listing.id, fd));
+            resolve();
+          }),
+        )
+      }
+      onRemove={() => startTransition(() => removeListingPhotoAction(listing.id))}
+    />
   );
 }

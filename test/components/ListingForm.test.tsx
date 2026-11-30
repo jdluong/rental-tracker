@@ -9,6 +9,18 @@ const { saveListingAction } = vi.hoisted(() => ({
   saveListingAction: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
 }));
 
+// Real compression needs a real browser (canvas); a stand-in returns a fixed result.
+const compressed = vi.hoisted(() => ({
+  image: new Blob(["full"], { type: "image/webp" }),
+  thumbnail: new Blob(["thumb"], { type: "image/webp" }),
+  width: 800,
+  height: 600,
+}));
+vi.mock("@/lib/compress-image", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/compress-image")>()),
+  compressPhoto: vi.fn(async () => compressed),
+}));
+
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
     <a href={href} {...rest}>
@@ -177,5 +189,42 @@ describe("F1: fields in the listing form", () => {
       "href",
       `/c/${COLLECTION_ID}/settings`,
     );
+  });
+});
+
+describe("L5: photo in the listing form", () => {
+  it("adds a pasted or uploaded photo to the new listing when it's saved, with a preview first", async () => {
+    const user = userEvent.setup();
+    render(<ListingForm collectionId={COLLECTION_ID} fields={[]} listing={null} />);
+    await user.type(screen.getByLabelText(/^Address/), "123 Main St");
+    await user.upload(screen.getByLabelText("Upload photo"), new File(["x"], "a.png", { type: "image/png" }));
+    expect(await screen.findByRole("img", { name: "Photo of the new listing" })).toHaveAttribute("src", expect.stringMatching(/^blob:/));
+    expect(saveListingAction).not.toHaveBeenCalled(); // nothing is saved until the form is
+
+    await user.click(screen.getByRole("button", { name: "Add listing" }));
+    const fd = submitted();
+    expect(await (fd.get("photo") as Blob).text()).toBe("full");
+    expect(await (fd.get("photoThumbnail") as Blob).text()).toBe("thumb");
+    expect(fd.get("removePhoto")).toBeNull();
+  });
+
+  it("can remove a listing's current photo when saving changes", async () => {
+    const user = userEvent.setup();
+    const existing = listing({ address: "9 Oak Ave", photoVersion: "v1" });
+    render(<ListingForm collectionId={COLLECTION_ID} fields={[]} listing={existing} />);
+    expect(screen.getByRole("img", { name: "Photo of 9 Oak Ave" })).toHaveAttribute("src", `/photos/${existing.id}?v=v1`);
+    await user.click(screen.getByRole("button", { name: "Remove photo" }));
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(submitted().get("removePhoto")).toBe("1");
+    expect(submitted().get("photo")).toBeNull();
+  });
+
+  it("sends no photo changes when the photo wasn't touched", async () => {
+    const user = userEvent.setup();
+    render(<ListingForm collectionId={COLLECTION_ID} fields={[]} listing={listing({ photoVersion: "v1" })} />);
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(submitted().get("photo")).toBeNull();
+    expect(submitted().get("removePhoto")).toBeNull();
   });
 });

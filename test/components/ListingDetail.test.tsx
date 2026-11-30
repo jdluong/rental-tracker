@@ -9,7 +9,21 @@ const actions = vi.hoisted(() => ({
   setListingUnavailableAction: vi.fn(async () => {}),
   deleteListingAction: vi.fn(async () => {}),
   removeListingFromCollectionAction: vi.fn(async () => {}),
+  setListingPhotoAction: vi.fn<(...args: unknown[]) => Promise<string | undefined>>(async () => undefined),
+  removeListingPhotoAction: vi.fn(async () => {}),
 }));
+// Real compression needs a real browser (canvas); a stand-in returns a fixed result.
+const compressed = vi.hoisted(() => ({
+  image: new Blob(["full"], { type: "image/webp" }),
+  thumbnail: new Blob(["thumb"], { type: "image/webp" }),
+  width: 800,
+  height: 600,
+}));
+vi.mock("@/lib/compress-image", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/compress-image")>()),
+  compressPhoto: vi.fn(async () => compressed),
+}));
+
 vi.mock("@/app/actions", () => actions);
 afterEach(() => vi.restoreAllMocks());
 
@@ -198,5 +212,45 @@ describe("L2: delete a listing or remove it from this collection", () => {
     const { panel } = renderDetail(listing({ address: "2 Shared St", collectionCount: 2 }));
     await user.click(within(panel).getByRole("button", { name: "Delete listing" }));
     expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining("from all 2 collections"));
+  });
+});
+
+describe("L5: the listing's photo in details", () => {
+  it("shows the photo at the top, with a URL that changes when the photo does", () => {
+    const l = listing({ address: "9 Oak Ave", photoVersion: "2026-11-30T10:00:00Z" });
+    const { panel } = renderDetail(l);
+    expect(within(panel).getByRole("img", { name: "Photo of 9 Oak Ave" })).toHaveAttribute(
+      "src",
+      `/photos/${l.id}?v=2026-11-30T10%3A00%3A00Z`,
+    );
+  });
+
+  it("saves an uploaded photo right away", async () => {
+    const user = userEvent.setup();
+    const l = listing({ address: "9 Oak Ave" });
+    const { panel } = renderDetail(l);
+    await user.upload(within(panel).getByLabelText("Upload photo"), new File(["x"], "a.png", { type: "image/png" }));
+    await vi.waitFor(() => expect(actions.setListingPhotoAction).toHaveBeenCalled());
+    const [listingId, fd] = actions.setListingPhotoAction.mock.calls.at(-1)! as [string, FormData];
+    expect(listingId).toBe(l.id);
+    expect(await (fd.get("photo") as Blob).text()).toBe("full");
+    expect(await (fd.get("photoThumbnail") as Blob).text()).toBe("thumb");
+    expect([fd.get("photoWidth"), fd.get("photoHeight")]).toEqual(["800", "600"]);
+  });
+
+  it("shows why a photo couldn't be saved", async () => {
+    const user = userEvent.setup();
+    actions.setListingPhotoAction.mockResolvedValueOnce("Photo is too large");
+    const { panel } = renderDetail(listing({ address: "9 Oak Ave" }));
+    await user.upload(within(panel).getByLabelText("Upload photo"), new File(["x"], "a.png", { type: "image/png" }));
+    expect(await within(panel).findByRole("alert")).toHaveTextContent("Photo is too large");
+  });
+
+  it("removes the photo", async () => {
+    const user = userEvent.setup();
+    const l = listing({ address: "9 Oak Ave", photoVersion: "v1" });
+    const { panel } = renderDetail(l);
+    await user.click(within(panel).getByRole("button", { name: "Remove photo" }));
+    await vi.waitFor(() => expect(actions.removeListingPhotoAction).toHaveBeenCalledWith(l.id));
   });
 });

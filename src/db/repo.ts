@@ -10,6 +10,7 @@ import {
   type FieldValues,
 } from "@/lib/fields";
 import type { CollectionListing, ListingFacts, PropertyType } from "@/lib/listings";
+import type { PhotoUpload } from "@/lib/photos";
 
 export interface CollectionSummary {
   id: string;
@@ -231,6 +232,7 @@ interface ListingRow {
   is_favorite: boolean;
   unavailable: boolean;
   collection_count: number;
+  photo_version: string | null;
   added_at: string;
 }
 
@@ -239,7 +241,8 @@ const LISTING_SELECT = `
          l.property_type, to_char(l.available_date, 'YYYY-MM-DD') as available_date, l.url, l.description, l.unavailable,
          ${iso("l.created_at")} as created_at, ${iso("l.updated_at")} as updated_at,
          cl."values", cl.notes, cl.is_favorite, ${iso("cl.added_at")} as added_at,
-         (select count(*)::int from collection_listings other where other.listing_id = l.id) as collection_count
+         (select count(*)::int from collection_listings other where other.listing_id = l.id) as collection_count,
+         (select ${iso("p.updated_at")} from listing_photos p where p.listing_id = l.id) as photo_version
     from collection_listings cl
     join listings l on l.id = cl.listing_id`;
 
@@ -267,6 +270,7 @@ function toCollectionListing(r: ListingRow): CollectionListing {
     isFavorite: r.is_favorite,
     unavailable: r.unavailable,
     collectionCount: Number(r.collection_count),
+    photoVersion: r.photo_version,
     addedAt: r.added_at,
   };
 }
@@ -401,4 +405,44 @@ export async function removeListingFromCollection(db: Queryable, collectionId: s
     [collectionId, listingId],
   );
   if (rows.length === 0) throw new NotFoundError("Listing is not in this collection");
+}
+
+// ---------- photos (L5) ----------
+// Bytes travel as base64 text so both drivers (postgres.js and PGlite) behave the same.
+
+const toBase64 = (b: Uint8Array) => Buffer.from(b).toString("base64");
+
+/** Sets or replaces a listing's photo. */
+export async function setListingPhoto(db: Queryable, listingId: string, photo: PhotoUpload): Promise<void> {
+  if (!isUuid(listingId)) throw new NotFoundError("Listing not found");
+  const exists = await db.query("select 1 from listings where id = $1", [listingId]);
+  if (exists.length === 0) throw new NotFoundError("Listing not found");
+  await db.query(
+    `insert into listing_photos (listing_id, content_type, image, thumbnail, width, height, updated_at)
+     values ($1, $2, decode($3, 'base64'), decode($4, 'base64'), $5, $6, clock_timestamp())
+     on conflict (listing_id) do update set content_type = excluded.content_type, image = excluded.image,
+       thumbnail = excluded.thumbnail, width = excluded.width, height = excluded.height,
+       updated_at = excluded.updated_at`,
+    [listingId, photo.contentType, toBase64(photo.image), toBase64(photo.thumbnail), photo.width, photo.height],
+  );
+}
+
+export async function deleteListingPhoto(db: Queryable, listingId: string): Promise<void> {
+  if (!isUuid(listingId)) return;
+  await db.query("delete from listing_photos where listing_id = $1", [listingId]);
+}
+
+/** A listing's photo (or its thumbnail), or null when it has none. */
+export async function getListingPhoto(
+  db: Queryable,
+  listingId: string,
+  size: "full" | "thumb",
+): Promise<{ contentType: string; bytes: Buffer } | null> {
+  if (!isUuid(listingId)) return null;
+  const [row] = await db.query<{ content_type: string; data: string }>(
+    `select content_type, encode(${size === "thumb" ? "thumbnail" : "image"}, 'base64') as data
+       from listing_photos where listing_id = $1`,
+    [listingId],
+  );
+  return row ? { contentType: row.content_type, bytes: Buffer.from(row.data, "base64") } : null;
 }

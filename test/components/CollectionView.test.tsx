@@ -234,3 +234,15 @@ describe("L2: after deleting the open listing", () => {
     expect(screen.queryAllByRole("button", { pressed: true })).toHaveLength(0);
   });
 });
+
+describe("L5: photos in the list", () => {
+  it("shows a thumbnail for listings with a photo", () => {
+    const pictured = listing({ address: "6 Photo St", photoVersion: "v2" });
+    const { row } = renderView([pictured, oak]);
+    expect(within(row("6 Photo St")).getByRole("img", { name: "Photo of 6 Photo St" })).toHaveAttribute(
+      "src",
+      `/photos/${pictured.id}?v=v2&size=thumb`,
+    );
+    expect(within(row("9 Oak Ave")).queryByRole("img")).not.toBeInTheDocument();
+  });
+});

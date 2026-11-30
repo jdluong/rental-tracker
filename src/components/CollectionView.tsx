@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatFieldValue, type FieldDef } from "@/lib/fields";
 import { factsSummary, priceText } from "@/lib/format";
 import { listingDisplayTitle, type CollectionListing } from "@/lib/listings";
+import { photoUrl } from "@/lib/photos";
 import { ListingDetail } from "./ListingDetail";
 import { ListingsMap, pinLabel, type MapPoint } from "./map";
 import { ButtonLink, buttonClass } from "./ui";
@@ -150,9 +151,18 @@ export function CollectionView({
               >
                 <button
                   type="button"
-                  className="block w-full px-4 py-3 text-left"
+                  className="flex w-full items-start gap-3 px-4 py-3 text-left"
                   onClick={() => select(l.id, { openDetail: true })}
                 >
+                  {l.photoVersion && (
+                    // eslint-disable-next-line @next/next/no-img-element -- a small, already-compressed thumbnail
+                    <img
+                      src={photoUrl(l.id, l.photoVersion, "thumb")}
+                      alt={`Photo of ${listingDisplayTitle(l)}`}
+                      className={`h-14 w-14 shrink-0 rounded-md bg-slate-100 object-cover ${l.unavailable ? "opacity-50 grayscale" : ""}`}
+                    />
+                  )}
+                  <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-2">
                     {/* No longer available: struck through and faded, but still opens like any row. */}
                     <span
@@ -182,6 +192,7 @@ export function CollectionView({
                       ))}
                     </div>
                   )}
+                  </div>
                 </button>
               </li>
             );
