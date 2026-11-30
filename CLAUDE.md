@@ -12,7 +12,8 @@ and PRs, and when one changes, update its status mark (✅ ◐ ⬜) in the spec 
 - `npm run db:seed` — add the example collection to the configured database (idempotent)
 - `npm run check` — lint + typecheck + unit and component tests (Vitest; database tests run on
   in-memory PGlite and on a throwaway real Postgres; jsdom)
-- `npm run test:e2e` — production build + Playwright (desktop + phone). Pass `--trace off`.
+- `npm run test:e2e` — production build + Playwright (desktop + phone) on a throwaway real
+  Postgres. Pass `--trace off`.
 
 ## Conventions
 
@@ -26,8 +27,9 @@ and PRs, and when one changes, update its status mark (✅ ◐ ⬜) in the spec 
 - Custom field values are keyed by the field's stable id, never its name. Value writes merge keys
   (`values || patch`) rather than replacing the object.
 - Never add a migration edit after it ships; append a new entry in `src/db/migrations.ts`.
-- Production runs postgres.js against Supabase; local dev and e2e run PGlite. They differ (e.g.
-  postgres.js re-encodes a string sent to a `$1::jsonb` param), so database tests run on both.
+- Production runs postgres.js against Supabase; local dev runs PGlite. They differ (e.g.
+  postgres.js re-encodes a string sent to a `$1::jsonb` param), so database tests run on both and
+  e2e runs on a real Postgres.
 - Maps: `components/map/index.tsx` picks Google (browser key set) or Leaflet/OSM. Keep both
   providers on the same props, and in both, every pin is a button named after its listing with
   `aria-pressed` for the selection. `listings.lat`/`lng` are nullable (both or neither).
@@ -38,8 +40,6 @@ and PRs, and when one changes, update its status mark (✅ ◐ ⬜) in the spec 
 - **Every change ships with its tests in the same commit.** A new or changed requirement gets
   tests that cover it; a bug fix gets a test that fails without the fix. Run `npm run check` and
   `npm run test:e2e` before committing; both must pass.
-- **A change isn't done until it works in production.** After it deploys, load the production site
-  and check its runtime logs for errors before reporting it as done.
 - **Name tests after spec IDs**: `L2: edit a listing's details` (several: `L1/L2: ...`); tests that
   don't map to a requirement start with `infra:`.
 - **Find elements the way a person does**: by role and visible name, label, or text. Never by CSS

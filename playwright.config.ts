@@ -22,9 +22,10 @@ export default defineConfig({
     { name: "phone", use: { ...devices["Pixel 7"] } },
   ],
   webServer: {
-    // A fresh embedded database for every run. `npm run test:e2e` builds without a Google key,
-    // so the OpenStreetMap fallback map is used and no paid API is called.
-    command: `rm -rf e2e/.data && PGLITE_DIR=e2e/.data/pglite npx next start -p ${PORT}`,
+    // A fresh real Postgres for every run, reached through postgres.js as in production (see
+    // e2e/server.mts). `npm run test:e2e` builds without a Google key, so the OpenStreetMap
+    // fallback map is used and no paid API is called.
+    command: `npx tsx e2e/server.mts ${PORT}`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: false,
     timeout: 120_000,
