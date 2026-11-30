@@ -10,7 +10,8 @@ and PRs, and when one changes, update its status mark (✅ ◐ ⬜) in the spec 
 
 - `npm run dev` — dev server on :3000 (embedded PGlite DB in `.data/pglite`; seeds an example collection when empty)
 - `npm run db:seed` — add the example collection to the configured database (idempotent)
-- `npm run check` — lint + typecheck + unit and component tests (Vitest; in-memory PGlite, jsdom)
+- `npm run check` — lint + typecheck + unit and component tests (Vitest; database tests run on
+  in-memory PGlite and on a throwaway real Postgres; jsdom)
 - `npm run test:e2e` — production build + Playwright (desktop + phone). Pass `--trace off`.
 
 ## Conventions
