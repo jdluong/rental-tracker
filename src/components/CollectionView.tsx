@@ -222,6 +222,7 @@ export function CollectionView({
             fields={fields}
             collectionId={collectionId}
             onClose={() => setDetailOpen(false)}
+            onRemoved={() => select(null)}
           />
         </div>
       )}

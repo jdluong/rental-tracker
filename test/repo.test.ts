@@ -235,4 +235,37 @@ describe("database", () => {
       repo.NotFoundError,
     );
   });
+
+  it("L2: deleting a listing removes it from every collection, with its values and notes", async () => {
+    const a = await repo.createCollection(db, "A");
+    const b = await repo.createCollection(db, "B");
+    const [f] = await repo.addField(db, a, { name: "Parking", type: "text" });
+    const gone = await repo.createListingInCollection(db, a, facts({ address: "1 Gone St" }), { [f.id]: "garage" }, "n");
+    const kept = await repo.createListingInCollection(db, a, facts({ address: "2 Kept St" }), {}, null);
+    await db.query(`insert into collection_listings (collection_id, listing_id) values ($1, $2)`, [b, gone]);
+    expect((await repo.getCollectionListing(db, a, gone))?.collectionCount).toBe(2);
+
+    await repo.deleteListing(db, gone);
+    expect((await repo.listCollectionListings(db, a)).map((l) => l.id)).toEqual([kept]);
+    expect(await repo.listCollectionListings(db, b)).toEqual([]);
+    expect(await db.query("select 1 from listings where id = $1", [gone])).toEqual([]);
+    expect(await db.query("select 1 from collection_listings where listing_id = $1", [gone])).toEqual([]);
+    await expect(repo.deleteListing(db, gone)).rejects.toThrow(repo.NotFoundError);
+  });
+
+  it("L2: removing a listing from one collection keeps it, and its values, in the others", async () => {
+    const a = await repo.createCollection(db, "A");
+    const b = await repo.createCollection(db, "B");
+    const id = await repo.createListingInCollection(db, a, facts({ address: "1 Shared St" }), {}, "note in A");
+    await db.query(
+      `insert into collection_listings (collection_id, listing_id, "values", notes) values ($1, $2, '{"f_bbbbbb": 1}'::jsonb, 'note in B')`,
+      [b, id],
+    );
+
+    await repo.removeListingFromCollection(db, a, id);
+    expect(await repo.listCollectionListings(db, a)).toEqual([]);
+    const inB = await repo.getCollectionListing(db, b, id);
+    expect(inB).toMatchObject({ notes: "note in B", values: { f_bbbbbb: 1 }, collectionCount: 1 });
+    await expect(repo.removeListingFromCollection(db, a, id)).rejects.toThrow(repo.NotFoundError);
+  });
 });

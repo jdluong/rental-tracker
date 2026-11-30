@@ -230,6 +230,7 @@ interface ListingRow {
   notes: string | null;
   is_favorite: boolean;
   unavailable: boolean;
+  collection_count: number;
   added_at: string;
 }
 
@@ -237,7 +238,8 @@ const LISTING_SELECT = `
   select l.id, cl.collection_id, l.title, l.address, l.unit, l.lat, l.lng, l.price, l.beds, l.baths, l.sqft,
          l.property_type, to_char(l.available_date, 'YYYY-MM-DD') as available_date, l.url, l.description, l.unavailable,
          ${iso("l.created_at")} as created_at, ${iso("l.updated_at")} as updated_at,
-         cl."values", cl.notes, cl.is_favorite, ${iso("cl.added_at")} as added_at
+         cl."values", cl.notes, cl.is_favorite, ${iso("cl.added_at")} as added_at,
+         (select count(*)::int from collection_listings other where other.listing_id = l.id) as collection_count
     from collection_listings cl
     join listings l on l.id = cl.listing_id`;
 
@@ -264,6 +266,7 @@ function toCollectionListing(r: ListingRow): CollectionListing {
     notes: r.notes,
     isFavorite: r.is_favorite,
     unavailable: r.unavailable,
+    collectionCount: Number(r.collection_count),
     addedAt: r.added_at,
   };
 }
@@ -378,4 +381,24 @@ export async function setListingUnavailable(db: Queryable, listingId: string, un
     unavailable,
   ]);
   if (rows.length === 0) throw new NotFoundError("Listing not found");
+}
+
+/** Deletes a listing everywhere: from every collection, with its values, notes and photo. */
+export async function deleteListing(db: Queryable, listingId: string): Promise<void> {
+  if (!isUuid(listingId)) throw new NotFoundError("Listing not found");
+  const rows = await db.query("delete from listings where id = $1 returning id", [listingId]);
+  if (rows.length === 0) throw new NotFoundError("Listing not found");
+}
+
+/**
+ * Removes a listing from one collection, with that collection's values and notes for it.
+ * The listing itself stays, along with its place in any other collection.
+ */
+export async function removeListingFromCollection(db: Queryable, collectionId: string, listingId: string): Promise<void> {
+  if (!isUuid(collectionId) || !isUuid(listingId)) throw new NotFoundError("Listing is not in this collection");
+  const rows = await db.query(
+    "delete from collection_listings where collection_id = $1 and listing_id = $2 returning listing_id",
+    [collectionId, listingId],
+  );
+  if (rows.length === 0) throw new NotFoundError("Listing is not in this collection");
 }

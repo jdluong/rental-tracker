@@ -163,6 +163,16 @@ export async function setListingUnavailableAction(listingId: string, unavailable
   refresh();
 }
 
+export async function deleteListingAction(listingId: string) {
+  await repo.deleteListing(await getDb(), listingId);
+  refresh();
+}
+
+export async function removeListingFromCollectionAction(collectionId: string, listingId: string) {
+  await repo.removeListingFromCollection(await getDb(), collectionId, listingId);
+  refresh();
+}
+
 // ---------- geocoding fallback ----------
 
 export interface AddressResult {

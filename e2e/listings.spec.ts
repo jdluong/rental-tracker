@@ -134,3 +134,26 @@ test("L6: mark a listing as no longer available, then available again", async ({
   await showList(page);
   await expect(listRows(page)).toHaveText([/^2 Rented St/, /^1 Open St/]);
 });
+
+test("L2: delete a listing after confirming; it disappears from the list and the count", async ({ page }) => {
+  const name = await createCollection(page);
+  await addListing(page, { address: "1 Kept St" });
+  await closeDetails(page);
+  await addListing(page, { address: "2 Gone St" });
+
+  page.once("dialog", (d) => d.dismiss());
+  await details(page).getByRole("button", { name: "Delete listing" }).click();
+  await expect(details(page, "2 Gone St")).toBeVisible();
+
+  page.once("dialog", (d) => d.accept());
+  await details(page).getByRole("button", { name: "Delete listing" }).click();
+  await expect(details(page)).toBeHidden();
+  await showList(page);
+  await expect(listRows(page)).toHaveText([/^1 Kept St/]);
+
+  await page.reload();
+  await showList(page);
+  await expect(listRows(page)).toHaveText([/^1 Kept St/]);
+  await page.getByRole("link", { name: "Rental Tracker" }).click();
+  await expect(page.getByRole("link", { name: new RegExp(`^${name}`) })).toContainText("1 listing");
+});

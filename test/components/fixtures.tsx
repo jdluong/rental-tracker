@@ -36,6 +36,7 @@ export function listing(over: Partial<CollectionListing> = {}): CollectionListin
     availableDate: null,
     url: null,
     unavailable: false,
+    collectionCount: 1,
     description: null,
     createdAt: "2026-11-01T00:00:00Z",
     updatedAt: "2026-11-01T00:00:00Z",

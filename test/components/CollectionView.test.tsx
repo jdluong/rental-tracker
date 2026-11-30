@@ -5,6 +5,13 @@ import userEvent from "@testing-library/user-event";
 import { CollectionView } from "@/components/CollectionView";
 import { COLLECTION_ID, fields, listing } from "./fixtures";
 
+const actions = vi.hoisted(() => ({
+  setListingUnavailableAction: vi.fn(async () => {}),
+  deleteListingAction: vi.fn(async () => {}),
+  removeListingFromCollectionAction: vi.fn(async () => {}),
+}));
+vi.mock("@/app/actions", () => actions);
+
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
     <a href={href} {...rest}>
@@ -208,5 +215,22 @@ describe("L6: listings that are no longer available", () => {
     expect(screen.getByRole("button", { name: "9 Oak Ave" })).not.toHaveTextContent("(faded)");
     await user.click(screen.getByRole("button", { name: "4 Rented St" }));
     expect(screen.getByTestId("preview-card")).toHaveTextContent("No longer available");
+  });
+});
+
+describe("L2: after deleting the open listing", () => {
+  it("closes its details, clears the selection and forgets it in the URL", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const { row, rerender } = renderView([oak, main]);
+    await user.click(within(row("9 Oak Ave")).getByRole("button"));
+    await user.click(screen.getByRole("button", { name: "Delete listing" }));
+    expect(actions.deleteListingAction).toHaveBeenCalledWith(oak.id);
+
+    // The server refresh then sends the list without it.
+    rerender(<CollectionView collectionId={COLLECTION_ID} fields={fields} listings={[main]} initialListingId={null} />);
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(new URL(window.location.href).searchParams.get("listing")).toBeNull();
+    expect(screen.queryAllByRole("button", { pressed: true })).toHaveLength(0);
   });
 });

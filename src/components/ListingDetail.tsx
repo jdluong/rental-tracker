@@ -2,7 +2,7 @@
 
 import { useTransition } from "react";
 import Link from "next/link";
-import { setListingUnavailableAction } from "@/app/actions";
+import { deleteListingAction, removeListingFromCollectionAction, setListingUnavailableAction } from "@/app/actions";
 import { formatDate, formatFieldValue, type FieldDef } from "@/lib/fields";
 import { availableText, factsSummary, hostOf, priceText, propertyTypeText } from "@/lib/format";
 import { listingDisplayTitle, type CollectionListing } from "@/lib/listings";
@@ -13,11 +13,14 @@ export function ListingDetail({
   fields,
   collectionId,
   onClose,
+  onRemoved = onClose,
 }: {
   listing: CollectionListing;
   fields: FieldDef[];
   collectionId: string;
   onClose: () => void;
+  /** Called after the listing is deleted or removed from this collection. */
+  onRemoved?: () => void;
 }) {
   const title = listingDisplayTitle(listing);
   const facts = [priceText(listing.price), factsSummary(listing), propertyTypeText(listing.propertyType), availableText(listing.availableDate)].filter(Boolean);
@@ -132,15 +135,25 @@ export function ListingDetail({
 
         <p className="text-xs text-slate-400">Added {formatDate(listing.addedAt.slice(0, 10))}</p>
 
-        <ListingActions listing={listing} />
+        <ListingActions listing={listing} collectionId={collectionId} onRemoved={onRemoved} />
       </div>
     </aside>
   );
 }
 
 /** Changes to the listing itself, as opposed to its fields (Edit). */
-function ListingActions({ listing }: { listing: CollectionListing }) {
+function ListingActions({
+  listing,
+  collectionId,
+  onRemoved,
+}: {
+  listing: CollectionListing;
+  collectionId: string;
+  onRemoved: () => void;
+}) {
   const [pending, startTransition] = useTransition();
+  const title = listingDisplayTitle(listing);
+  const others = listing.collectionCount - 1;
   return (
     <section aria-labelledby="listing-actions" className="space-y-2 border-t border-slate-200 pt-4">
       <h3 id="listing-actions" className="text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -154,6 +167,39 @@ function ListingActions({ listing }: { listing: CollectionListing }) {
           onClick={() => startTransition(() => setListingUnavailableAction(listing.id, !listing.unavailable))}
         >
           {listing.unavailable ? "Mark as available again" : "Mark as no longer available"}
+        </button>
+        {/* Removing only differs from deleting when the listing is in another collection too. */}
+        {others > 0 && (
+          <button
+            type="button"
+            className={buttonClass.secondary}
+            disabled={pending}
+            onClick={() => {
+              if (!confirm(`Remove "${title}" from this collection? It stays in your other ${others === 1 ? "collection" : `${others} collections`}.`))
+                return;
+              startTransition(async () => {
+                await removeListingFromCollectionAction(collectionId, listing.id);
+                onRemoved();
+              });
+            }}
+          >
+            Remove from this collection
+          </button>
+        )}
+        <button
+          type="button"
+          className={buttonClass.danger}
+          disabled={pending}
+          onClick={() => {
+            const where = others > 0 ? ` from all ${others + 1} collections` : "";
+            if (!confirm(`Delete "${title}"${where}? Its field values and notes go too. This can't be undone.`)) return;
+            startTransition(async () => {
+              await deleteListingAction(listing.id);
+              onRemoved();
+            });
+          }}
+        >
+          Delete listing
         </button>
       </div>
       <p className="text-xs text-slate-500">

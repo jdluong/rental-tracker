@@ -1,12 +1,17 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ListingDetail } from "@/components/ListingDetail";
 import { COLLECTION_ID, fields, listing } from "./fixtures";
 
-const actions = vi.hoisted(() => ({ setListingUnavailableAction: vi.fn(async () => {}) }));
+const actions = vi.hoisted(() => ({
+  setListingUnavailableAction: vi.fn(async () => {}),
+  deleteListingAction: vi.fn(async () => {}),
+  removeListingFromCollectionAction: vi.fn(async () => {}),
+}));
 vi.mock("@/app/actions", () => actions);
+afterEach(() => vi.restoreAllMocks());
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
@@ -41,9 +46,11 @@ const full = listing({
   },
 });
 
-function renderDetail(l = full, onClose = vi.fn()) {
-  render(<ListingDetail listing={l} fields={fields} collectionId={COLLECTION_ID} onClose={onClose} />);
-  return { panel: screen.getByRole("dialog"), onClose };
+function renderDetail(l = full, onClose = vi.fn(), onRemoved = vi.fn()) {
+  render(
+    <ListingDetail listing={l} fields={fields} collectionId={COLLECTION_ID} onClose={onClose} onRemoved={onRemoved} />,
+  );
+  return { panel: screen.getByRole("dialog"), onClose, onRemoved };
 }
 
 describe("V3: listing details", () => {
@@ -142,5 +149,54 @@ describe("L6: mark a listing as no longer available", () => {
     expect(panel).toHaveTextContent("No longer available");
     await user.click(within(panel).getByRole("button", { name: "Mark as available again" }));
     expect(actions.setListingUnavailableAction).toHaveBeenLastCalledWith(l.id, false);
+  });
+});
+
+describe("L2: delete a listing or remove it from this collection", () => {
+  beforeEach(() => {
+    actions.deleteListingAction.mockClear();
+    actions.removeListingFromCollectionAction.mockClear();
+  });
+
+  it("deletes a listing only after confirming, then reports it removed", async () => {
+    const user = userEvent.setup();
+    const confirm = vi.spyOn(window, "confirm");
+    const l = listing({ address: "9 Oak Ave" });
+    const { panel, onRemoved } = renderDetail(l);
+
+    confirm.mockReturnValueOnce(false);
+    await user.click(within(panel).getByRole("button", { name: "Delete listing" }));
+    expect(actions.deleteListingAction).not.toHaveBeenCalled();
+    expect(onRemoved).not.toHaveBeenCalled();
+
+    confirm.mockReturnValueOnce(true);
+    await user.click(within(panel).getByRole("button", { name: "Delete listing" }));
+    expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining('Delete "9 Oak Ave"?'));
+    expect(actions.deleteListingAction).toHaveBeenCalledWith(l.id);
+    await vi.waitFor(() => expect(onRemoved).toHaveBeenCalledOnce());
+  });
+
+  it("offers removing from this collection only when the listing is in another collection too", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const single = renderDetail(listing({ address: "1 Only St", collectionCount: 1 }));
+    expect(within(single.panel).queryByRole("button", { name: "Remove from this collection" })).not.toBeInTheDocument();
+    cleanup();
+
+    const l = listing({ address: "2 Shared St", collectionCount: 3 });
+    const { panel, onRemoved } = renderDetail(l);
+    await user.click(within(panel).getByRole("button", { name: "Remove from this collection" }));
+    expect(window.confirm).toHaveBeenLastCalledWith(expect.stringContaining("stays in your other 2 collections"));
+    expect(actions.removeListingFromCollectionAction).toHaveBeenCalledWith(COLLECTION_ID, l.id);
+    expect(actions.deleteListingAction).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(onRemoved).toHaveBeenCalledOnce());
+  });
+
+  it("warns that deleting a shared listing removes it from every collection", async () => {
+    const user = userEvent.setup();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const { panel } = renderDetail(listing({ address: "2 Shared St", collectionCount: 2 }));
+    await user.click(within(panel).getByRole("button", { name: "Delete listing" }));
+    expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining("from all 2 collections"));
   });
 });

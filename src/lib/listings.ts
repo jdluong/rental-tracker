@@ -48,6 +48,8 @@ export interface CollectionListing extends Listing {
   notes: string | null;
   isFavorite: boolean;
   addedAt: string;
+  /** How many collections this listing is in, including this one. */
+  collectionCount: number;
 }
 
 export function listingDisplayTitle(l: Pick<ListingFacts, "title" | "address" | "unit">): string {
