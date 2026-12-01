@@ -326,3 +326,21 @@ test.describe("D3: hovering routes", () => {
     await expect(secondLine).not.toHaveAttribute("aria-current", "true");
   });
 });
+
+test("UI8: the Destinations button is in the destinations color, unlike the other map controls", async ({ page }) => {
+  await collectionWithMap(page);
+  // The background as the browser paints it, in RGB (Tailwind's colors are oklch()).
+  const rgb = (l: import("@playwright/test").Locator) =>
+    l.evaluate((el) => {
+      const ctx = document.createElement("canvas").getContext("2d")!;
+      ctx.fillStyle = getComputedStyle(el).backgroundColor;
+      ctx.fillRect(0, 0, 1, 1);
+      return Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3));
+    });
+  const [r, g, b] = await rgb(page.getByRole("button", { name: "Destinations", exact: true }));
+  // Blue: clearly more blue than red or green.
+  expect(b).toBeGreaterThan(r + 80);
+  expect(b).toBeGreaterThan(g + 40);
+  // The map's own controls stay white.
+  expect(await rgb(page.getByRole("button", { name: "Zoom in" }))).toEqual([255, 255, 255]);
+});

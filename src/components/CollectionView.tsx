@@ -358,7 +358,7 @@ export function CollectionView({
             ) : (
               <button
                 type="button"
-                className={`${buttonClass.secondary} absolute top-3 right-3 z-[1040] shadow`}
+                className={`${buttonClass.destinations} absolute top-3 right-3 z-[1040] shadow`}
                 aria-expanded={false}
                 onClick={() => setDestinationsOpen(true)}
               >

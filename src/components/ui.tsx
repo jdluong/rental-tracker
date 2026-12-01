@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DESTINATION_COLOR_CLASS } from "./map/types";
 
 export const inputClass =
   "block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900 disabled:bg-slate-50";
@@ -13,6 +14,8 @@ export const buttonClass = {
   secondary: `${base} border border-slate-300 bg-white text-slate-900 hover:bg-slate-50`,
   ghost: `${base} text-slate-700 hover:bg-slate-100`,
   danger: `${base} border border-red-200 bg-white text-red-700 hover:bg-red-50`,
+  /** In the destinations color, like their pins (UI8). */
+  destinations: `${base} border ${DESTINATION_COLOR_CLASS} hover:bg-blue-700`,
 };
 
 /** An action shown as an icon: a 36px tap target. Give it an aria-label and a title (tooltip). */

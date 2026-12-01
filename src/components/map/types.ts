@@ -117,11 +117,17 @@ export function destinationMarkerName(d: Pick<DestinationMarker, "title" | "prev
   return `${d.preview ? "Search result" : "Destination"}: ${d.title}`;
 }
 
+/**
+ * The destinations color (blue): their pins, and the Destinations button (UI8), so the button
+ * stands apart from the other map controls and matches what it shows.
+ */
+export const DESTINATION_COLOR_CLASS = "border-blue-700 bg-blue-600 text-white";
+
 /** Destination marker styling shared by both map providers. */
 export function destinationMarkerClassName(preview: boolean): string {
   return [
     "pointer-events-none select-none whitespace-nowrap rounded-full border-2 px-2 py-0.5 text-xs font-semibold shadow-md",
-    preview ? "border-dashed border-blue-600 bg-white text-blue-700" : "border-blue-700 bg-blue-600 text-white",
+    preview ? "border-dashed border-blue-600 bg-white text-blue-700" : DESTINATION_COLOR_CLASS,
   ].join(" ");
 }
 
