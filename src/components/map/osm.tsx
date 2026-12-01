@@ -14,6 +14,9 @@ import { DEFAULT_CENTER, DEFAULT_ZOOM } from "@/lib/config";
 import {
   centerForVisibleArea,
   DESTINATION_MIN_ZOOM,
+  fitPadding,
+  NO_INSETS,
+  revealDelta,
   destinationMarkerClassName,
   destinationMarkerName,
   pinClassName,
@@ -112,9 +115,16 @@ export function OsmListingsMap({
   onViewChange,
   destination,
   routes,
+  insets = NO_INSETS,
 }: ListingsMapProps) {
   const [hostRef, map] = useLeafletMap(DEFAULT_CENTER, DEFAULT_ZOOM);
   const onSelectRef = useLatest(onSelect);
+  const insetsRef = useLatest(insets);
+  /** Centers a point in the part of the map the cards leave visible (UI9). */
+  const centerVisible = (m: L.Map, ll: L.LatLngExpression, zoom: number, animate = true) => {
+    const c = centerForVisibleArea(m.project(ll, zoom), insetsRef.current);
+    m.setView(m.unproject([c.x, c.y], zoom), zoom, { animate });
+  };
   const onViewChangeRef = useLatest(onViewChange);
 
   // Report the visible area now and after every move.
@@ -176,8 +186,15 @@ export function OsmListingsMap({
   const boundsKey = points.map((p) => `${p.lat},${p.lng}`).join("|");
   useEffect(() => {
     if (!map || points.length === 0) return;
-    if (points.length === 1) map.setView(points[0], 15);
-    else map.fitBounds(L.latLngBounds(points.map((p) => [p.lat, p.lng])), { padding: [48, 48], maxZoom: 16 });
+    if (points.length === 1) centerVisible(map, points[0], 15, false);
+    else {
+      const pad = fitPadding(insetsRef.current);
+      map.fitBounds(L.latLngBounds(points.map((p) => [p.lat, p.lng])), {
+        paddingTopLeft: [pad.left, pad.top],
+        paddingBottomRight: [pad.right, pad.bottom],
+        maxZoom: 16,
+      });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, boundsKey]);
 
@@ -259,20 +276,30 @@ export function OsmListingsMap({
   const focusKey = destination?.focusKey;
   useEffect(() => {
     if (!map || !destination) return;
-    const zoom = Math.max(map.getZoom(), DESTINATION_MIN_ZOOM);
-    const c = centerForVisibleArea(map.project(destination, zoom), destination.insets);
-    map.setView(map.unproject([c.x, c.y], zoom), zoom);
+    centerVisible(map, destination, Math.max(map.getZoom(), DESTINATION_MIN_ZOOM));
     // Only when a destination is pressed, not on every re-render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, focusKey]);
 
-  // Bring the selected pin into view.
+  // Center the selected pin in the part of the map the cards leave visible.
   const selected = points.find((p) => p.id === selectedId) ?? null;
   const selLat = selected?.lat;
   const selLng = selected?.lng;
   useEffect(() => {
-    if (map && selLat !== undefined && selLng !== undefined) map.panTo([selLat, selLng]);
+    if (map && selLat !== undefined && selLng !== undefined) centerVisible(map, [selLat, selLng], map.getZoom());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, selLat, selLng]);
+
+  // When a card opens or resizes over the selected pin, pan just enough to bring it back into view.
+  const insetsKey = `${insets.right},${insets.bottom}`;
+  useEffect(() => {
+    if (!map || selLat === undefined || selLng === undefined) return;
+    const size = map.getSize();
+    const d = revealDelta(map.latLngToContainerPoint([selLat, selLng]), { width: size.x, height: size.y }, insetsRef.current);
+    if (d.x !== 0 || d.y !== 0) map.panBy([d.x, d.y]);
+    // Only when the cards change; selecting a pin centers it (above).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, insetsKey]);
 
   return <div ref={hostRef} className="relative h-full w-full" />;
 }

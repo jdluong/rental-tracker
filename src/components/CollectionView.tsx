@@ -15,7 +15,8 @@ import { ListingDetail } from "./ListingDetail";
 import { DestinationsPanel, savedKey, type ShownPlace } from "./DestinationsPanel";
 import type { Bounds, Destination, SearchBias } from "@/lib/destinations";
 import { ListingsMap, pinLabel, type MapPoint } from "./map";
-import type { DestinationMarker, MapInsets, MapRoute } from "./map/types";
+import type { DestinationMarker, MapRoute } from "./map/types";
+import { useMapInsets } from "./useMapInsets";
 import { useTravelTimes, type RouteOrigin } from "./useTravelTimes";
 import { decodePolyline } from "@/lib/polyline";
 import { durationText } from "@/lib/routes";
@@ -64,7 +65,7 @@ export function CollectionView({
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
   const [destinationsOpen, setDestinationsOpen] = useState(false);
   // The destination or search result shown on the map (D14). Each press bumps focusKey to center it.
-  const [shownPlace, setShownPlace] = useState<(ShownPlace & { focusKey: number; insets: MapInsets }) | null>(null);
+  const [shownPlace, setShownPlace] = useState<(ShownPlace & { focusKey: number }) | null>(null);
   const mapPaneRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const detailsRef = useRef<HTMLDivElement>(null);
@@ -126,17 +127,8 @@ export function CollectionView({
     return mapView.current ? { bounds: mapView.current } : null;
   };
 
-  /** How much of the map the destinations panel covers: its right side on desktop, the bottom on a phone. */
-  const panelInsets = (): MapInsets => {
-    const pane = mapPaneRef.current?.getBoundingClientRect();
-    const panel = panelRef.current?.getBoundingClientRect();
-    if (!pane || !panel || panel.width === 0) return { right: 0, bottom: 0 };
-    return panel.width >= pane.width * 0.9
-      ? { right: 0, bottom: Math.max(0, pane.bottom - panel.top) }
-      : { right: Math.max(0, pane.right - panel.left), bottom: 0 };
-  };
   const showPlace = (place: ShownPlace) =>
-    setShownPlace((prev) => ({ ...place, focusKey: (prev?.focusKey ?? 0) + 1, insets: panelInsets() }));
+    setShownPlace((prev) => ({ ...place, focusKey: (prev?.focusKey ?? 0) + 1 }));
   // A saved destination stays shown until another is pressed or the panel closes; deleting it hides it.
   const shownStillExists =
     shownPlace !== null && (shownPlace.preview || destinations.some((d) => savedKey(d.id) === shownPlace.key));
@@ -148,7 +140,6 @@ export function CollectionView({
           title: shownPlace.title,
           preview: shownPlace.preview,
           focusKey: shownPlace.focusKey,
-          insets: shownPlace.insets,
         }
       : null;
 
@@ -184,6 +175,11 @@ export function CollectionView({
       })),
     [travel.routes, highlightedKey],
   );
+
+  // UI9: the floating cards (destinations, and details on desktop) cover part of the map; pins pan
+  // into the part they leave visible.
+  const detailsShown = selected !== null && detailOpen;
+  const insets = useMapInsets(mapPaneRef, [panelRef, detailsRef], [destinationsOpen, detailsShown]);
 
   // A pin tap reveals its row in the list.
   useEffect(() => {
@@ -335,11 +331,13 @@ export function CollectionView({
               onViewChange={onViewChange}
               destination={destinationMarker}
               routes={routeLines}
+              insets={insets}
             />
 
             {destinationsOpen ? (
               <DestinationsPanel
                 ref={panelRef}
+                besideDetails={detailsShown}
                 destinations={destinations}
                 getBias={getBias}
                 onClose={() => {
@@ -354,7 +352,10 @@ export function CollectionView({
             ) : (
               <button
                 type="button"
-                className={`${buttonClass.destinations} absolute top-3 right-3 z-[1040] shadow`}
+                // Where the destinations card opens: left of the details card when it's open (UI9).
+                className={`${buttonClass.destinations} absolute top-3 z-[1040] shadow ${
+                  detailsShown ? "right-3 md:right-[calc(380px+1.5rem)]" : "right-3"
+                }`}
                 aria-expanded={false}
                 onClick={() => setDestinationsOpen(true)}
               >

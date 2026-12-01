@@ -25,6 +25,11 @@ export interface ListingsMapProps {
   destination?: DestinationMarker | null;
   /** Routes from the selected listing to checked destinations (D3): faint, one highlighted. */
   routes?: MapRoute[];
+  /**
+   * How much of the map the floating cards cover (UI9). Pins pan into the part left visible: the
+   * selected listing is centered there, and brought back into view when a card opens over it.
+   */
+  insets?: MapInsets;
 }
 
 /** A route line on the map (D3). */
@@ -105,8 +110,6 @@ export interface DestinationMarker extends LatLng {
   preview: boolean;
   /** Changes on every press, so pressing the same one again centers it again. */
   focusKey: number;
-  /** Center the marker in the part of the map these insets leave visible. */
-  insets: MapInsets;
 }
 
 /** Closest zoom used to show a destination when the map is further out. */
@@ -131,12 +134,67 @@ export function destinationMarkerClassName(preview: boolean): string {
   ].join(" ");
 }
 
+export const NO_INSETS: MapInsets = { right: 0, bottom: 0 };
+
 /**
  * The map center that puts `target` in the middle of the visible part of the map, given points
  * in pixels at the current zoom. Insets on the right and bottom shift the center that way.
  */
 export function centerForVisibleArea(target: { x: number; y: number }, insets: MapInsets) {
   return { x: target.x + insets.right / 2, y: target.y + insets.bottom / 2 };
+}
+
+/** How far a pin stays from the edges of the visible part of the map when brought into view. */
+export const REVEAL_MARGIN = 48;
+
+/**
+ * The smallest pan, in pixels, that brings a point (in container pixels) inside the visible part of
+ * a map of `size`, `margin` pixels from its edges; {0, 0} when it's already there. Pass the result
+ * to `panBy`: a positive x moves the view right, so the point moves left.
+ */
+export function revealDelta(
+  point: { x: number; y: number },
+  size: { width: number; height: number },
+  insets: MapInsets,
+  margin = REVEAL_MARGIN,
+): { x: number; y: number } {
+  const axis = (p: number, visible: number) => {
+    // A visible area too small for the margins: center the point in it.
+    const m = Math.min(margin, visible / 2);
+    if (p < m) return p - m;
+    if (p > visible - m) return p - (visible - m);
+    return 0;
+  };
+  return {
+    x: axis(point.x, Math.max(0, size.width - insets.right)),
+    y: axis(point.y, Math.max(0, size.height - insets.bottom)),
+  };
+}
+
+/** Pixels around pins when fitting the map to them, kept clear of the cards. */
+export function fitPadding(insets: MapInsets, base = 48) {
+  return { top: base, left: base, right: base + insets.right, bottom: base + insets.bottom };
+}
+
+/**
+ * The part of a map pane that floating cards cover (UI9): a card down the right side (desktop)
+ * covers the right; a card across the full width (a phone's bottom sheet) covers the bottom. A card
+ * over the whole pane (details full screen on a phone) leaves nothing to pan into, so it's ignored.
+ */
+export function insetsFromCards(
+  pane: { left: number; top: number; right: number; bottom: number; width: number; height: number },
+  cards: { left: number; top: number; width: number; height: number }[],
+): MapInsets {
+  let right = 0;
+  let bottom = 0;
+  for (const c of cards) {
+    if (c.width === 0 || c.height === 0) continue;
+    const fullWidth = c.width >= pane.width * 0.9;
+    if (fullWidth && c.height >= pane.height * 0.9) continue;
+    if (fullWidth) bottom = Math.max(bottom, pane.bottom - c.top);
+    else right = Math.max(right, pane.right - c.left);
+  }
+  return { right: Math.max(0, Math.round(right)), bottom: Math.max(0, Math.round(bottom)) };
 }
 
 export interface LocationPickerProps {

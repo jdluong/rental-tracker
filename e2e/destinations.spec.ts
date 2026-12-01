@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { addListing, closeDetails, createCollection, expect, showMap, test, uniqueName } from "./helpers";
+import { addListing, closeDetails, createCollection, details, expect, showMap, test, uniqueName } from "./helpers";
 
 // Place search runs against a local stand-in for Google (e2e/fake-places.ts): any query finds a
 // place named after it and "<query> Annex"; a query with "nowhere" finds nothing.
@@ -343,4 +343,61 @@ test("UI8: the Destinations button is in the destinations color, unlike the othe
   expect(b).toBeGreaterThan(g + 40);
   // The map's own controls stay white.
   expect(await rgb(page.getByRole("button", { name: "Zoom in" }))).toEqual([255, 255, 255]);
+});
+
+test("UI9: on desktop the destinations card is top-aligned, as tall as its content, at most 70% of the map", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Desktop layout; a phone keeps the bottom sheet");
+  await collectionWithMap(page);
+  await openDestinations(page);
+  for (const n of ["Gym", "Work", "Park"]) await addDestination(page, uniqueName(n));
+  const map = (await page.getByTestId("map-pane").boundingBox())!;
+  let card = (await panel(page).boundingBox())!;
+  expect(card.y - map.y).toBeLessThan(20);
+  expect(card.y + card.height).toBeLessThan(map.y + map.height - 40);
+
+  // A short window: the card stops at 70% of the map and its list scrolls inside.
+  await page.setViewportSize({ width: 1280, height: 560 });
+  await expect
+    .poll(async () => {
+      const m = (await page.getByTestId("map-pane").boundingBox())!;
+      card = (await panel(page).boundingBox())!;
+      return card.height <= m.height * 0.7 + 1;
+    })
+    .toBe(true);
+  const list = panel(page).getByRole("list", { name: "Saved destinations" });
+  await list.getByRole("listitem").last().scrollIntoViewIfNeeded();
+  await expect(list.getByRole("listitem").last()).toBeInViewport();
+  await expect(panel(page).getByRole("button", { name: "+ Add destination" })).toBeVisible();
+});
+
+test("UI9: with details open, destinations float to its left; the selected pin stays clear of both", async ({
+  page,
+  isMobile,
+}) => {
+  await createCollection(page);
+  const title = uniqueName("1 Clear St");
+  await addListing(page, { address: title, pin: true });
+  const pin = page.getByTestId("map-pane").getByRole("button", { name: title });
+  if (isMobile) {
+    // Phone: details are full screen; the bottom sheet is the only card over the map.
+    await closeDetails(page);
+    await showMap(page);
+  }
+  await openDestinations(page);
+  const cards = isMobile ? [panel(page)] : [panel(page), details(page)];
+  if (!isMobile) {
+    const dest = (await panel(page).boundingBox())!;
+    const det = (await details(page).boundingBox())!;
+    expect(dest.x + dest.width).toBeLessThanOrEqual(det.x);
+  }
+  await expect
+    .poll(async () => {
+      const p = (await pin.boundingBox())!;
+      for (const c of cards) if (overlaps(p, (await c.boundingBox())!)) return "under a card";
+      return "clear";
+    })
+    .toBe("clear");
 });

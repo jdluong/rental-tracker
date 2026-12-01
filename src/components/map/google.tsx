@@ -1,11 +1,15 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { AdvancedMarker, Map, useMap, type MapMouseEvent } from "@vis.gl/react-google-maps";
 import { DEFAULT_CENTER, DEFAULT_ZOOM, GOOGLE_MAP_ID } from "@/lib/config";
 import {
   centerForVisibleArea,
   DESTINATION_MIN_ZOOM,
+  fitPadding,
+  NO_INSETS,
+  revealDelta,
+  type MapInsets,
   destinationMarkerClassName,
   destinationMarkerName,
   pinClassName,
@@ -31,20 +35,60 @@ const mapUi = {
   fullscreenControl: false,
 };
 
+/** A point's position in the map's container, in pixels; null until the map has a projection. */
+function containerPoint(map: google.maps.Map, ll: LatLng): { x: number; y: number } | null {
+  const projection = map.getProjection();
+  const center = map.getCenter();
+  const zoom = map.getZoom();
+  if (!projection || !center || zoom === undefined) return null;
+  const scale = 2 ** zoom;
+  const p = projection.fromLatLngToPoint(ll);
+  const c = projection.fromLatLngToPoint(center);
+  if (!p || !c) return null;
+  const div = map.getDiv();
+  return { x: (p.x - c.x) * scale + div.offsetWidth / 2, y: (p.y - c.y) * scale + div.offsetHeight / 2 };
+}
+
+/** Centers a point in the part of the map the cards leave visible (UI9). */
+function centerVisible(map: google.maps.Map, ll: LatLng, insets: MapInsets, zoom = map.getZoom() ?? 0) {
+  const projection = map.getProjection();
+  const p = projection?.fromLatLngToPoint(ll);
+  if (!projection || !p) {
+    map.setCenter(ll);
+    map.setZoom(zoom);
+    return;
+  }
+  // World coordinates are pixels at zoom 0; scale the insets down to match.
+  const scale = 2 ** zoom;
+  const c = centerForVisibleArea({ x: p.x * scale, y: p.y * scale }, insets);
+  const center = projection.fromPointToLatLng(new google.maps.Point(c.x / scale, c.y / scale));
+  if (map.getZoom() !== zoom) map.setZoom(zoom);
+  if (center) map.panTo(center);
+}
+
+/** Keeps the latest value in a ref, for effects that shouldn't re-run when it changes. */
+function useLatest<T>(value: T) {
+  const ref = useRef(value);
+  useEffect(() => {
+    ref.current = value;
+  });
+  return ref;
+}
+
 /** Fits the map to all points whenever the set of points changes. */
-function FitToPoints({ points }: { points: LatLng[] }) {
+function FitToPoints({ points, insets }: { points: LatLng[]; insets: MapInsets }) {
   const map = useMap();
+  const insetsRef = useLatest(insets);
   const key = points.map((p) => `${p.lat},${p.lng}`).join("|");
   useEffect(() => {
     if (!map || points.length === 0) return;
     if (points.length === 1) {
-      map.setCenter(points[0]);
-      map.setZoom(15);
+      centerVisible(map, points[0], insetsRef.current, 15);
       return;
     }
     const bounds = new google.maps.LatLngBounds();
     points.forEach((p) => bounds.extend(p));
-    map.fitBounds(bounds, 48);
+    map.fitBounds(bounds, fitPadding(insetsRef.current));
     // Only refit when the points themselves change, not on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, key]);
@@ -59,30 +103,47 @@ function PanTo({ target }: { target: LatLng | null }) {
   return null;
 }
 
-/** Centers a destination in the part of the map the panel leaves visible, each time one is pressed. */
-function FocusDestination({ destination }: { destination: DestinationMarker | null | undefined }) {
+/**
+ * Centers the selected pin in the part of the map the cards leave visible; when a card opens or
+ * resizes over it, pans just enough to bring it back into view (UI9).
+ */
+function FollowSelected({ target, insets }: { target: LatLng | null; insets: MapInsets }) {
   const map = useMap();
+  const insetsRef = useLatest(insets);
+  const lat = target?.lat;
+  const lng = target?.lng;
+  useEffect(() => {
+    if (map && lat !== undefined && lng !== undefined) centerVisible(map, { lat, lng }, insetsRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, lat, lng]);
+  const insetsKey = `${insets.right},${insets.bottom}`;
+  useEffect(() => {
+    if (!map || lat === undefined || lng === undefined) return;
+    const p = containerPoint(map, { lat, lng });
+    if (!p) return;
+    const div = map.getDiv();
+    const d = revealDelta(p, { width: div.offsetWidth, height: div.offsetHeight }, insetsRef.current);
+    if (d.x !== 0 || d.y !== 0) map.panBy(d.x, d.y);
+    // Only when the cards change; selecting a pin centers it (above).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, insetsKey]);
+  return null;
+}
+
+/** Centers a destination in the part of the map the panel leaves visible, each time one is pressed. */
+function FocusDestination({
+  destination,
+  insets,
+}: {
+  destination: DestinationMarker | null | undefined;
+  insets: MapInsets;
+}) {
+  const map = useMap();
+  const insetsRef = useLatest(insets);
   const focusKey = destination?.focusKey;
   useEffect(() => {
-    const projection = map?.getProjection();
     if (!map || !destination) return;
-    const zoom = Math.max(map.getZoom() ?? 0, DESTINATION_MIN_ZOOM);
-    if (!projection) {
-      map.setCenter(destination);
-      map.setZoom(zoom);
-      return;
-    }
-    // World coordinates are pixels at zoom 0; scale the insets down to match.
-    const scale = 2 ** zoom;
-    const p = projection.fromLatLngToPoint(destination);
-    if (!p) return;
-    const c = centerForVisibleArea(
-      { x: p.x * scale, y: p.y * scale },
-      destination.insets,
-    );
-    const center = projection.fromPointToLatLng(new google.maps.Point(c.x / scale, c.y / scale));
-    map.setZoom(zoom);
-    if (center) map.panTo(center);
+    centerVisible(map, destination, insetsRef.current, Math.max(map.getZoom() ?? 0, DESTINATION_MIN_ZOOM));
     // Only when a destination is pressed, not on every re-render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, focusKey]);
@@ -164,6 +225,7 @@ export function GoogleListingsMap({
   onViewChange,
   destination,
   routes,
+  insets = NO_INSETS,
 }: ListingsMapProps) {
   const selected = useMemo(() => points.find((p) => p.id === selectedId) ?? null, [points, selectedId]);
   return (
@@ -201,9 +263,9 @@ export function GoogleListingsMap({
         </AdvancedMarker>
       )}
       <RouteLines routes={routes} />
-      <FitToPoints points={points} />
-      <PanTo target={selected} />
-      <FocusDestination destination={destination} />
+      <FitToPoints points={points} insets={insets} />
+      <FollowSelected target={selected} insets={insets} />
+      <FocusDestination destination={destination} insets={insets} />
     </Map>
   );
 }
