@@ -10,13 +10,23 @@ import {
 import { distanceText, durationText } from "@/lib/routes";
 import { TripSettingsForm } from "./TripSettingsForm";
 import type { QuickRouteState, RouteState, TravelTimes } from "./useTravelTimes";
-import { categoryText, googleMapsUrl, isSaved, type Destination, type PlaceResult, type SearchBias } from "@/lib/destinations";
-import { MapPinIcon, PencilIcon, TrashIcon } from "./icons";
+import {
+  categoryText,
+  filterDestinations,
+  googleMapsUrl,
+  isSaved,
+  type Destination,
+  type PlaceResult,
+  type SearchBias,
+} from "@/lib/destinations";
+import { FunnelIcon, MapPinIcon, PencilIcon, TrashIcon } from "./icons";
 import { buttonClass, deleteIconClass, iconButtonClass as iconButton, inputClass } from "./ui";
 
 /** How long typing pauses before a search runs. Each Google search is billed. */
 const SEARCH_DELAY_MS = 500;
 const MIN_QUERY = 3;
+/** The search field's look, with room on the left for the funnel icon. */
+const filterInputClass = inputClass.replace("px-3 py-2", "py-1.5 pr-3 pl-8");
 
 type SearchState =
   | { status: "idle" }
@@ -134,46 +144,106 @@ export function DestinationsPanel({
         )}
       </div>
 
-      {/* flex-auto, not flex-1: the card sizes to its content, and only this part shrinks and scrolls. */}
-      <div className="min-h-0 flex-auto overflow-y-auto">
+      <SavedDestinations
+        destinations={destinations}
+        shownKey={shownKey}
+        onShow={onShow}
+        travel={travel}
+        onHover={onHoverDestination}
+        // flex-auto, not flex-1: the card sizes to its content, and only the list shrinks and scrolls.
+        listClassName="min-h-0 flex-auto overflow-y-auto"
+      />
+    </section>
+  );
+}
+
+/**
+ * D11 "Filter saved…" (a funnel field above the list) and the saved destinations. In the panel,
+ * rows have a checkbox and travel time (`travel`) and show their place on the map (`onShow`); on
+ * the home page (D13) they're only renamed, deleted and opened in Google Maps.
+ */
+export function SavedDestinations({
+  destinations,
+  shownKey = null,
+  onShow,
+  travel,
+  onHover,
+  listClassName,
+}: {
+  destinations: Destination[];
+  shownKey?: string | null;
+  onShow?: (place: ShownPlace) => void;
+  travel?: TravelTimes;
+  /** UI13: hovering a row highlights its route (desktop). */
+  onHover?: (id: string | null) => void;
+  listClassName?: string;
+}) {
+  const [filter, setFilter] = useState("");
+  const matching = filterDestinations(destinations, filter);
+  // The destination shown on the map stays listed, e.g. after tapping its pin (D14).
+  const visible = destinations.filter((d) => matching.includes(d) || shownKey === savedKey(d.id));
+  return (
+    <>
+      {destinations.length > 0 && (
+        <div className="shrink-0 border-b border-slate-100 px-3 py-2">
+          <div className="relative">
+            <FunnelIcon className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              className={filterInputClass}
+              aria-label="Filter saved destinations"
+              placeholder="Filter saved…"
+              autoComplete="off"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+          </div>
+        </div>
+      )}
+      <div className={listClassName}>
         {destinations.length === 0 ? (
           <p className="px-4 py-6 text-center text-sm text-slate-600">
             No destinations yet. Add the places you go often, like work, a gym or a grocery store.
           </p>
+        ) : visible.length === 0 ? (
+          <p className="px-4 py-6 text-center text-sm text-slate-600">No saved destinations match “{filter.trim()}”.</p>
         ) : (
           <ul aria-label="Saved destinations" className="divide-y divide-slate-100">
-            {destinations.map((d) => (
+            {visible.map((d) => (
               <DestinationRow
                 key={d.id}
                 destination={d}
                 shown={shownKey === savedKey(d.id)}
                 onShow={onShow}
                 travel={travel}
-                onHover={onHoverDestination}
+                onHover={onHover}
               />
             ))}
           </ul>
         )}
       </div>
-    </section>
+    </>
   );
 }
 
-function AddDestination({
+/** D11 add mode: a place search whose results are added as concrete destinations (D4). */
+export function AddDestination({
   destinations,
   travel,
   getBias,
-  shownKey,
+  shownKey = null,
   onShow,
-  onHidePreview,
+  onHidePreview = () => {},
   onDone,
 }: {
   destinations: Destination[];
-  travel: TravelTimes;
+  /** In the panel: Route on each result (D8). */
+  travel?: TravelTimes;
   getBias: () => SearchBias | null;
-  shownKey: string | null;
-  onShow: (place: ShownPlace) => void;
-  onHidePreview: () => void;
+  shownKey?: string | null;
+  /** In the panel: pressing a result shows it on the map (D14). */
+  onShow?: (place: ShownPlace) => void;
+  onHidePreview?: () => void;
   /** Leaves add mode; `added` is the id of the destination just saved, `shown` its place on the map. */
   onDone: (added?: string, shown?: ShownPlace) => void;
 }) {
@@ -285,19 +355,22 @@ function AddDestination({
               const isShown = shownKey === key;
               return (
                 <li key={p.id} className={`flex items-center gap-2 pr-2 ${isShown ? "bg-slate-200" : ""}`}>
-                  <button
-                    type="button"
-                    className="min-w-0 flex-1 px-3 py-2 text-left hover:bg-slate-200/70"
-                    aria-pressed={isShown}
-                    onClick={() => onShow({ key, title: p.name, lat: p.lat, lng: p.lng, preview: true })}
-                  >
-                    <span className="block truncate font-medium text-slate-900">{p.name}</span>
-                    <span className="block truncate text-xs text-slate-600">
-                      {[p.address !== p.name && p.address, categoryText(p.category)].filter(Boolean).join(" · ")}
-                    </span>
-                    <QuickRouteTimes state={travel.quickRouteFor(p)} />
-                  </button>
-                  <QuickRouteButton travel={travel} place={p} />
+                  {onShow ? (
+                    <button
+                      type="button"
+                      className="min-w-0 flex-1 px-3 py-2 text-left hover:bg-slate-200/70"
+                      aria-pressed={isShown}
+                      onClick={() => onShow({ key, title: p.name, lat: p.lat, lng: p.lng, preview: true })}
+                    >
+                      <PlaceText place={p} />
+                      {travel && <QuickRouteTimes state={travel.quickRouteFor(p)} />}
+                    </button>
+                  ) : (
+                    <div className="min-w-0 flex-1 px-3 py-2">
+                      <PlaceText place={p} />
+                    </div>
+                  )}
+                  {travel && <QuickRouteButton travel={travel} place={p} />}
                   {saved ? (
                     <span className="shrink-0 text-xs text-slate-500">Saved</span>
                   ) : (
@@ -317,6 +390,17 @@ function AddDestination({
         )}
       </div>
     </div>
+  );
+}
+
+function PlaceText({ place: p }: { place: PlaceResult }) {
+  return (
+    <>
+      <span className="block truncate font-medium text-slate-900">{p.name}</span>
+      <span className="block truncate text-xs text-slate-600">
+        {[p.address !== p.name && p.address, categoryText(p.category)].filter(Boolean).join(" · ")}
+      </span>
+    </>
   );
 }
 
@@ -368,12 +452,12 @@ function DestinationRow({
 }: {
   destination: Destination;
   shown: boolean;
-  onShow: (place: ShownPlace) => void;
-  travel: TravelTimes;
+  onShow?: (place: ShownPlace) => void;
+  travel?: TravelTimes;
   onHover?: (id: string | null) => void;
 }) {
   const [renaming, setRenaming] = useState(false);
-  const time = travel.stateFor(d);
+  const time = travel?.stateFor(d);
   // D14: tapping its pin on the map selects this row; scroll it into view.
   const rowRef = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -436,28 +520,37 @@ function DestinationRow({
       onPointerLeave={() => onHover?.(null)}
     >
       {/* D9: only checked destinations get routes. */}
-      <input
-        type="checkbox"
-        className="ml-3 h-4 w-4 shrink-0"
-        aria-label={`Travel time to ${d.name}`}
-        checked={travel.isChecked(d.id)}
-        disabled={!located}
-        onChange={(e) => travel.setChecked(d.id, e.target.checked)}
-      />
-      <button
-        type="button"
-        className="min-w-0 flex-1 py-2 pl-2 text-left hover:bg-slate-50 disabled:cursor-default"
-        aria-pressed={shown}
-        disabled={!located}
-        onClick={() => {
-          if (d.lat !== null && d.lng !== null)
-            onShow({ key: savedKey(d.id), title: d.name, lat: d.lat, lng: d.lng, preview: false });
-        }}
-      >
-        <span className="block truncate text-sm font-medium text-slate-900">{d.name}</span>
-        {details && <span className="block truncate text-xs text-slate-600">{details}</span>}
-        {time && <TravelTime state={time} />}
-      </button>
+      {travel && (
+        <input
+          type="checkbox"
+          className="ml-3 h-4 w-4 shrink-0"
+          aria-label={`Travel time to ${d.name}`}
+          checked={travel.isChecked(d.id)}
+          disabled={!located}
+          onChange={(e) => travel.setChecked(d.id, e.target.checked)}
+        />
+      )}
+      {onShow ? (
+        <button
+          type="button"
+          className="min-w-0 flex-1 py-2 pl-2 text-left hover:bg-slate-50 disabled:cursor-default"
+          aria-pressed={shown}
+          disabled={!located}
+          onClick={() => {
+            if (d.lat !== null && d.lng !== null)
+              onShow({ key: savedKey(d.id), title: d.name, lat: d.lat, lng: d.lng, preview: false });
+          }}
+        >
+          <span className="block truncate text-sm font-medium text-slate-900">{d.name}</span>
+          {details && <span className="block truncate text-xs text-slate-600">{details}</span>}
+          {time && <TravelTime state={time} />}
+        </button>
+      ) : (
+        <div className="min-w-0 flex-1 py-2 pl-4">
+          <span className="block truncate text-sm font-medium text-slate-900">{d.name}</span>
+          {details && <span className="block truncate text-xs text-slate-600">{details}</span>}
+        </div>
+      )}
       {/* D15: a plain Maps link (no API key, no charge); on a phone it opens the Google Maps app. */}
       <a
         href={googleMapsUrl(d)}

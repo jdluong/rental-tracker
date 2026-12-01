@@ -2,7 +2,6 @@ import { z } from "zod";
 
 /**
  * Destinations (D1–D13): places the two users go often, shared by both and by every collection.
- * Slice 1 covers concrete destinations (D4) found by place search (D11) and the list (D10).
  */
 
 export interface Destination {
@@ -91,6 +90,19 @@ export function categoryText(category: string | null): string {
 export function isSaved(place: Pick<PlaceResult, "name" | "address">, saved: Destination[]): boolean {
   const norm = (s: string | null) => (s ?? "").trim().toLowerCase();
   return saved.some((d) => norm(d.name) === norm(place.name) && norm(d.address) === norm(place.address));
+}
+
+/**
+ * D11 "Filter saved…": the saved destinations whose name, address or category (as Google's type,
+ * e.g. "grocery_store", or as shown, "Grocery store") contain every word typed, ignoring case.
+ */
+export function filterDestinations(destinations: Destination[], query: string): Destination[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return destinations;
+  return destinations.filter((d) => {
+    const text = [d.name, d.address, d.category, categoryText(d.category)].join(" ").toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
 }
 
 /**

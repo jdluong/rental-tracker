@@ -277,6 +277,55 @@ describe("D11: add a destination by place search", () => {
   });
 });
 
+describe("D11: filter saved destinations", () => {
+  const savedNames = (panel: HTMLElement) =>
+    within(within(panel).getByRole("list", { name: "Saved destinations" }))
+      .getAllByRole("button", { name: /^Rename / })
+      .map((b) => b.getAttribute("aria-label")!.replace("Rename ", ""));
+
+  it("a funnel field above the list filters by name, address and category", async () => {
+    const user = userEvent.setup();
+    renderView();
+    const panel = await openPanel(user);
+    const filter = within(panel).getByRole("searchbox", { name: "Filter saved destinations" });
+    expect(filter).toHaveAttribute("placeholder", "Filter saved…");
+    await user.type(filter, "office");
+    expect(savedNames(panel)).toEqual(["Work"]);
+    await user.clear(filter);
+    await user.type(filter, "GYM");
+    expect(savedNames(panel)).toEqual(["Gym"]);
+    await user.clear(filter);
+    expect(savedNames(panel)).toEqual(["Gym", "Work"]);
+  });
+
+  it("says when nothing matches, and leaves add mode and the trip settings alone", async () => {
+    const user = userEvent.setup();
+    renderView();
+    const panel = await openPanel(user);
+    await user.type(within(panel).getByRole("searchbox", { name: "Filter saved destinations" }), "zzz");
+    expect(panel).toHaveTextContent("No saved destinations match “zzz”.");
+    expect(within(panel).queryByRole("list", { name: "Saved destinations" })).not.toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: /^Trip settings/ })).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "+ Add destination" })).toBeEnabled();
+  });
+
+  it("there's nothing to filter before the first destination", async () => {
+    const user = userEvent.setup();
+    renderView([]);
+    const panel = await openPanel(user);
+    expect(within(panel).queryByRole("searchbox", { name: "Filter saved destinations" })).not.toBeInTheDocument();
+  });
+
+  it("D14: tapping the pin of a filtered-out destination still selects its row", async () => {
+    const user = userEvent.setup();
+    renderView();
+    const panel = await openPanel(user);
+    await user.type(within(panel).getByRole("searchbox", { name: "Filter saved destinations" }), "work");
+    await user.click(screen.getByRole("button", { name: "Destination: Gym" }));
+    expect(within(panel).getByRole("button", { name: /^Gym/ })).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
 describe("D14: destinations on the map", () => {
   const pin = (name: RegExp | string) => screen.queryByRole("button", { name });
   const pins = () => screen.queryAllByTestId("destination-pin");

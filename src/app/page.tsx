@@ -2,29 +2,58 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { getDb } from "@/db/client";
-import { countFavorites, listCollections } from "@/db/repo";
+import { countFavorites, listCollections, listDestinations } from "@/db/repo";
 import { NewCollectionForm } from "@/components/CollectionForms";
+import { HomeDestinations } from "@/components/HomeDestinations";
 
 export default function HomePage() {
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-8 px-4 py-8">
-      <div>
-        <h1 className="text-2xl font-semibold text-slate-900">Collections</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Group listings by search, e.g. &quot;SF 2027&quot; or &quot;Backup
-          options&quot;.
-        </p>
-      </div>
-      <Suspense
-        fallback={
-          <div className="h-24 animate-pulse rounded-xl bg-slate-100" />
-        }
-      >
-        <CollectionList />
-      </Suspense>
-      <NewCollectionForm />
+    // D13: destinations sit beside the collections on desktop, below them on a phone.
+    <div className="mx-auto grid w-full max-w-5xl gap-10 px-4 py-8 md:grid-cols-[3fr_2fr]">
+      <section aria-labelledby="collections-heading" className="min-w-0 space-y-8">
+        <div>
+          <h1 id="collections-heading" className="text-2xl font-semibold text-slate-900">
+            Collections
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Group listings by search, e.g. &quot;SF 2027&quot; or &quot;Backup
+            options&quot;.
+          </p>
+        </div>
+        <Suspense
+          fallback={
+            <div className="h-24 animate-pulse rounded-xl bg-slate-100" />
+          }
+        >
+          <CollectionList />
+        </Suspense>
+        <NewCollectionForm />
+      </section>
+      <section aria-labelledby="destinations-heading" className="min-w-0 space-y-4">
+        <div>
+          <h2 id="destinations-heading" className="text-2xl font-semibold text-slate-900">
+            Destinations
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Places you go often, shared by every collection. Travel times show on a
+            collection&apos;s map.
+          </p>
+        </div>
+        <Suspense
+          fallback={
+            <div className="h-24 animate-pulse rounded-xl bg-slate-100" />
+          }
+        >
+          <DestinationList />
+        </Suspense>
+      </section>
     </div>
   );
+}
+
+async function DestinationList() {
+  await connection();
+  return <HomeDestinations destinations={await listDestinations(await getDb())} />;
 }
 
 async function CollectionList() {

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   categoryText,
+  filterDestinations,
   googleMapsUrl,
   isSaved,
   LISTING_BIAS_RADIUS_M,
@@ -207,5 +208,40 @@ describe("D15: Google Maps links", () => {
 
   it("falls back to the location when there's no address", () => {
     expect(params(googleMapsUrl({ ...base, address: null, placeId: null })).get("query")).toBe("37.79,-122.39");
+  });
+});
+
+describe("D11: filter saved destinations", () => {
+  const d = (name: string, address: string | null, category: string | null): Destination => ({
+    id: name,
+    name,
+    kind: "concrete",
+    address,
+    lat: 37.7,
+    lng: -122.4,
+    category,
+    placeId: null,
+  });
+  const saved = [
+    d("Work", "500 Office Rd, Oakland", null),
+    d("Safeway", "2020 Market St, San Francisco", "grocery_store"),
+    d("Climbing gym", "1 Fit St, Oakland", "gym"),
+  ];
+  const names = (q: string) => filterDestinations(saved, q).map((x) => x.name);
+
+  it("matches the name, address or category, ignoring case", () => {
+    expect(names("WORK")).toEqual(["Work"]);
+    expect(names("oakland")).toEqual(["Work", "Climbing gym"]);
+    expect(names("grocery store")).toEqual(["Safeway"]);
+    expect(names("grocery_store")).toEqual(["Safeway"]);
+  });
+
+  it("needs every word typed, anywhere in the destination", () => {
+    expect(names("gym oakland")).toEqual(["Climbing gym"]);
+    expect(names("gym market")).toEqual([]);
+  });
+
+  it("an empty filter keeps every destination", () => {
+    expect(names("  ")).toEqual(["Work", "Safeway", "Climbing gym"]);
   });
 });

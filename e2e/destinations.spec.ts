@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { addListing, closeDetails, createCollection, details, expect, showMap, test, uniqueName } from "./helpers";
+import { addListing, closeDetails, createCollection, details, expect, showMap, test, uniqueName, visible } from "./helpers";
 
 // Place search runs against a local stand-in for Google (e2e/fake-places.ts): any query finds a
 // place named after it and "<query> Annex"; a query with "nowhere" finds nothing.
@@ -220,6 +220,66 @@ test("D11: search results open over the saved list without moving it", async ({ 
   const results = panel(page).getByRole("list", { name: "Search results" });
   await expect(results).toBeVisible();
   expect((await row.boundingBox())!.y).toBe(before.y);
+});
+
+test("D13: destinations on the home page: add, filter, rename and delete, shared with the panel", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const home = page.getByRole("region", { name: "Destinations" });
+  const homeSaved = home.getByRole("list", { name: "Saved destinations" });
+  const name = uniqueName("Library");
+  await home.getByRole("button", { name: "+ Add destination" }).click();
+  await home.getByRole("searchbox", { name: "Search places" }).fill(name);
+  const result = home
+    .getByRole("list", { name: "Search results" })
+    .getByRole("listitem")
+    .filter({ has: page.getByText(name, { exact: true }) });
+  // No listing is selected on the home page: Add, but no Route.
+  await expect(result.getByRole("button", { name: "Route" })).toHaveCount(0);
+  await result.getByRole("button", { name: "Add" }).click();
+  await expect(homeSaved.getByText(name, { exact: true })).toBeVisible();
+  // No travel times on the home page.
+  await expect(home.getByRole("checkbox")).toHaveCount(0);
+
+  // D11: "Filter saved…" leaves only the matches (other tests add destinations too).
+  const other = uniqueName("Pharmacy");
+  await home.getByRole("button", { name: "+ Add destination" }).click();
+  await home.getByRole("searchbox", { name: "Search places" }).fill(other);
+  await home
+    .getByRole("list", { name: "Search results" })
+    .getByRole("listitem")
+    .filter({ has: page.getByText(other, { exact: true }) })
+    .getByRole("button", { name: "Add" })
+    .click();
+  await expect(homeSaved.getByText(other, { exact: true })).toBeVisible();
+  const filter = home.getByRole("searchbox", { name: "Filter saved destinations" });
+  await expect(filter).toHaveAttribute("placeholder", "Filter saved…");
+  await filter.fill(name);
+  await expect(homeSaved.getByRole("listitem")).toHaveCount(1);
+  await expect(homeSaved).toContainText(name);
+  await filter.fill(`${name} nothing-like-it`);
+  await expect(home).toContainText("No saved destinations match");
+  await filter.fill("");
+
+  // Renamed here, it's renamed in a collection's panel too, and checked there (added on this device).
+  const renamed = uniqueName("City library");
+  await home.getByRole("button", { name: `Rename ${name}` }).click();
+  await home.getByRole("textbox", { name: `New name for ${name}` }).fill(renamed);
+  await home.getByRole("button", { name: "Save" }).click();
+  await expect(homeSaved.getByText(renamed, { exact: true })).toBeVisible();
+  await collectionWithMap(page);
+  await openDestinations(page);
+  await expect(panel(page).getByRole("checkbox", { name: `Travel time to ${renamed}` })).toBeChecked();
+  await panel(page).getByRole("searchbox", { name: "Filter saved destinations" }).fill(renamed);
+  await expect(saved(page).getByRole("listitem")).toHaveCount(1);
+
+  // Deleted on the home page, it's gone everywhere.
+  await page.goto("/");
+  page.once("dialog", (d) => d.accept());
+  await visible(page.getByRole("button", { name: `Delete ${renamed}` })).click();
+  await expect(homeSaved.getByText(renamed, { exact: true })).toHaveCount(0);
+  await expect(homeSaved.getByText(other, { exact: true })).toBeVisible();
 });
 
 // Travel times and routes (D2, D3, D7, D9, D12). Routes come from a local stand-in for Google's

@@ -19,8 +19,7 @@ Requirement status is tracked in the spec, where each P0 item has an ID and a ma
 
 | Status | P1 requirements |
 | --- | --- |
-| ✅ Done | D1 one shared list of destinations · D2 travel time from the selected listing · D3 routes on the map with their travel times, highlighted when pressed or hovered · D4 concrete destinations (a named place or address) · D7 trip settings · D8 quick route on a search result (time both ways, nothing saved) · D9 check which destinations to route to · D10 destinations panel on the map · D12 routes calculated on request and cached · D14 a pin for every destination on the map (press one to highlight it; tap a pin to select its row) · D15 open a destination in Google Maps |
-| ◐ Partly | D11 add a destination by place search (no "Filter saved…" yet) |
+| ✅ Done | D1 one shared list of destinations · D2 travel time from the selected listing · D3 routes on the map with their travel times, highlighted when pressed or hovered · D4 concrete destinations (a named place or address) · D7 trip settings · D8 quick route on a search result (time both ways, nothing saved) · D9 check which destinations to route to · D10 destinations panel on the map · D11 add a destination by place search, and "Filter saved…" · D12 routes calculated on request and cached · D13 destinations on the home page, beside the collections (add, filter, rename, delete) · D14 a pin for every destination on the map (press one to highlight it; tap a pin to select its row) · D15 open a destination in Google Maps |
 
 | Status | Polish |
 | --- | --- |
@@ -69,7 +68,8 @@ npm run test:e2e   # builds, then drives the app in Chromium (desktop and phone 
 - **Maps:** `src/components/map/` — one entry point; Google Maps with a browser key, else
   Leaflet/OpenStreetMap. Both implement the same `ListingsMap` and `LocationPicker`.
 - **Mutations:** server actions in `src/app/actions.ts`, validated with Zod.
-- **Destinations (P1):** `destinations` table, one list shared by every collection. Place search runs
+- **Destinations (P1):** `destinations` table, one list shared by every collection, managed on the
+  home page and in each collection's map panel (both use `DestinationsPanel.tsx`'s list and search). Place search runs
   on the server (`src/lib/place-search.ts`): Google Places Text Search with the server key, else
   OpenStreetMap. The e2e tests point it at a local stand-in (`e2e/fake-places.ts`).
 - **Travel times and routes (P1):** Google Routes API (Compute Routes) on the server, only when
