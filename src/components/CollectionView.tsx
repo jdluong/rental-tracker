@@ -411,14 +411,15 @@ export function CollectionView({
             )}
 
             {selected && !detailOpen && (
-              // UI12: along the top of the map, centered in the room left by the controls and cards.
+              // UI12: in the map's top-left corner, right of its zoom controls and clear of the
+              // Destinations button and the destinations card. Hidden while details are open.
               <div
-                className="pointer-events-none absolute z-[1000] flex justify-center"
+                className="pointer-events-none absolute z-[1000] flex justify-start"
                 style={{ top: preview.top, left: preview.left, right: preview.right }}
               >
                 <div
                   ref={previewRef}
-                  className="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-lg"
+                  className="pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-lg"
                   data-testid="preview-card"
                 >
                   <div className="min-w-0 flex-1">

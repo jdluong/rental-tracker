@@ -244,10 +244,11 @@ export interface PreviewPlacement {
 }
 
 /**
- * Places the listing preview card along the top of the map (UI12): right of the map's own controls
- * (`left`), and left of anything along the top right (the Destinations button, the cards). When
- * that leaves less than `minWidth`, it drops below the short things in its way (e.g. the button)
- * instead. Rects are in page pixels; the result is in pixels from the pane's edges.
+ * The room for the listing preview card in the map's top-left corner (UI12): right of the map's own
+ * controls (`left`), and left of anything along the top right (the Destinations button, the
+ * destinations card). When that leaves less than `minWidth`, it drops below the short things in its
+ * way (e.g. the button) instead. Rects are in page pixels; the result is in pixels from the pane's
+ * edges. The card sits at the left of this room.
  */
 export function previewPlacement(
   pane: { left: number; top: number; right: number; width: number; height: number },

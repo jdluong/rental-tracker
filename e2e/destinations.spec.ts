@@ -444,7 +444,7 @@ test("UI9: with the details column open, the destinations card stays on the map;
     .toBe("clear");
 });
 
-test("UI12: the listing preview card sits along the top of the map, clear of the controls and cards", async ({
+test("UI12: the listing preview card sits in the map's top-left corner, clear of the controls and cards", async ({
   page,
 }) => {
   await collectionWithMap(page);
@@ -455,6 +455,7 @@ test("UI12: the listing preview card sits along the top of the map, clear of the
     const c = (await card.boundingBox())!;
     const m = (await map.boundingBox())!;
     if (c.y > m.y + 80) return "not at the top";
+    if (c.x > m.x + 80) return "not at the left";
     if (c.x < m.x || c.x + c.width > m.x + m.width) return "outside the map";
     for (const o of others) if (overlaps(c, (await o.boundingBox())!)) return `over ${await o.textContent()}`;
     return "clear";
@@ -467,4 +468,9 @@ test("UI12: the listing preview card sits along the top of the map, clear of the
   // With the destinations card open, it stays clear of that too.
   await openDestinations(page);
   await expect.poll(() => clearOf([...controls, panel(page)])).toBe("clear");
+
+  // Hidden while the listing's details are open.
+  await card.getByRole("button", { name: "Details" }).click();
+  await expect(details(page)).toBeVisible();
+  await expect(card).toBeHidden();
 });
