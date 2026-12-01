@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { CollectionView } from "@/components/CollectionView";
 import type { Destination } from "@/lib/destinations";
 import { encodePolyline } from "@/lib/polyline";
-import type { RouteRequest, RoutesResult } from "@/app/actions";
+import type { QuickRouteRequest, QuickRouteResult, RouteRequest, RoutesResult } from "@/app/actions";
 import { COLLECTION_ID, fields, labels, listing } from "./fixtures";
 
 const actions = vi.hoisted(() => ({
@@ -35,6 +35,7 @@ const actions = vi.hoisted(() => ({
   ),
   getCachedRoutesAction: vi.fn<(req: RouteRequest) => Promise<RoutesResult>>(async () => ({ routes: [] })),
   calculateRoutesAction: vi.fn<(req: RouteRequest) => Promise<RoutesResult>>(async () => ({ routes: [] })),
+  quickRouteAction: vi.fn<(req: QuickRouteRequest) => Promise<QuickRouteResult>>(async () => ({ to: 720, from: 840 })),
 }));
 vi.mock("@/app/actions", () => actions);
 vi.mock("next/link", () => ({
@@ -91,6 +92,7 @@ beforeEach(async () => {
   actions.calculateRoutesAction.mockImplementation(async (req) => ({
     routes: req.destinationIds.map((id) => answer(req, id, 12)),
   }));
+  actions.quickRouteAction.mockImplementation(async () => ({ to: 720, from: 840 }));
 });
 
 function renderView(destinations: Destination[] = [gym, work], listings = [oak, elm, noPin]) {
@@ -358,5 +360,62 @@ describe("D3: routes on the map", () => {
     const { user } = await setup({ check: ["d-gym"] });
     await user.click(await panel().findByRole("button", { name: "Calculate 1 route" }));
     expect(await screen.findByRole("img", { name: "Route from Gym" })).toBeInTheDocument();
+  });
+});
+
+describe("D8: quick route on search results", () => {
+  async function search(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(panel().getByRole("button", { name: "+ Add destination" }));
+    await user.type(panel().getByRole("searchbox", { name: "Search places" }), "grocery");
+    const results = await panel().findByRole("list", { name: "Search results" });
+    return within(within(results).getByText("Corner Grocery").closest("li")!);
+  }
+
+  it("shows the time both ways on the result's row, without saving it or calculating other routes", async () => {
+    const { user } = await setup();
+    await user.click(panel().getByRole("button", { name: /^Trip settings/ }));
+    await user.click(panel().getByRole("radio", { name: "Transit" }));
+    const result = await search(user);
+    await user.click(result.getByRole("button", { name: "Route" }));
+    expect(await result.findByText("12 min → · 14 min ←")).toBeInTheDocument();
+    const req = actions.quickRouteAction.mock.calls[0][0];
+    expect(req.listingId).toBe(oak.id);
+    expect(req.place).toEqual({ lat: 37.79, lng: -122.39 });
+    expect(req.settings.mode).toBe("transit");
+    expect(actions.calculateRoutesAction).not.toHaveBeenCalled();
+    expect(actions.addDestinationAction).not.toHaveBeenCalled();
+    // Add stays available after routing.
+    expect(result.getByRole("button", { name: "Add" })).toBeEnabled();
+  });
+
+  it("with no listing selected, Route is disabled and says to select one first", async () => {
+    const { user } = await setup({ select: null });
+    const result = await search(user);
+    const route = result.getByRole("button", { name: "Route" });
+    expect(route).toBeDisabled();
+    expect(route).toHaveAccessibleDescription("Select a listing first");
+  });
+
+  it("the time belongs to the listing it was routed from", async () => {
+    const { user } = await setup();
+    const result = await search(user);
+    await user.click(result.getByRole("button", { name: "Route" }));
+    expect(await result.findByText("12 min → · 14 min ←")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "5 Elm St" }));
+    expect(result.queryByText(/min →/)).not.toBeInTheDocument();
+    expect(result.getByRole("button", { name: "Route" })).toBeEnabled();
+  });
+
+  it("says when there's no route one way, and when routing fails", async () => {
+    actions.quickRouteAction.mockResolvedValueOnce({ to: 720, from: null });
+    const { user } = await setup();
+    const result = await search(user);
+    await user.click(result.getByRole("button", { name: "Route" }));
+    expect(await result.findByText("12 min → · No route ←")).toBeInTheDocument();
+
+    actions.quickRouteAction.mockResolvedValueOnce({ error: "Travel times need a Google server key." });
+    await user.click(screen.getByRole("button", { name: "5 Elm St" }));
+    await user.click(result.getByRole("button", { name: "Route" }));
+    expect(await result.findByText("Travel times need a Google server key.")).toBeInTheDocument();
   });
 });

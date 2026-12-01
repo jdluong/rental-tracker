@@ -1,7 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { calculateRoutesAction, getCachedRoutesAction, type RoutesResult } from "@/app/actions";
+import {
+  calculateRoutesAction,
+  getCachedRoutesAction,
+  quickRouteAction,
+  type QuickRouteResult,
+  type RoutesResult,
+} from "@/app/actions";
 import type { Destination } from "@/lib/destinations";
 import {
   parseChecked,
@@ -22,6 +28,19 @@ export type RouteState =
   | { status: "done"; route: RouteResult }
   | { status: "none" } // Google found no route
   | { status: "failed" }; // the request failed; Calculate tries again
+
+/** D8: a search result's travel times both ways, in seconds (null: no route that way). */
+export type QuickRouteState =
+  | { status: "routing" }
+  | { status: "done"; to: number | null; from: number | null }
+  | { status: "failed"; message: string };
+
+/** A search result to route to (D8). */
+export interface QuickPlace {
+  id: string;
+  lat: number;
+  lng: number;
+}
 
 /** The selected listing, when it has a location to route from. */
 export interface RouteOrigin {
@@ -55,6 +74,10 @@ export interface TravelTimes {
   calculate: () => void;
   routes: ShownRoute[];
   error: string | null;
+  /** D8: a search result's quick route for the selected listing and trip; null until asked. */
+  quickRouteFor: (place: QuickPlace) => QuickRouteState | null;
+  /** D8: routes a search result both ways. Nothing is saved or cached. */
+  quickRoute: (place: QuickPlace) => void;
 }
 
 const located = (d: Destination) => d.lat !== null && d.lng !== null;
@@ -165,6 +188,25 @@ export function useTravelTimes({
       });
   };
 
+  // D8: quick routes by key (listing, place, trip without its direction: both ways are shown).
+  const [quick, setQuick] = useState<Record<string, QuickRouteState>>({});
+  const quickKey = (o: RouteOrigin, p: QuickPlace) =>
+    `${o.id}@${o.lat},${o.lng}|${p.id}@${p.lat},${p.lng}|${tripKey({ ...settings, direction: "to" }, timeZone)}`;
+  const quickRouteFor = (p: QuickPlace) => (active && origin ? (quick[quickKey(origin, p)] ?? null) : null);
+  const quickRoute = (p: QuickPlace) => {
+    if (!origin) return;
+    const key = quickKey(origin, p);
+    setQuick((prev) => ({ ...prev, [key]: { status: "routing" } }));
+    void quickRouteAction({ listingId: origin.id, settings, timeZone, place: { lat: p.lat, lng: p.lng } })
+      .catch((): QuickRouteResult => ({ error: "Couldn't calculate. Try again in a moment." }))
+      .then((res) =>
+        setQuick((prev) => ({
+          ...prev,
+          [key]: "error" in res ? { status: "failed", message: res.error } : { status: "done", ...res },
+        })),
+      );
+  };
+
   const stateFor = (d: Destination): RouteState | null => {
     if (!active || !origin || !checkedSet.has(d.id) || !located(d)) return null;
     return states[keyFor(origin, d.id, tripKey(settings, timeZone))] ?? { status: "loading" };
@@ -194,5 +236,7 @@ export function useTravelTimes({
     calculate,
     routes,
     error,
+    quickRouteFor,
+    quickRoute,
   };
 }

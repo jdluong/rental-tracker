@@ -19,8 +19,8 @@ Requirement status is tracked in the spec, where each P0 item has an ID and a ma
 
 | Status | P1 requirements |
 | --- | --- |
-| ✅ Done | D1 one shared list of destinations · D2 travel time from the selected listing · D3 routes on the map with their travel times, highlighted when pressed or hovered · D4 concrete destinations (a named place or address) · D7 trip settings · D9 check which destinations to route to · D10 destinations panel on the map · D12 routes calculated on request and cached · D14 a pin for every destination on the map (press one to highlight it; tap a pin to select its row) · D15 open a destination in Google Maps |
-| ◐ Partly | D11 add a destination by place search (no Route or "Filter saved…" yet) |
+| ✅ Done | D1 one shared list of destinations · D2 travel time from the selected listing · D3 routes on the map with their travel times, highlighted when pressed or hovered · D4 concrete destinations (a named place or address) · D7 trip settings · D8 quick route on a search result (time both ways, nothing saved) · D9 check which destinations to route to · D10 destinations panel on the map · D12 routes calculated on request and cached · D14 a pin for every destination on the map (press one to highlight it; tap a pin to select its row) · D15 open a destination in Google Maps |
+| ◐ Partly | D11 add a destination by place search (no "Filter saved…" yet) |
 
 | Status | Polish |
 | --- | --- |
@@ -76,7 +76,8 @@ npm run test:e2e   # builds, then drives the app in Chromium (desktop and phone 
   "Calculate N routes" is pressed (`src/lib/route-service.ts`). Results go in `route_cache`, keyed by
   listing, destination and trip (mode, tolls, leave/arrive, day, time, time zone, direction), for 30
   days. Trip settings (including the direction, for every route) and the checked destinations are
-  remembered per device. Needs `GOOGLE_MAPS_SERVER_KEY` (there's no free fallback). The e2e
+  remembered per device. Route on a search result (D8) asks for both directions once and caches
+  nothing, since the place isn't saved. Needs `GOOGLE_MAPS_SERVER_KEY` (there's no free fallback). The e2e
   stand-in answers route requests too.
 
 ## Deploying

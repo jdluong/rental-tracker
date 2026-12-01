@@ -338,7 +338,7 @@ export async function deleteDestinationAction(id: string) {
   refresh();
 }
 
-// ---------- travel times and routes (D2, D3, D7, D9, D12) ----------
+// ---------- travel times and routes (D2, D3, D7, D8, D9, D12) ----------
 
 const routeRequestSchema = z.object({
   listingId: z.string().max(100),
@@ -429,6 +429,42 @@ export async function calculateRoutesAction(req: RouteRequest): Promise<RoutesRe
   });
   if (missing.length > 0) await repo.deleteExpiredRoutes(db).catch(() => {});
   return { routes, none, failed };
+}
+
+const quickRouteRequestSchema = z.object({
+  listingId: z.string().max(100),
+  settings: tripSettingsSchema,
+  timeZone: z.string().max(100),
+  place: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }),
+});
+export type QuickRouteRequest = z.input<typeof quickRouteRequestSchema>;
+
+/** D8: travel times both ways, in seconds; null when Google found no route that way. */
+export type QuickRouteResult = { to: number | null; from: number | null } | { error: string };
+
+/**
+ * D8: a quick route for a search result, both ways (listing → place and place → listing), with the
+ * panel's trip settings for mode and time. Only on request (the Route button). The place isn't
+ * saved, so nothing is cached and no other route is calculated.
+ */
+export async function quickRouteAction(req: QuickRouteRequest): Promise<QuickRouteResult> {
+  const input = quickRouteRequestSchema.safeParse(req);
+  if (!input.success) return { error: "Invalid route request" };
+  const { listingId, settings, place } = input.data;
+  const from = await repo.getListingLocation(await getDb(), listingId);
+  if (!from) return { error: "This listing has no location on the map." };
+  const when = nextTripTime(settings, validTimeZone(input.data.timeZone));
+  const [to, back] = await Promise.allSettled([
+    computeRoute(from, place, { ...settings, direction: "to" }, when),
+    computeRoute(place, from, { ...settings, direction: "from" }, when),
+  ]);
+  if (to.status === "rejected" || back.status === "rejected") {
+    const reason = to.status === "rejected" ? to.reason : (back as PromiseRejectedResult).reason;
+    if (reason instanceof NoRoutesKeyError) return { error: reason.message };
+    console.error("Quick route failed:", reason);
+    return { error: "Couldn't calculate. Try again in a moment." };
+  }
+  return { to: to.value?.durationS ?? null, from: back.value?.durationS ?? null };
 }
 
 // ---------- geocoding fallback ----------
