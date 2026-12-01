@@ -76,8 +76,8 @@ export function DestinationsPanel({
         )}
       </div>
 
-      {/* While adding, the rest of the panel is greyed out and can't be used. */}
-      <div inert={adding} aria-hidden={adding || undefined} className={`min-h-0 flex-1 overflow-y-auto ${adding ? "opacity-40" : ""}`}>
+      {/* The saved list stays as it is while adding: nothing greys out. */}
+      <div className="min-h-0 flex-1 overflow-y-auto">
         {destinations.length === 0 ? (
           <p className="px-4 py-6 text-center text-sm text-slate-600">
             No destinations yet. Add the places you go often, like work, a gym or a grocery store.

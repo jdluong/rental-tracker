@@ -65,14 +65,14 @@ test("D10/D11/D4: open the panel from the map, find a place and add it", async (
   await expect(saved(page).getByText(name, { exact: true })).toBeVisible();
 });
 
-test("D11: add mode greys out the list until Cancel, and says when nothing is found", async ({ page }) => {
+test("D11: the saved list stays usable in add mode; it says when nothing is found", async ({ page }) => {
   await collectionWithMap(page);
   await openDestinations(page);
   const name = uniqueName("Park");
   await addDestination(page, name);
 
   await panel(page).getByRole("button", { name: "+ Add destination" }).click();
-  await expect(panel(page).getByRole("button", { name: `Rename ${name}` })).toBeHidden();
+  await expect(panel(page).getByRole("button", { name: `Rename ${name}` })).toBeEnabled();
   await panel(page).getByRole("searchbox", { name: "Search places" }).fill("nowhere at all");
   await expect(panel(page).getByText("No places found for “nowhere at all”.")).toBeVisible();
 

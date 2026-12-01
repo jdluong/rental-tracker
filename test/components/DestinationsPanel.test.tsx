@@ -159,14 +159,17 @@ describe("D10: destinations panel", () => {
 });
 
 describe("D11: add a destination by place search", () => {
-  it("focuses the search box and greys out the rest of the panel until Cancel", async () => {
+  it("focuses the search box, leaves the saved list usable, and exits on Cancel", async () => {
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
     const user = userEvent.setup();
     renderView();
     const panel = await openPanel(user);
     await user.click(within(panel).getByRole("button", { name: "+ Add destination" }));
     expect(within(panel).getByRole("searchbox", { name: "Search places" })).toHaveFocus();
-    // The saved list can't be used while adding: inert content is hidden from roles.
-    expect(within(panel).queryByRole("button", { name: "Rename Gym" })).not.toBeInTheDocument();
+    // The saved list isn't greyed out or blocked while adding.
+    expect(within(panel).getByRole("button", { name: "Rename Gym" })).toBeEnabled();
+    await user.click(within(panel).getByRole("button", { name: "Delete Work" }));
+    expect(confirmSpy).toHaveBeenCalled();
     await user.click(within(panel).getByRole("button", { name: "Cancel" }));
     expect(within(panel).queryByRole("searchbox", { name: "Search places" })).not.toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: "Rename Gym" })).toBeInTheDocument();
