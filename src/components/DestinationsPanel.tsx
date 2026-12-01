@@ -8,7 +8,12 @@ import {
   searchPlacesAction,
 } from "@/app/actions";
 import { categoryText, googleMapsUrl, isSaved, type Destination, type PlaceResult, type SearchBias } from "@/lib/destinations";
+import { MapPinIcon, PencilIcon, TrashIcon } from "./icons";
 import { buttonClass, inputClass } from "./ui";
+
+/** A row action shown as an icon: a 36px tap target, named for screen readers and tooltips. */
+const iconButton =
+  "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 disabled:opacity-50";
 
 /** How long typing pauses before a search runs. Each Google search is billed. */
 const SEARCH_DELAY_MS = 500;
@@ -345,7 +350,7 @@ function DestinationRow({
 
   const located = d.lat !== null && d.lng !== null;
   return (
-    <li className={`flex items-center gap-1 pr-2 ${shown ? "bg-blue-50" : ""}`}>
+    <li className={`flex items-center gap-0.5 pr-2 ${shown ? "bg-blue-50" : ""}`}>
       <button
         type="button"
         className="min-w-0 flex-1 py-2 pl-4 text-left hover:bg-slate-50 disabled:cursor-default"
@@ -364,35 +369,37 @@ function DestinationRow({
         href={googleMapsUrl(d)}
         target="_blank"
         rel="noopener noreferrer"
-        className={`${buttonClass.ghost} px-2 py-1 text-xs`}
+        className={`${iconButton} hover:bg-red-50`}
         aria-label={`Open ${d.name} in Google Maps`}
         title="Open in Google Maps"
       >
-        Maps ↗
+        <MapPinIcon />
       </a>
       <button
         type="button"
-        className={`${buttonClass.ghost} px-2 py-1 text-xs`}
+        className={`${iconButton} text-slate-500 hover:bg-slate-100 hover:text-slate-800`}
         aria-label={`Rename ${d.name}`}
+        title="Rename"
         onClick={() => {
           setName(d.name);
           setError(null);
           setRenaming(true);
         }}
       >
-        Rename
+        <PencilIcon />
       </button>
       <button
         type="button"
-        className={`${buttonClass.ghost} px-2 py-1 text-xs text-red-700`}
+        className={`${iconButton} text-red-600 hover:bg-red-50 hover:text-red-700`}
         aria-label={`Delete ${d.name}`}
+        title="Delete"
         disabled={pending}
         onClick={() => {
           if (!confirm(`Delete the destination "${d.name}"?`)) return;
           startTransition(() => deleteDestinationAction(d.id));
         }}
       >
-        Delete
+        <TrashIcon />
       </button>
     </li>
   );

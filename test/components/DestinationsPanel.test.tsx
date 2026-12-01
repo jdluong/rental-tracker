@@ -126,6 +126,22 @@ describe("D10: destinations panel", () => {
     expect(rows[1]).toHaveTextContent("500 Office Rd");
   });
 
+  it("row actions are icons, each named for screen readers and with a tooltip", async () => {
+    const user = userEvent.setup();
+    renderView();
+    const panel = await openPanel(user);
+    const actions: [string, string][] = [
+      ["Open Gym in Google Maps", "Open in Google Maps"],
+      ["Rename Gym", "Rename"],
+      ["Delete Gym", "Delete"],
+    ];
+    for (const [name, tooltip] of actions) {
+      const el = within(panel).getByRole(name.startsWith("Open") ? "link" : "button", { name });
+      expect(el).toHaveAttribute("title", tooltip);
+      expect(el).toHaveTextContent(/^$/); // an icon, no visible words
+    }
+  });
+
   it("invites adding one when there are none", async () => {
     const user = userEvent.setup();
     renderView([]);
