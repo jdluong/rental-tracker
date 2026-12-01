@@ -25,7 +25,9 @@ const actions = vi.hoisted(() => ({
   searchPlacesAction: vi.fn<(q: string, bias: unknown) => Promise<{ places: PlaceResult[] } | { error: string }>>(
     async () => ({ places: [] }),
   ),
-  addDestinationAction: vi.fn<(place: unknown) => Promise<string | undefined>>(async () => undefined),
+  addDestinationAction: vi.fn<(place: unknown) => Promise<{ id: string } | { error: string }>>(async () => ({
+    id: "d-new",
+  })),
   renameDestinationAction: vi.fn<(id: string, name: string) => Promise<string | undefined>>(async () => undefined),
   deleteDestinationAction: vi.fn<(id: string) => Promise<void>>(async () => {}),
 }));
@@ -241,5 +243,98 @@ describe("D11: add a destination by place search", () => {
     await user.type(panelQueries().getByRole("searchbox", { name: "Search places" }), "gym");
     await panelQueries().findByRole("list", { name: "Search results" });
     expect(actions.searchPlacesAction).toHaveBeenLastCalledWith("gym", { bounds: PANNED_VIEW });
+  });
+});
+
+describe("D14: show a destination on the map", () => {
+  const marker = (name: RegExp | string) => screen.queryByRole("img", { name });
+
+  it("pressing a saved destination shows it on the map; pressing another moves the marker", async () => {
+    const user = userEvent.setup();
+    renderView();
+    const panel = await openPanel(user);
+    expect(marker(/^Destination:/)).not.toBeInTheDocument();
+    const gymRow = within(panel).getByRole("button", { name: /^Gym/ });
+    await user.click(gymRow);
+    expect(marker("Destination: Gym")).toHaveTextContent("centered on 37.7,-122.4");
+    expect(gymRow).toHaveAttribute("aria-pressed", "true");
+    await user.click(within(panel).getByRole("button", { name: /^Work/ }));
+    expect(marker("Destination: Work")).toBeInTheDocument();
+    expect(marker("Destination: Gym")).not.toBeInTheDocument();
+  });
+
+  it("pressing the same destination again centers it again", async () => {
+    const user = userEvent.setup();
+    renderView();
+    const panel = await openPanel(user);
+    await user.click(within(panel).getByRole("button", { name: /^Gym/ }));
+    const first = marker("Destination: Gym")!.textContent;
+    await user.click(within(panel).getByRole("button", { name: /^Gym/ }));
+    expect(marker("Destination: Gym")!.textContent).not.toBe(first);
+  });
+
+  it("closing the panel hides the marker", async () => {
+    const user = userEvent.setup();
+    renderView();
+    const panel = await openPanel(user);
+    await user.click(within(panel).getByRole("button", { name: /^Gym/ }));
+    await user.click(within(panel).getByRole("button", { name: "Close destinations" }));
+    expect(marker(/^Destination:/)).not.toBeInTheDocument();
+  });
+
+  it("a deleted destination leaves the map", async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderView();
+    const panel = await openPanel(user);
+    await user.click(within(panel).getByRole("button", { name: /^Gym/ }));
+    rerender(
+      <CollectionView
+        collectionId={COLLECTION_ID}
+        fields={fields}
+        labels={labels}
+        listings={[oak, noPin]}
+        initialListingId={null}
+        destinations={[work]}
+      />,
+    );
+    expect(marker(/^Destination:/)).not.toBeInTheDocument();
+  });
+
+  it("pressing a search result shows it as a search result; Cancel hides it", async () => {
+    const user = userEvent.setup();
+    renderView([work]);
+    const panel = await openPanel(user);
+    await user.click(within(panel).getByRole("button", { name: "+ Add destination" }));
+    await user.type(within(panel).getByRole("searchbox", { name: "Search places" }), "grocery");
+    const results = await within(panel).findByRole("list", { name: "Search results" });
+    await user.click(within(results).getByRole("button", { name: /^Corner Grocery/ }));
+    expect(marker("Search result: Corner Grocery")).toHaveTextContent("centered on 37.79,-122.39");
+    await user.click(within(panel).getByRole("button", { name: "Cancel" }));
+    expect(marker(/Corner Grocery/)).not.toBeInTheDocument();
+  });
+
+  it("adding the search result on the map keeps it there as a saved destination", async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderView([work]);
+    const panel = await openPanel(user);
+    await user.click(within(panel).getByRole("button", { name: "+ Add destination" }));
+    await user.type(within(panel).getByRole("searchbox", { name: "Search places" }), "grocery");
+    const results = await within(panel).findByRole("list", { name: "Search results" });
+    await user.click(within(results).getByRole("button", { name: /^Corner Grocery/ }));
+    const row = within(results).getByText("Corner Grocery").closest("li")!;
+    await user.click(within(row).getByRole("button", { name: "Add" }));
+    // The server's refresh brings the new destination into the list.
+    rerender(
+      <CollectionView
+        collectionId={COLLECTION_ID}
+        fields={fields}
+        labels={labels}
+        listings={[oak, noPin]}
+        initialListingId={null}
+        destinations={[work, { ...grocery, id: "d-new", kind: "concrete" }]}
+      />,
+    );
+    expect(marker("Destination: Corner Grocery")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Corner Grocery/ })).toHaveAttribute("aria-pressed", "true");
   });
 });

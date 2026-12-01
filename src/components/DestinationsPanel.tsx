@@ -20,21 +20,46 @@ type SearchState =
   | { status: "done"; query: string; places: PlaceResult[] }
   | { status: "error"; message: string };
 
+/** A destination or search result shown on the map (D14). */
+export interface ShownPlace {
+  /** "d:<destination id>" for a saved destination, "r:<result id>" for a search result. */
+  key: string;
+  title: string;
+  lat: number;
+  lng: number;
+  /** A search result, not saved yet. */
+  preview: boolean;
+}
+
+export const savedKey = (id: string) => `d:${id}`;
+const resultKey = (id: string) => `r:${id}`;
+
 /**
  * The destinations panel (D10), opened from the map: over the map's right side on desktop, a bottom
  * sheet on a phone. "+ Add destination" opens add mode (D11): a place search, biased to the selected
- * listing or else the map's view, whose results are added as concrete destinations (D4). The list
- * below can be renamed and deleted. Travel times, trip settings and routes come in later slices.
+ * listing or else the map's view, whose results open over the list and are added as concrete
+ * destinations (D4). Pressing a saved destination or a search result shows it on the map (D14).
+ * Travel times, trip settings and routes come in later slices.
  */
 export function DestinationsPanel({
   destinations,
   getBias,
   onClose,
+  shownKey,
+  onShow,
+  onHidePreview,
+  ref,
 }: {
   destinations: Destination[];
   /** Read when a search runs, so it uses the selection and map view of that moment. */
   getBias: () => SearchBias | null;
   onClose: () => void;
+  /** The key of the place shown on the map, if any. */
+  shownKey: string | null;
+  onShow: (place: ShownPlace) => void;
+  /** Stop showing a search result on the map (a saved destination stays). */
+  onHidePreview: () => void;
+  ref?: React.Ref<HTMLElement>;
 }) {
   const headingId = useId();
   const [adding, setAdding] = useState(false);
@@ -49,8 +74,9 @@ export function DestinationsPanel({
 
   return (
     <section
+      ref={ref}
       aria-labelledby={headingId}
-      className="absolute inset-x-0 bottom-0 z-[1050] flex max-h-[75%] flex-col rounded-t-2xl border-t border-slate-200 bg-white shadow-2xl md:inset-x-auto md:top-3 md:right-3 md:bottom-3 md:max-h-none md:w-[360px] md:rounded-xl md:border"
+      className="absolute inset-x-0 bottom-0 z-[1050] flex max-h-[60%] flex-col rounded-t-2xl border-t border-slate-200 bg-white shadow-2xl md:inset-x-auto md:top-3 md:right-3 md:bottom-3 md:max-h-none md:w-[360px] md:rounded-xl md:border"
     >
       <div className="flex shrink-0 items-center gap-2 border-b border-slate-100 px-4 py-2">
         <h2 id={headingId} className="mr-auto text-base font-semibold text-slate-900">
@@ -61,9 +87,21 @@ export function DestinationsPanel({
         </button>
       </div>
 
-      <div className="shrink-0 border-b border-slate-100 p-3">
+      {/* `relative z-10`: search results open over the saved list below, without pushing it down. */}
+      <div className="relative z-10 shrink-0 border-b border-slate-100 p-3">
         {adding ? (
-          <AddDestination destinations={destinations} getBias={getBias} onDone={() => setAdding(false)} />
+          <AddDestination
+            destinations={destinations}
+            getBias={getBias}
+            shownKey={shownKey}
+            onShow={onShow}
+            onHidePreview={onHidePreview}
+            onDone={(added) => {
+              setAdding(false);
+              if (added) onShow(added);
+              else onHidePreview();
+            }}
+          />
         ) : (
           <button
             ref={addButton}
@@ -76,7 +114,6 @@ export function DestinationsPanel({
         )}
       </div>
 
-      {/* The saved list stays as it is while adding: nothing greys out. */}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {destinations.length === 0 ? (
           <p className="px-4 py-6 text-center text-sm text-slate-600">
@@ -85,7 +122,7 @@ export function DestinationsPanel({
         ) : (
           <ul aria-label="Saved destinations" className="divide-y divide-slate-100">
             {destinations.map((d) => (
-              <DestinationRow key={d.id} destination={d} />
+              <DestinationRow key={d.id} destination={d} shown={shownKey === savedKey(d.id)} onShow={onShow} />
             ))}
           </ul>
         )}
@@ -97,19 +134,26 @@ export function DestinationsPanel({
 function AddDestination({
   destinations,
   getBias,
+  shownKey,
+  onShow,
+  onHidePreview,
   onDone,
 }: {
   destinations: Destination[];
   getBias: () => SearchBias | null;
-  onDone: () => void;
+  shownKey: string | null;
+  onShow: (place: ShownPlace) => void;
+  onHidePreview: () => void;
+  /** Leaves add mode; `added` is the place just saved, if any. */
+  onDone: (added?: ShownPlace) => void;
 }) {
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState<SearchState>({ status: "idle" });
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const getBiasRef = useRef(getBias);
+  const latest = useRef({ getBias, onHidePreview });
   useEffect(() => {
-    getBiasRef.current = getBias;
+    latest.current = { getBias, onHidePreview };
   });
 
   const q = query.trim();
@@ -118,8 +162,10 @@ function AddDestination({
     let cancelled = false;
     const t = setTimeout(async () => {
       setSearch({ status: "searching" });
-      const result = await searchPlacesAction(q, getBiasRef.current());
+      const result = await searchPlacesAction(q, latest.current.getBias());
       if (cancelled) return;
+      // New results replace the ones a shown search result came from.
+      latest.current.onHidePreview();
       setSearch(
         "error" in result ? { status: "error", message: result.error } : { status: "done", query: q, places: result.places },
       );
@@ -131,24 +177,32 @@ function AddDestination({
   }, [q]);
 
   const shown: SearchState = q.length < MIN_QUERY ? { status: "idle" } : search;
+  const hasResults = shown.status === "done" && shown.places.length > 0;
+  const hasMessage = shown.status !== "idle" && !hasResults;
 
   function add(place: PlaceResult) {
     setError(null);
     startTransition(async () => {
-      const err = await addDestinationAction({
+      const result = await addDestinationAction({
         name: place.name,
         address: place.address,
         lat: place.lat,
         lng: place.lng,
         category: place.category,
       });
-      if (err) setError(err);
-      else onDone();
+      if ("error" in result) setError(result.error);
+      else
+        onDone(
+          // Keep it on the map, now as the saved destination, if it was shown.
+          shownKey === resultKey(place.id)
+            ? { key: savedKey(result.id), title: place.name, lat: place.lat, lng: place.lng, preview: false }
+            : undefined,
+        );
     });
   }
 
   return (
-    <div>
+    <div className="relative">
       <div className="flex gap-2">
         <input
           type="search"
@@ -163,60 +217,84 @@ function AddDestination({
             if (e.key === "Escape") onDone();
           }}
         />
-        <button type="button" className={buttonClass.ghost} onClick={onDone}>
+        <button type="button" className={buttonClass.ghost} onClick={() => onDone()}>
           Cancel
         </button>
-      </div>
-      <div aria-live="polite" className="text-sm">
-        {shown.status === "searching" && <p className="mt-2 text-slate-500">Searching…</p>}
-        {shown.status === "error" && (
-          <p role="alert" className="mt-2 text-red-700">
-            {shown.message}
-          </p>
-        )}
-        {shown.status === "done" && shown.places.length === 0 && (
-          <p className="mt-2 text-slate-600">No places found for “{shown.query}”.</p>
-        )}
       </div>
       {error && (
         <p role="alert" className="mt-2 text-sm text-red-700">
           {error}
         </p>
       )}
-      {shown.status === "done" && shown.places.length > 0 && (
-        <ul aria-label="Search results" className="mt-2 max-h-72 divide-y divide-slate-100 overflow-y-auto">
-          {shown.places.map((p) => {
-            const saved = isSaved(p, destinations);
-            return (
-              <li key={p.id} className="flex items-center gap-2 py-2">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-slate-900">{p.name}</p>
-                  <p className="truncate text-xs text-slate-600">
-                    {[p.address !== p.name && p.address, categoryText(p.category)].filter(Boolean).join(" · ")}
-                  </p>
-                </div>
-                {saved ? (
-                  <span className="shrink-0 text-xs text-slate-500">Saved</span>
-                ) : (
+
+      {/* Over the saved list, in a darker shade so results never read as saved destinations. */}
+      <div
+        aria-live="polite"
+        className={
+          hasResults || hasMessage
+            ? "absolute inset-x-0 top-full mt-2 max-h-[min(18rem,45vh)] overflow-y-auto rounded-lg border border-slate-300 bg-slate-100 text-sm shadow-xl"
+            : "sr-only"
+        }
+      >
+        {shown.status === "searching" && <p className="px-3 py-2 text-slate-600">Searching…</p>}
+        {shown.status === "error" && (
+          <p role="alert" className="px-3 py-2 text-red-700">
+            {shown.message}
+          </p>
+        )}
+        {shown.status === "done" && shown.places.length === 0 && (
+          <p className="px-3 py-2 text-slate-700">No places found for “{shown.query}”.</p>
+        )}
+        {hasResults && (
+          <ul aria-label="Search results" className="divide-y divide-slate-200">
+            {shown.places.map((p) => {
+              const saved = isSaved(p, destinations);
+              const key = resultKey(p.id);
+              const isShown = shownKey === key;
+              return (
+                <li key={p.id} className={`flex items-center gap-2 pr-2 ${isShown ? "bg-slate-200" : ""}`}>
                   <button
                     type="button"
-                    className={`${buttonClass.primary} shrink-0`}
-                    disabled={pending}
-                    onClick={() => add(p)}
+                    className="min-w-0 flex-1 px-3 py-2 text-left hover:bg-slate-200/70"
+                    aria-pressed={isShown}
+                    onClick={() => onShow({ key, title: p.name, lat: p.lat, lng: p.lng, preview: true })}
                   >
-                    Add
+                    <span className="block truncate font-medium text-slate-900">{p.name}</span>
+                    <span className="block truncate text-xs text-slate-600">
+                      {[p.address !== p.name && p.address, categoryText(p.category)].filter(Boolean).join(" · ")}
+                    </span>
                   </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                  {saved ? (
+                    <span className="shrink-0 text-xs text-slate-500">Saved</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className={`${buttonClass.primary} shrink-0`}
+                      disabled={pending}
+                      onClick={() => add(p)}
+                    >
+                      Add
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }
 
-function DestinationRow({ destination: d }: { destination: Destination }) {
+function DestinationRow({
+  destination: d,
+  shown,
+  onShow,
+}: {
+  destination: Destination;
+  shown: boolean;
+  onShow: (place: ShownPlace) => void;
+}) {
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(d.name);
   const [error, setError] = useState<string | null>(null);
@@ -264,12 +342,22 @@ function DestinationRow({ destination: d }: { destination: Destination }) {
     );
   }
 
+  const located = d.lat !== null && d.lng !== null;
   return (
-    <li className="flex items-center gap-1 py-2 pr-2 pl-4">
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-slate-900">{d.name}</p>
-        {details && <p className="truncate text-xs text-slate-600">{details}</p>}
-      </div>
+    <li className={`flex items-center gap-1 pr-2 ${shown ? "bg-blue-50" : ""}`}>
+      <button
+        type="button"
+        className="min-w-0 flex-1 py-2 pl-4 text-left hover:bg-slate-50 disabled:cursor-default"
+        aria-pressed={shown}
+        disabled={!located}
+        onClick={() => {
+          if (d.lat !== null && d.lng !== null)
+            onShow({ key: savedKey(d.id), title: d.name, lat: d.lat, lng: d.lng, preview: false });
+        }}
+      >
+        <span className="block truncate text-sm font-medium text-slate-900">{d.name}</span>
+        {details && <span className="block truncate text-xs text-slate-600">{details}</span>}
+      </button>
       <button
         type="button"
         className={`${buttonClass.ghost} px-2 py-1 text-xs`}

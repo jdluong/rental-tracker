@@ -11,7 +11,19 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { useEffect, useRef, useState } from "react";
 import { DEFAULT_CENTER, DEFAULT_ZOOM } from "@/lib/config";
-import { pinClassName, pinText, type LatLng, type MapPoint, type ListingsMapProps, type LocationPickerProps } from "./types";
+import {
+  centerForVisibleArea,
+  DESTINATION_MIN_ZOOM,
+  destinationMarkerClassName,
+  destinationMarkerName,
+  pinClassName,
+  pinText,
+  type DestinationMarker,
+  type LatLng,
+  type MapPoint,
+  type ListingsMapProps,
+  type LocationPickerProps,
+} from "./types";
 
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -79,7 +91,15 @@ function useLatest<T>(value: T) {
   return ref;
 }
 
-export function OsmListingsMap({ points, selectedId, onSelect, onViewChange }: ListingsMapProps) {
+function destinationIcon(d: DestinationMarker) {
+  return L.divIcon({
+    className: "",
+    html: `<span role="img" aria-label="${escapeHtml(destinationMarkerName(d))}" class="${destinationMarkerClassName(d.preview)} inline-block -translate-x-1/2 -translate-y-1/2" data-testid="destination-marker">◆ ${escapeHtml(d.title)}</span>`,
+    iconSize: [0, 0],
+  });
+}
+
+export function OsmListingsMap({ points, selectedId, onSelect, onViewChange, destination }: ListingsMapProps) {
   const [hostRef, map] = useLeafletMap(DEFAULT_CENTER, DEFAULT_ZOOM);
   const onSelectRef = useLatest(onSelect);
   const onViewChangeRef = useLatest(onViewChange);
@@ -147,6 +167,31 @@ export function OsmListingsMap({ points, selectedId, onSelect, onViewChange }: L
     else map.fitBounds(L.latLngBounds(points.map((p) => [p.lat, p.lng])), { padding: [48, 48], maxZoom: 16 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, boundsKey]);
+
+  // The destination shown on the map (D14), above the listing pins.
+  useEffect(() => {
+    if (!map || !destination) return;
+    const marker = L.marker(destination, {
+      icon: destinationIcon(destination),
+      zIndexOffset: 2000,
+      keyboard: false,
+      interactive: false,
+    }).addTo(map);
+    return () => {
+      marker.remove();
+    };
+  }, [map, destination]);
+
+  // Center it in the part of the map the panel leaves visible, each time one is pressed.
+  const focusKey = destination?.focusKey;
+  useEffect(() => {
+    if (!map || !destination) return;
+    const zoom = Math.max(map.getZoom(), DESTINATION_MIN_ZOOM);
+    const c = centerForVisibleArea(map.project(destination, zoom), destination.insets);
+    map.setView(map.unproject([c.x, c.y], zoom), zoom);
+    // Only when a destination is pressed, not on every re-render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, focusKey]);
 
   // Bring the selected pin into view.
   const selected = points.find((p) => p.id === selectedId) ?? null;

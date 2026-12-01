@@ -298,16 +298,20 @@ export async function searchPlacesAction(query: string, bias: SearchBias | null)
   }
 }
 
-/** Saves a search result as a concrete destination (D4). Returns an error message, if any. */
-export async function addDestinationAction(place: Pick<PlaceResult, "name" | "address" | "lat" | "lng" | "category">) {
+/** Saves a search result as a concrete destination (D4). Returns its id, or why it failed. */
+export async function addDestinationAction(
+  place: Pick<PlaceResult, "name" | "address" | "lat" | "lng" | "category">,
+): Promise<{ id: string } | { error: string }> {
   const input = newDestinationSchema.safeParse(place);
-  if (!input.success) return input.error.issues[0].message;
+  if (!input.success) return { error: input.error.issues[0].message };
+  let id: string;
   try {
-    await repo.createDestination(await getDb(), input.data);
+    id = (await repo.createDestination(await getDb(), input.data)).id;
   } catch (e) {
-    return message(e);
+    return { error: message(e) };
   }
   refresh();
+  return { id };
 }
 
 export async function renameDestinationAction(id: string, name: string): Promise<string | undefined> {

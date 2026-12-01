@@ -3,7 +3,18 @@
 import { useEffect, useMemo } from "react";
 import { AdvancedMarker, Map, useMap, type MapMouseEvent } from "@vis.gl/react-google-maps";
 import { DEFAULT_CENTER, DEFAULT_ZOOM, GOOGLE_MAP_ID } from "@/lib/config";
-import { pinClassName, pinText, type LatLng, type ListingsMapProps, type LocationPickerProps } from "./types";
+import {
+  centerForVisibleArea,
+  DESTINATION_MIN_ZOOM,
+  destinationMarkerClassName,
+  destinationMarkerName,
+  pinClassName,
+  pinText,
+  type DestinationMarker,
+  type LatLng,
+  type ListingsMapProps,
+  type LocationPickerProps,
+} from "./types";
 
 const mapUi = {
   mapId: GOOGLE_MAP_ID,
@@ -42,7 +53,37 @@ function PanTo({ target }: { target: LatLng | null }) {
   return null;
 }
 
-export function GoogleListingsMap({ points, selectedId, onSelect, onViewChange }: ListingsMapProps) {
+/** Centers a destination in the part of the map the panel leaves visible, each time one is pressed. */
+function FocusDestination({ destination }: { destination: DestinationMarker | null | undefined }) {
+  const map = useMap();
+  const focusKey = destination?.focusKey;
+  useEffect(() => {
+    const projection = map?.getProjection();
+    if (!map || !destination) return;
+    const zoom = Math.max(map.getZoom() ?? 0, DESTINATION_MIN_ZOOM);
+    if (!projection) {
+      map.setCenter(destination);
+      map.setZoom(zoom);
+      return;
+    }
+    // World coordinates are pixels at zoom 0; scale the insets down to match.
+    const scale = 2 ** zoom;
+    const p = projection.fromLatLngToPoint(destination);
+    if (!p) return;
+    const c = centerForVisibleArea(
+      { x: p.x * scale, y: p.y * scale },
+      destination.insets,
+    );
+    const center = projection.fromPointToLatLng(new google.maps.Point(c.x / scale, c.y / scale));
+    map.setZoom(zoom);
+    if (center) map.panTo(center);
+    // Only when a destination is pressed, not on every re-render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, focusKey]);
+  return null;
+}
+
+export function GoogleListingsMap({ points, selectedId, onSelect, onViewChange, destination }: ListingsMapProps) {
   const selected = useMemo(() => points.find((p) => p.id === selectedId) ?? null, [points, selectedId]);
   return (
     <Map
@@ -66,8 +107,21 @@ export function GoogleListingsMap({ points, selectedId, onSelect, onViewChange }
           </span>
         </AdvancedMarker>
       ))}
+      {destination && (
+        <AdvancedMarker position={destination} title={destination.title} zIndex={2000} clickable={false}>
+          <span
+            role="img"
+            aria-label={destinationMarkerName(destination)}
+            className={destinationMarkerClassName(destination.preview)}
+            data-testid="destination-marker"
+          >
+            ◆ {destination.title}
+          </span>
+        </AdvancedMarker>
+      )}
       <FitToPoints points={points} />
       <PanTo target={selected} />
+      <FocusDestination destination={destination} />
     </Map>
   );
 }

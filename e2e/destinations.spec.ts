@@ -118,3 +118,56 @@ test("D1/D10: destinations are shared by every collection, and can be renamed an
   await openDestinations(page);
   await expect(panel(page).getByText(renamed, { exact: true })).toBeHidden();
 });
+
+/** Whether two boxes overlap. */
+const overlaps = (
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+test("D14: pressing a saved destination or a search result shows it on the map, clear of the panel", async ({
+  page,
+}) => {
+  await collectionWithMap(page);
+  await openDestinations(page);
+  const name = uniqueName("Library");
+  await addDestination(page, name);
+
+  const map = page.getByTestId("map-pane");
+  await saved(page).getByRole("button", { name: new RegExp(`^${name}`) }).click();
+  const marker = map.getByRole("img", { name: `Destination: ${name}` });
+  await expect(marker).toBeVisible();
+  // Centered where the panel doesn't cover it: beside it on desktop, above it on a phone.
+  await expect
+    .poll(async () => overlaps((await marker.boundingBox())!, (await panel(page).boundingBox())!))
+    .toBe(false);
+
+  // A search result shows as a search result, and the saved one makes way.
+  await panel(page).getByRole("button", { name: "+ Add destination" }).click();
+  const other = uniqueName("Museum");
+  await panel(page).getByRole("searchbox", { name: "Search places" }).fill(other);
+  await panel(page)
+    .getByRole("list", { name: "Search results" })
+    .getByRole("button", { name: new RegExp(`^${other} Annex`) })
+    .click();
+  await expect(map.getByRole("img", { name: `Search result: ${other} Annex` })).toBeVisible();
+  await expect(marker).toBeHidden();
+
+  // Closing the panel takes it off the map.
+  await panel(page).getByRole("button", { name: "Close destinations" }).click();
+  await expect(map.getByRole("img", { name: /^(Destination|Search result):/ })).toHaveCount(0);
+});
+
+test("D11: search results open over the saved list without moving it", async ({ page }) => {
+  await collectionWithMap(page);
+  await openDestinations(page);
+  const name = uniqueName("Bakery");
+  await addDestination(page, name);
+  const row = saved(page).getByRole("button", { name: new RegExp(`^${name}`) });
+  await panel(page).getByRole("button", { name: "+ Add destination" }).click();
+  const before = (await row.boundingBox())!;
+  await panel(page).getByRole("searchbox", { name: "Search places" }).fill(uniqueName("Cafe"));
+  const results = panel(page).getByRole("list", { name: "Search results" });
+  await expect(results).toBeVisible();
+  expect((await row.boundingBox())!.y).toBe(before.y);
+});

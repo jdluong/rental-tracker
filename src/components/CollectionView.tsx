@@ -12,9 +12,10 @@ import { photoUrl } from "@/lib/photos";
 import { FavoriteButton } from "./FavoriteButton";
 import { LabelChips } from "./Labels";
 import { ListingDetail } from "./ListingDetail";
-import { DestinationsPanel } from "./DestinationsPanel";
+import { DestinationsPanel, savedKey, type ShownPlace } from "./DestinationsPanel";
 import type { Bounds, Destination, SearchBias } from "@/lib/destinations";
 import { ListingsMap, pinLabel, type MapPoint } from "./map";
+import type { DestinationMarker, MapInsets } from "./map/types";
 import { ButtonLink, buttonClass } from "./ui";
 
 type MobileView = "list" | "map";
@@ -58,6 +59,10 @@ export function CollectionView({
   const [mobileView, setMobileView] = useState<MobileView>("list");
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
   const [destinationsOpen, setDestinationsOpen] = useState(false);
+  // The destination or search result shown on the map (D14). Each press bumps focusKey to center it.
+  const [shownPlace, setShownPlace] = useState<(ShownPlace & { focusKey: number; insets: MapInsets }) | null>(null);
+  const mapPaneRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
   // The map's visible area, kept for biasing place searches (D11). A ref: it changes on every pan.
   const mapView = useRef<Bounds | null>(null);
   const onViewChange = useCallback((b: Bounds) => {
@@ -115,6 +120,32 @@ export function CollectionView({
     if (selected?.lat != null && selected.lng != null) return { center: { lat: selected.lat, lng: selected.lng } };
     return mapView.current ? { bounds: mapView.current } : null;
   };
+
+  /** How much of the map the destinations panel covers: its right side on desktop, the bottom on a phone. */
+  const panelInsets = (): MapInsets => {
+    const pane = mapPaneRef.current?.getBoundingClientRect();
+    const panel = panelRef.current?.getBoundingClientRect();
+    if (!pane || !panel || panel.width === 0) return { right: 0, bottom: 0 };
+    return panel.width >= pane.width * 0.9
+      ? { right: 0, bottom: Math.max(0, pane.bottom - panel.top) }
+      : { right: Math.max(0, pane.right - panel.left), bottom: 0 };
+  };
+  const showPlace = (place: ShownPlace) =>
+    setShownPlace((prev) => ({ ...place, focusKey: (prev?.focusKey ?? 0) + 1, insets: panelInsets() }));
+  // A saved destination stays shown until another is pressed or the panel closes; deleting it hides it.
+  const shownStillExists =
+    shownPlace !== null && (shownPlace.preview || destinations.some((d) => savedKey(d.id) === shownPlace.key));
+  const destinationMarker: DestinationMarker | null =
+    destinationsOpen && shownPlace && shownStillExists
+      ? {
+          lat: shownPlace.lat,
+          lng: shownPlace.lng,
+          title: shownPlace.title,
+          preview: shownPlace.preview,
+          focusKey: shownPlace.focusKey,
+          insets: shownPlace.insets,
+        }
+      : null;
 
   // A pin tap reveals its row in the list.
   useEffect(() => {
@@ -264,19 +295,27 @@ export function CollectionView({
           </ul>
 
           {/* `isolate`: the map's overlays (destinations, preview card) stay under the phone's list. */}
-          <div className="absolute inset-0 isolate md:relative md:min-h-0" data-testid="map-pane">
+          <div ref={mapPaneRef} className="absolute inset-0 isolate md:relative md:min-h-0" data-testid="map-pane">
             <ListingsMap
               points={points}
               selectedId={selectedId}
               onSelect={(id) => select(id)}
               onViewChange={onViewChange}
+              destination={destinationMarker}
             />
 
             {destinationsOpen ? (
               <DestinationsPanel
+                ref={panelRef}
                 destinations={destinations}
                 getBias={getBias}
-                onClose={() => setDestinationsOpen(false)}
+                onClose={() => {
+                  setDestinationsOpen(false);
+                  setShownPlace(null);
+                }}
+                shownKey={destinationMarker ? shownPlace!.key : null}
+                onShow={showPlace}
+                onHidePreview={() => setShownPlace((prev) => (prev?.preview ? null : prev))}
               />
             ) : (
               <button
