@@ -63,7 +63,7 @@ export function isRouteHighlighted(r: Pick<MapRoute, "id" | "highlighted">, hove
 /** The time label on a route, shared by both map providers. Centered on its point. */
 export function routeLabelClassName(highlighted: boolean): string {
   return [
-    "inline-block -translate-x-1/2 -translate-y-1/2 cursor-default select-none whitespace-nowrap rounded-full border px-2.5 py-0.5 text-base leading-tight font-semibold shadow",
+    "inline-block -translate-x-1/2 -translate-y-1/2 cursor-default select-none whitespace-nowrap rounded-full border px-[7.5px] py-[1.5px] text-xs leading-tight font-semibold shadow",
     highlighted ? "border-blue-700 bg-blue-700 text-white" : "border-blue-400 bg-white text-blue-800",
   ].join(" ");
 }
