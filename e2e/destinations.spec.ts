@@ -563,3 +563,26 @@ test("UI12: the listing preview card sits in the map's top-left corner, clear of
   await expect(details(page)).toBeVisible();
   await expect(card).toBeHidden();
 });
+
+test("UI14: on a phone, the whole sheet scrolls as one, so the list isn't squeezed under the controls", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "The phone's bottom sheet");
+  await collectionWithMap(page);
+  await openDestinations(page);
+  const names = ["Gym", "Work", "Park", "Cafe", "Pool"].map((n) => uniqueName(n));
+  for (const n of names) await addDestination(page, n);
+
+  const tripSettings = panel(page).getByRole("button", { name: /^Trip settings/ });
+  await expect(tripSettings).toBeInViewport();
+  // Scroll the sheet to our last destination, the way a swipe would.
+  const last = saved(page).getByRole("listitem").filter({ has: page.getByText(names[4], { exact: true }) });
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  // The controls scrolled away with it, and the title stayed put.
+  await expect(tripSettings).not.toBeInViewport();
+  await expect(panel(page).getByRole("heading", { name: "Destinations" })).toBeInViewport();
+  // Scrolling inside the sheet doesn't move the page.
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});

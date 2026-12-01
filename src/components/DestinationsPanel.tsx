@@ -109,50 +109,56 @@ export function DestinationsPanel({
         </button>
       </div>
 
-      <div className="shrink-0 space-y-2 border-b border-slate-100 px-3 py-2">
-        <TripSettingsForm settings={travel.settings} onChange={travel.setSettings} />
-        <CalculateRoutes travel={travel} />
-      </div>
+      {/* UI14: everything below the title scrolls as one, so a swipe anywhere in the sheet moves the
+        list (the controls scroll away). `overscroll-contain` keeps the swipe off the map and page;
+        on a phone, room at the end lets the last row clear Safari's floating toolbar. */}
+      <div
+        data-testid="destinations-body"
+        className="min-h-0 flex-auto overflow-y-auto overscroll-contain pb-[calc(env(safe-area-inset-bottom)+4rem)] md:pb-0"
+      >
+        <div className="space-y-2 border-b border-slate-100 px-3 py-2">
+          <TripSettingsForm settings={travel.settings} onChange={travel.setSettings} />
+          <CalculateRoutes travel={travel} />
+        </div>
 
-      {/* `relative z-10`: search results open over the saved list below, without pushing it down. */}
-      <div className="relative z-10 shrink-0 border-b border-slate-100 p-3">
-        {adding ? (
-          <AddDestination
-            destinations={destinations}
-            travel={travel}
-            getBias={getBias}
-            shownKey={shownKey}
-            onShow={onShow}
-            onHidePreview={onHidePreview}
-            onDone={(added, shown) => {
-              setAdding(false);
-              // A destination added here is checked, ready for travel times (D9).
-              if (added) travel.setChecked(added, true);
-              if (shown) onShow(shown);
-              else onHidePreview();
-            }}
-          />
-        ) : (
-          <button
-            ref={addButton}
-            type="button"
-            className={`${buttonClass.primary} w-full`}
-            onClick={() => setAdding(true)}
-          >
-            + Add destination
-          </button>
-        )}
-      </div>
+        {/* `relative z-10`: search results open over the saved list below, without pushing it down. */}
+        <div className="relative z-10 border-b border-slate-100 p-3">
+          {adding ? (
+            <AddDestination
+              destinations={destinations}
+              travel={travel}
+              getBias={getBias}
+              shownKey={shownKey}
+              onShow={onShow}
+              onHidePreview={onHidePreview}
+              onDone={(added, shown) => {
+                setAdding(false);
+                // A destination added here is checked, ready for travel times (D9).
+                if (added) travel.setChecked(added, true);
+                if (shown) onShow(shown);
+                else onHidePreview();
+              }}
+            />
+          ) : (
+            <button
+              ref={addButton}
+              type="button"
+              className={`${buttonClass.primary} w-full`}
+              onClick={() => setAdding(true)}
+            >
+              + Add destination
+            </button>
+          )}
+        </div>
 
-      <SavedDestinations
-        destinations={destinations}
-        shownKey={shownKey}
-        onShow={onShow}
-        travel={travel}
-        onHover={onHoverDestination}
-        // flex-auto, not flex-1: the card sizes to its content, and only the list shrinks and scrolls.
-        listClassName="min-h-0 flex-auto overflow-y-auto"
-      />
+        <SavedDestinations
+          destinations={destinations}
+          shownKey={shownKey}
+          onShow={onShow}
+          travel={travel}
+          onHover={onHoverDestination}
+        />
+      </div>
     </section>
   );
 }
@@ -168,7 +174,6 @@ export function SavedDestinations({
   onShow,
   travel,
   onHover,
-  listClassName,
 }: {
   destinations: Destination[];
   shownKey?: string | null;
@@ -176,7 +181,6 @@ export function SavedDestinations({
   travel?: TravelTimes;
   /** UI13: hovering a row highlights its route (desktop). */
   onHover?: (id: string | null) => void;
-  listClassName?: string;
 }) {
   const [filter, setFilter] = useState("");
   const matching = filterDestinations(destinations, filter);
@@ -200,7 +204,7 @@ export function SavedDestinations({
           </div>
         </div>
       )}
-      <div className={listClassName}>
+      <div>
         {destinations.length === 0 ? (
           <p className="px-4 py-6 text-center text-sm text-slate-600">
             No destinations yet. Add the places you go often, like work, a gym or a grocery store.
