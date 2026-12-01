@@ -1,7 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
-import { createCollectionAction, renameCollectionAction, type FormState } from "@/app/actions";
+import { useActionState, useTransition } from "react";
+import { createCollectionAction, deleteCollectionAction, renameCollectionAction, type FormState } from "@/app/actions";
 import { buttonClass, ErrorList, inputClass, labelClass } from "./ui";
 
 export function NewCollectionForm() {
@@ -41,5 +41,41 @@ export function RenameCollectionForm({ collectionId, name }: { collectionId: str
       <ErrorList errors={state?.error} />
       {state?.ok && <p className="text-sm text-green-700">Saved.</p>}
     </form>
+  );
+}
+
+/** Deletes the collection after a confirm that says what goes with it (C1). */
+export function DeleteCollection({
+  collectionId,
+  name,
+  listingCount,
+}: {
+  collectionId: string;
+  name: string;
+  listingCount: number;
+}) {
+  const [pending, startTransition] = useTransition();
+  const what =
+    listingCount === 0
+      ? "It has no listings."
+      : `Its ${listingCount === 1 ? "listing" : `${listingCount} listings`}, with their fields, labels, notes and photos, will be deleted too, unless also in another collection.`;
+  return (
+    <section aria-labelledby="delete-collection" className="space-y-2 border-t border-slate-200 pt-6">
+      <h2 id="delete-collection" className="text-base font-semibold text-slate-900">
+        Delete collection
+      </h2>
+      <p className="text-sm text-slate-600">{what}</p>
+      <button
+        type="button"
+        className={buttonClass.danger}
+        disabled={pending}
+        onClick={() => {
+          if (!confirm(`Delete "${name}"? ${what} This can't be undone.`)) return;
+          startTransition(() => deleteCollectionAction(collectionId));
+        }}
+      >
+        {pending ? "Deleting…" : "Delete this collection"}
+      </button>
+    </section>
   );
 }

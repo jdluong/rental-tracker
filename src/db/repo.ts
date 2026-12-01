@@ -80,6 +80,28 @@ export async function renameCollection(db: Queryable, id: string, name: string):
   if (rows.length === 0) throw new NotFoundError("Collection not found");
 }
 
+/**
+ * Deletes a collection with its fields, labels, and its values, notes and hearts on listings.
+ * Listings that are in no other collection are deleted too (with their photos): nothing else
+ * would show them. Listings also in another collection stay there. Returns how many listings
+ * were deleted.
+ */
+export async function deleteCollection(db: Db, id: string): Promise<number> {
+  if (!isUuid(id)) throw new NotFoundError("Collection not found");
+  return db.transaction(async (tx) => {
+    const deleted = await tx.query(
+      `delete from listings l
+        where exists (select 1 from collection_listings cl where cl.listing_id = l.id and cl.collection_id = $1)
+          and not exists (select 1 from collection_listings cl where cl.listing_id = l.id and cl.collection_id <> $1)
+        returning l.id`,
+      [id],
+    );
+    const rows = await tx.query("delete from collections where id = $1 returning id", [id]);
+    if (rows.length === 0) throw new NotFoundError("Collection not found");
+    return deleted.length;
+  });
+}
+
 // ---------- fields ----------
 
 /**

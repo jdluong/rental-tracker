@@ -319,4 +319,32 @@ describe("database", () => {
     expect(inB).toMatchObject({ notes: "note in B", values: { f_bbbbbb: 1 }, collectionCount: 1 });
     await expect(repo.removeListingFromCollection(db, a, id)).rejects.toThrow(repo.NotFoundError);
   });
+
+  it("C1: deleting a collection deletes listings only in it, and keeps those also in another", async () => {
+    const doomed = await repo.createCollection(db, "Doomed");
+    const other = await repo.createCollection(db, "Other");
+    const onlyHere = await repo.createListingInCollection(db, doomed, facts({ address: "1 Only St" }), {}, null);
+    const shared = await repo.createListingInCollection(db, doomed, facts({ address: "2 Shared St" }), {}, "here");
+    await db.query("insert into collection_listings (collection_id, listing_id, notes) values ($1, $2, 'there')", [
+      other,
+      shared,
+    ]);
+    const elsewhere = await repo.createListingInCollection(db, other, facts({ address: "3 Else St" }), {}, null);
+    await repo.setListingPhoto(db, onlyHere, {
+      contentType: "image/webp",
+      image: new Uint8Array([1]),
+      thumbnail: new Uint8Array([2]),
+      width: 1,
+      height: 1,
+    });
+
+    expect(await repo.deleteCollection(db, doomed)).toBe(1);
+    expect(await repo.getCollection(db, doomed)).toBeNull();
+    expect((await repo.listCollections(db)).map((c) => c.name)).toEqual(["Other"]);
+    const ids = (await db.query<{ id: string }>("select id from listings")).map((r) => r.id).sort();
+    expect(ids).toEqual([shared, elsewhere].sort());
+    expect(await db.query("select 1 from listing_photos")).toEqual([]);
+    expect((await repo.getCollectionListing(db, other, shared))?.notes).toBe("there");
+    await expect(repo.deleteCollection(db, doomed)).rejects.toThrow(repo.NotFoundError);
+  });
 });

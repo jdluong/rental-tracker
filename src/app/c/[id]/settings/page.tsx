@@ -3,8 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getDb } from "@/db/client";
-import { getCollection, listFieldSuggestions, listLabelSuggestions } from "@/db/repo";
-import { RenameCollectionForm } from "@/components/CollectionForms";
+import { getCollection, listCollectionListings, listFieldSuggestions, listLabelSuggestions } from "@/db/repo";
+import { DeleteCollection, RenameCollectionForm } from "@/components/CollectionForms";
 import { FieldsManager } from "@/components/FieldsManager";
 import { LabelsManager } from "@/components/LabelsManager";
 
@@ -24,9 +24,10 @@ async function Settings({ params }: PageProps<"/c/[id]/settings">) {
   const db = await getDb();
   const collection = await getCollection(db, id);
   if (!collection) notFound();
-  const [suggestions, labelSuggestions] = await Promise.all([
+  const [suggestions, labelSuggestions, listings] = await Promise.all([
     listFieldSuggestions(db, id),
     listLabelSuggestions(db, id),
+    listCollectionListings(db, id),
   ]);
   return (
     <div className="space-y-8">
@@ -39,6 +40,7 @@ async function Settings({ params }: PageProps<"/c/[id]/settings">) {
       <RenameCollectionForm collectionId={id} name={collection.name} />
       <FieldsManager collectionId={id} fields={collection.fields} suggestions={suggestions} />
       <LabelsManager collectionId={id} labels={collection.labels} suggestions={labelSuggestions} />
+      <DeleteCollection collectionId={id} name={collection.name} listingCount={listings.length} />
     </div>
   );
 }

@@ -1,16 +1,22 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { NewCollectionForm, RenameCollectionForm } from "@/components/CollectionForms";
+import { DeleteCollection, NewCollectionForm, RenameCollectionForm } from "@/components/CollectionForms";
 import { COLLECTION_ID } from "./fixtures";
 
-const actions = vi.hoisted(() => ({ createCollectionAction: vi.fn(), renameCollectionAction: vi.fn() }));
+const actions = vi.hoisted(() => ({
+  createCollectionAction: vi.fn(),
+  renameCollectionAction: vi.fn(),
+  deleteCollectionAction: vi.fn(async () => {}),
+}));
 vi.mock("@/app/actions", () => actions);
+afterEach(() => vi.restoreAllMocks());
 
 beforeEach(() => {
   actions.createCollectionAction.mockReset();
   actions.renameCollectionAction.mockReset();
+  actions.deleteCollectionAction.mockClear();
 });
 
 describe("C1: create a collection", () => {
@@ -49,5 +55,25 @@ describe("C1: rename a collection", () => {
     expect(collectionId).toBe(COLLECTION_ID);
     expect((fd as FormData).get("name")).toBe("SF 2027");
     expect(await screen.findByText("Saved.")).toBeInTheDocument();
+  });
+});
+
+describe("C1: delete a collection", () => {
+  it("deletes only after a confirm that says how many listings go with it", async () => {
+    const user = userEvent.setup();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    render(<DeleteCollection collectionId={COLLECTION_ID} name="SF search" listingCount={3} />);
+    expect(screen.getByText(/Its 3 listings/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Delete this collection" }));
+    expect(actions.deleteCollectionAction).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Delete this collection" }));
+    expect(confirm).toHaveBeenLastCalledWith(expect.stringMatching(/^Delete "SF search"\? Its 3 listings/));
+    expect(actions.deleteCollectionAction).toHaveBeenCalledWith(COLLECTION_ID);
+  });
+
+  it("says so when there are no listings to lose", () => {
+    render(<DeleteCollection collectionId={COLLECTION_ID} name="Empty" listingCount={0} />);
+    expect(screen.getByText("It has no listings.")).toBeInTheDocument();
   });
 });

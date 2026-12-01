@@ -51,6 +51,12 @@ export async function renameCollectionAction(collectionId: string, _: FormState,
   return { ok: true };
 }
 
+/** Deletes a collection (and listings in no other collection), then goes home. */
+export async function deleteCollectionAction(collectionId: string) {
+  await repo.deleteCollection(await getDb(), collectionId);
+  redirect("/");
+}
+
 // ---------- fields ----------
 
 const fieldInputSchema = z

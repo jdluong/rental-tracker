@@ -29,3 +29,17 @@ test("C1: rename a collection", async ({ page }) => {
   await page.getByRole("link", { name: "Rental Tracker" }).click();
   await expect(page.getByRole("link", { name: new RegExp(`^${renamed}`) })).toBeVisible();
 });
+
+test("C1: delete a collection with its listings; it leaves the home page", async ({ page }) => {
+  const name = await createCollection(page);
+  await addListing(page, { address: "1 Gone St" });
+  await closeDetails(page);
+  await openFieldSettings(page);
+  page.once("dialog", (d) => {
+    expect(d.message()).toContain("Its listing");
+    void d.accept();
+  });
+  await page.getByRole("button", { name: "Delete this collection" }).click();
+  await expect(page.getByRole("heading", { name: "Collections", level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: new RegExp(`^${name}`) })).toHaveCount(0);
+});
