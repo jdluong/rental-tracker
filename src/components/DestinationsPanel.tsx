@@ -54,6 +54,7 @@ export function DestinationsPanel({
   onShow,
   onHidePreview,
   travel,
+  onHoverDestination,
   ref,
 }: {
   destinations: Destination[];
@@ -66,6 +67,8 @@ export function DestinationsPanel({
   /** Stop showing a search result on the map (a saved destination stays). */
   onHidePreview: () => void;
   travel: TravelTimes;
+  /** The destination row under the mouse (UI13), or null when it leaves; touch doesn't hover. */
+  onHoverDestination?: (id: string | null) => void;
   ref?: React.Ref<HTMLElement>;
 }) {
   const headingId = useId();
@@ -145,6 +148,7 @@ export function DestinationsPanel({
                 shown={shownKey === savedKey(d.id)}
                 onShow={onShow}
                 travel={travel}
+                onHover={onHoverDestination}
               />
             ))}
           </ul>
@@ -316,11 +320,13 @@ function DestinationRow({
   shown,
   onShow,
   travel,
+  onHover,
 }: {
   destination: Destination;
   shown: boolean;
   onShow: (place: ShownPlace) => void;
   travel: TravelTimes;
+  onHover?: (id: string | null) => void;
 }) {
   const [renaming, setRenaming] = useState(false);
   const time = travel.stateFor(d);
@@ -377,7 +383,14 @@ function DestinationRow({
 
   const located = d.lat !== null && d.lng !== null;
   return (
-    <li ref={rowRef} className={`flex items-center gap-0.5 pr-2 ${shown ? "bg-blue-50" : ""}`}>
+    <li
+      ref={rowRef}
+      className={`flex items-center gap-0.5 pr-2 ${shown ? "bg-blue-50" : ""}`}
+      onPointerEnter={(e) => {
+        if (e.pointerType === "mouse") onHover?.(d.id);
+      }}
+      onPointerLeave={() => onHover?.(null)}
+    >
       {/* D9: only checked destinations get routes. */}
       <input
         type="checkbox"

@@ -326,7 +326,7 @@ test.describe("D3: hovering routes", () => {
   // Wide enough that both routes' time labels sit clear of the panel.
   test.use({ viewport: { width: 1600, height: 900 } });
 
-  test("D3: pointing at a route or its travel time highlights the route", async ({ page, isMobile }) => {
+  test("D3/UI13: pointing at a route, its travel time or its row highlights the route", async ({ page, isMobile }) => {
     test.skip(isMobile, "phones have no pointer to hover with");
     await collectionWithMap(page);
     await openDestinations(page);
@@ -365,6 +365,15 @@ test.describe("D3: hovering routes", () => {
     await expect(secondLine).toHaveAttribute("aria-current", "true");
     await expect(firstLine).not.toHaveAttribute("aria-current", "true");
     await secondLine.dispatchEvent("mouseout");
+    await expect(secondLine).not.toHaveAttribute("aria-current", "true");
+
+    // UI13: hovering a destination's row in the panel highlights its route too, without pressing it.
+    const secondRow = saved(page).getByRole("listitem").filter({ has: page.getByText(second, { exact: true }) });
+    await secondRow.hover();
+    await expect(secondLine).toHaveAttribute("aria-current", "true");
+    await expect(firstLine).not.toHaveAttribute("aria-current", "true");
+    await expect(secondRow.getByRole("button", { name: new RegExp(`^${second}`) })).toHaveAttribute("aria-pressed", "false");
+    await panel(page).getByRole("heading", { name: "Destinations" }).hover();
     await expect(secondLine).not.toHaveAttribute("aria-current", "true");
   });
 });

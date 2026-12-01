@@ -64,6 +64,8 @@ export function CollectionView({
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
   // UI11: the row under the mouse (desktop), whose pin is highlighted. Touch doesn't hover.
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  // UI13: the destination row under the mouse, whose route is highlighted.
+  const [hoveredDestinationId, setHoveredDestinationId] = useState<string | null>(null);
   const [destinationsOpen, setDestinationsOpen] = useState(false);
   // The destination or search result highlighted on the map (D14). Pressing one in the panel bumps
   // `nonce`, which asks the map to bring it into view if it's off-screen.
@@ -185,8 +187,10 @@ export function CollectionView({
     originUnlocated: selected !== null && origin === null,
     active: destinationsOpen,
   });
-  // D3: each checked route drawn faintly; the destination pressed in the panel highlighted.
+  // D3: each checked route drawn faintly; the destination pressed in the panel highlighted, and the
+  // one whose row the mouse is over (UI13).
   const highlightedKey = highlighted?.key ?? null;
+  const hoveredRouteId = destinationsOpen ? hoveredDestinationId : null;
   const routeLines: MapRoute[] = useMemo(
     () =>
       travel.routes.map((r) => ({
@@ -195,9 +199,9 @@ export function CollectionView({
         direction: r.direction,
         path: decodePolyline(r.route.polyline),
         label: durationText(r.route.durationS),
-        highlighted: highlightedKey === savedKey(r.destinationId),
+        highlighted: highlightedKey === savedKey(r.destinationId) || hoveredRouteId === r.destinationId,
       })),
-    [travel.routes, highlightedKey],
+    [travel.routes, highlightedKey, hoveredRouteId],
   );
 
   // UI9: the floating cards (destinations, and details on desktop) cover part of the map; pins pan
@@ -397,6 +401,7 @@ export function CollectionView({
                 onShow={showPlace}
                 onHidePreview={() => setShownPlace((prev) => (prev?.preview ? null : prev))}
                 travel={travel}
+                onHoverDestination={setHoveredDestinationId}
               />
             ) : (
               <button

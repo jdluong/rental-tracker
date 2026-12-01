@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CollectionView } from "@/components/CollectionView";
 import type { Destination } from "@/lib/destinations";
@@ -312,6 +312,28 @@ describe("D3: routes on the map", () => {
     await user.click(row("Gym"));
     expect(line("Route to Gym")).toHaveAttribute("aria-current", "true");
     expect(line("Route to Work")).not.toHaveAttribute("aria-current");
+  });
+
+  it("UI13: hovering a destination's row highlights its route, until the mouse leaves", async () => {
+    const { user } = await setup();
+    await user.click(await panel().findByRole("button", { name: "Calculate 2 routes" }));
+    await screen.findByRole("img", { name: "Route to Gym" });
+    const gymRow = row("Gym").closest("li")!;
+    await user.hover(gymRow);
+    expect(line("Route to Gym")).toHaveAttribute("aria-current", "true");
+    expect(line("Route to Work")).not.toHaveAttribute("aria-current");
+    // Hovering doesn't press it: the row isn't selected and nothing else changes.
+    expect(row("Gym")).toHaveAttribute("aria-pressed", "false");
+    await user.unhover(gymRow);
+    expect(line("Route to Gym")).not.toHaveAttribute("aria-current");
+  });
+
+  it("UI13: a touch isn't a hover", async () => {
+    const { user } = await setup();
+    await user.click(await panel().findByRole("button", { name: "Calculate 2 routes" }));
+    await screen.findByRole("img", { name: "Route to Gym" });
+    fireEvent.pointerEnter(row("Gym").closest("li")!, { pointerType: "touch" });
+    expect(line("Route to Gym")).not.toHaveAttribute("aria-current");
   });
 
   it("only checked routes for the selected listing show, and none once the panel closes", async () => {
