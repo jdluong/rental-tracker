@@ -47,6 +47,8 @@ export interface CollectionListing extends Listing {
   values: FieldValues;
   notes: string | null;
   isFavorite: boolean;
+  /** Ids of this collection's labels that the listing has (F2). */
+  labelIds: string[];
   addedAt: string;
   /** How many collections this listing is in, including this one. */
   collectionCount: number;

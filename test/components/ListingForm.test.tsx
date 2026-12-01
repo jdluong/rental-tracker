@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ListingForm } from "@/components/ListingForm";
-import { COLLECTION_ID, fields, listing } from "./fixtures";
+import { COLLECTION_ID, fields, labels, listing } from "./fixtures";
 
 const { saveListingAction } = vi.hoisted(() => ({
   saveListingAction: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
@@ -226,5 +226,27 @@ describe("L5: photo in the listing form", () => {
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     expect(submitted().get("photo")).toBeNull();
     expect(submitted().get("removePhoto")).toBeNull();
+  });
+});
+
+describe("F2: labels in the listing form", () => {
+  it("checks the listing's labels and submits the ones checked", async () => {
+    const user = userEvent.setup();
+    const l = listing({ address: "4 Form St", labelIds: ["lb_tour01"] });
+    render(<ListingForm collectionId={COLLECTION_ID} fields={[]} labels={labels} listing={l} />);
+    const group = screen.getByRole("group", { name: "Labels" });
+    expect(within(group).getByRole("checkbox", { name: "Toured" })).toBeChecked();
+    expect(within(group).getByRole("checkbox", { name: "Applied" })).not.toBeChecked();
+
+    await user.click(within(group).getByRole("checkbox", { name: "Toured" }));
+    await user.click(within(group).getByRole("checkbox", { name: "Applied" }));
+    await user.click(within(group).getByRole("checkbox", { name: "Pass" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(submitted().getAll("label")).toEqual(["lb_appl01", "lb_nope01"]);
+  });
+
+  it("has no labels section when the collection has none", () => {
+    render(<ListingForm collectionId={COLLECTION_ID} fields={[]} listing={null} />);
+    expect(screen.queryByRole("group", { name: "Labels" })).not.toBeInTheDocument();
   });
 });

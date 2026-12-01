@@ -1,17 +1,35 @@
 import { parseFieldValue, FieldValueError, type FieldDef, type FieldValues } from "./fields";
+import type { LabelDef } from "./labels";
 import { listingFactsSchema, notesSchema, LISTING_FACT_KEYS, type ListingFacts } from "./listings";
 
 export const fieldInputName = (fieldId: string) => `field:${fieldId}`;
+/** Checkboxes named "label", one per collection label, valued with the label's id. */
+export const LABELS_INPUT = "label";
 
 export type RawListingForm = Record<string, string | string[]>;
 
 export type ListingFormResult =
-  | { ok: true; facts: ListingFacts; values: FieldValues; cleared: string[]; notes: string | null }
+  | {
+      ok: true;
+      facts: ListingFacts;
+      values: FieldValues;
+      cleared: string[];
+      notes: string | null;
+      /** The collection's labels that were checked, in the collection's order. */
+      labelIds: string[];
+    }
   | { ok: false; errors: string[]; raw: RawListingForm };
 
-/** Reads and validates the listing form: built-in facts, the collection's custom fields, and notes. */
-export function parseListingForm(fd: FormData, fields: FieldDef[]): ListingFormResult {
+/**
+ * Reads and validates the listing form: built-in facts, the collection's custom fields, its labels
+ * and notes.
+ */
+export function parseListingForm(fd: FormData, fields: FieldDef[], labels: LabelDef[] = []): ListingFormResult {
   const raw: RawListingForm = {};
+  const checked = new Set(fd.getAll(LABELS_INPUT).map(String));
+  // Ids that aren't this collection's labels (e.g. one deleted meanwhile) are dropped.
+  const labelIds = labels.filter((l) => checked.has(l.id)).map((l) => l.id);
+  raw[LABELS_INPUT] = labelIds;
   for (const key of [...LISTING_FACT_KEYS, "notes"]) raw[key] = String(fd.get(key) ?? "");
   for (const f of fields) {
     const name = fieldInputName(f.id);
@@ -40,5 +58,5 @@ export function parseListingForm(fd: FormData, fields: FieldDef[]): ListingFormR
   if (!notes.success) errors.push("Notes are too long (5,000 characters max)");
 
   if (errors.length || !factsResult.success || !notes.success) return { ok: false, errors, raw };
-  return { ok: true, facts: factsResult.data, values, cleared, notes: notes.data };
+  return { ok: true, facts: factsResult.data, values, cleared, notes: notes.data, labelIds };
 }

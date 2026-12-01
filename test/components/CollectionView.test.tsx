@@ -3,12 +3,14 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CollectionView } from "@/components/CollectionView";
-import { COLLECTION_ID, fields, listing } from "./fixtures";
+import { COLLECTION_ID, fields, labels, listing } from "./fixtures";
 
 const actions = vi.hoisted(() => ({
   setListingUnavailableAction: vi.fn(async () => {}),
   deleteListingAction: vi.fn(async () => {}),
   removeListingFromCollectionAction: vi.fn(async () => {}),
+  setFavoriteAction: vi.fn(async () => {}),
+  setListingLabelAction: vi.fn(async () => {}),
 }));
 vi.mock("@/app/actions", () => actions);
 
@@ -37,19 +39,28 @@ const noPin = listing({ address: "77 Elm St", lat: null, lng: null, price: null 
 
 function renderView(listings = [oak, main, noPin], initialListingId: string | null = null) {
   const utils = render(
-    <CollectionView collectionId={COLLECTION_ID} fields={fields} listings={listings} initialListingId={initialListingId} />,
+    <CollectionView
+      collectionId={COLLECTION_ID}
+      fields={fields}
+      labels={labels}
+      listings={listings}
+      initialListingId={initialListingId}
+    />,
   );
   const list = screen.getByRole("list", { name: "Listings" });
   /** The list row whose title is `text`. */
   const row = (text: string) => within(list).getByText(text).closest("li")!;
-  return { ...utils, list, row };
+  /** The button that opens the row titled `text` (named by its contents, which start with the title). */
+  const openRow = (text: string) =>
+    within(row(text)).getByRole("button", { name: new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) });
+  return { ...utils, list, row, openRow };
 }
 
 describe("V1: list view", () => {
   it("shows every listing in the given order with price and key facts", () => {
     const { list } = renderView();
     const rows = within(list).getAllByRole("listitem");
-    expect(rows.map((r) => within(r).getByRole("button").textContent)).toEqual([
+    expect(rows.map((r) => r.textContent)).toEqual([
       expect.stringContaining("9 Oak Ave"),
       expect.stringContaining("123 Main St"),
       expect.stringContaining("77 Elm St"),
@@ -146,8 +157,8 @@ describe("V3: tap a pin for details", () => {
 describe("V4: list and map share one selection", () => {
   it("opening a row selects its pin, opens its details, and records it in the URL", async () => {
     const user = userEvent.setup();
-    const { row } = renderView();
-    await user.click(within(row("9 Oak Ave")).getByRole("button"));
+    const { row, openRow } = renderView();
+    await user.click(openRow("9 Oak Ave"));
 
     expect(row("9 Oak Ave")).toHaveAttribute("aria-current", "true");
     expect(screen.getByRole("button", { name: "9 Oak Ave", pressed: true })).toBeInTheDocument();
@@ -165,8 +176,8 @@ describe("V4: list and map share one selection", () => {
 
   it("closing details keeps the listing selected", async () => {
     const user = userEvent.setup();
-    const { row } = renderView();
-    await user.click(within(row("9 Oak Ave")).getByRole("button"));
+    const { row, openRow } = renderView();
+    await user.click(openRow("9 Oak Ave"));
     await user.click(screen.getByRole("button", { name: "Close details" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(row("9 Oak Ave")).toHaveAttribute("aria-current", "true");
@@ -201,10 +212,10 @@ describe("L6: listings that are no longer available", () => {
 
   it("stay in the list, marked as no longer available, and still open", async () => {
     const user = userEvent.setup();
-    const { row } = renderView([oak, rented]);
+    const { row, openRow } = renderView([oak, rented]);
     expect(row("4 Rented St")).toHaveTextContent("No longer available");
     expect(row("9 Oak Ave")).not.toHaveTextContent("No longer available");
-    await user.click(within(row("4 Rented St")).getByRole("button"));
+    await user.click(openRow("4 Rented St"));
     expect(screen.getByRole("dialog", { name: "4 Rented St" })).toHaveTextContent("No longer available");
   });
 
@@ -222,8 +233,8 @@ describe("L2: after deleting the open listing", () => {
   it("closes its details, clears the selection and forgets it in the URL", async () => {
     const user = userEvent.setup();
     vi.spyOn(window, "confirm").mockReturnValue(true);
-    const { row, rerender } = renderView([oak, main]);
-    await user.click(within(row("9 Oak Ave")).getByRole("button"));
+    const { openRow, rerender } = renderView([oak, main]);
+    await user.click(openRow("9 Oak Ave"));
     await user.click(screen.getByRole("button", { name: "Delete listing" }));
     expect(actions.deleteListingAction).toHaveBeenCalledWith(oak.id);
 
@@ -244,5 +255,38 @@ describe("L5: photos in the list", () => {
       `/photos/${pictured.id}?v=v2&size=thumb`,
     );
     expect(within(row("9 Oak Ave")).queryByRole("img")).not.toBeInTheDocument();
+  });
+});
+
+describe("H1/H2: favorites in the list and on the map", () => {
+  const fav = listing({ address: "1 Loved St", price: 2000, isFavorite: true });
+  const plain = listing({ address: "2 Plain St", price: 2100 });
+
+  it("each row has a heart, filled for favorites", () => {
+    const { row } = renderView([fav, plain]);
+    expect(within(row("1 Loved St")).getByRole("button", { name: "Favorite 1 Loved St" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(row("2 Plain St")).getByRole("button", { name: "Favorite 2 Plain St" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("tapping a row's heart favorites it without opening the listing", async () => {
+    const user = userEvent.setup();
+    const { row } = renderView([fav, plain]);
+    await user.click(within(row("2 Plain St")).getByRole("button", { name: "Favorite 2 Plain St" }));
+    expect(actions.setFavoriteAction).toHaveBeenCalledWith(COLLECTION_ID, plain.id, true);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("a favorite's pin shows a heart; others don't", () => {
+    renderView([fav, plain]);
+    expect(screen.getByRole("button", { name: "1 Loved St", pressed: false })).toHaveTextContent("♥ $2k");
+    expect(screen.getByRole("button", { name: "2 Plain St", pressed: false })).not.toHaveTextContent("♥");
+  });
+});
+
+describe("F2: labels in the list", () => {
+  it("shows a listing's labels in the collection's order", () => {
+    const { row } = renderView([listing({ address: "3 Tagged St", labelIds: ["lb_nope01", "lb_tour01", "lb_gone01"] })]);
+    const chips = within(row("3 Tagged St")).getByRole("list", { name: "Labels" });
+    expect(within(chips).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Toured", "Pass"]);
   });
 });

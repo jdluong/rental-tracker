@@ -25,7 +25,7 @@ async function EditListing({ params }: PageProps<"/c/[id]/l/[listingId]/edit">) 
   return (
     <>
       <h1 className="mb-6 text-xl font-semibold text-slate-900">Edit {listingDisplayTitle(listing)}</h1>
-      <ListingForm collectionId={id} fields={collection.fields} listing={listing} />
+      <ListingForm collectionId={id} fields={collection.fields} labels={collection.labels} listing={listing} />
     </>
   );
 }

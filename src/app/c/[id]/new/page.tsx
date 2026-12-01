@@ -25,7 +25,7 @@ async function NewListing({ params }: PageProps<"/c/[id]/new">) {
       <h1 className="mb-6 text-xl font-semibold text-slate-900">
         Add listing <span className="font-normal text-slate-500">to {collection.name}</span>
       </h1>
-      <ListingForm collectionId={id} fields={collection.fields} listing={null} />
+      <ListingForm collectionId={id} fields={collection.fields} labels={collection.labels} listing={null} />
     </>
   );
 }

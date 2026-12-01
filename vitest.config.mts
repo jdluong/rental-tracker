@@ -8,7 +8,12 @@ const alias = {
 };
 
 /** Tests that touch the database. They run on both drivers. */
-const databaseTests = ["test/repo.test.ts", "test/photos.test.ts"];
+const databaseTests = [
+  "test/repo.test.ts",
+  "test/photos.test.ts",
+  "test/favorites.test.ts",
+  "test/labels.test.ts",
+];
 
 export default defineConfig({
   resolve: { alias },

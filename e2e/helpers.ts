@@ -37,7 +37,7 @@ export async function createCollection(page: Page, name = uniqueName("Search")) 
 }
 
 export async function openFieldSettings(page: Page) {
-  await page.getByRole("link", { name: "Fields" }).click();
+  await page.getByRole("link", { name: "Fields & labels" }).click();
   await expect(page.getByRole("heading", { name: "Collection settings" })).toBeVisible();
 }
 
@@ -77,6 +77,8 @@ export interface ListingInput {
   fields?: Record<string, string | string[]>;
   /** Place the map pin by tapping the location map. */
   pin?: boolean;
+  /** Labels to check, by name. */
+  labels?: string[];
 }
 
 /** Fills the listing form with whatever is given; leaves the rest as it is. */
@@ -118,6 +120,10 @@ export async function fillListingForm(page: Page, l: ListingInput) {
     if (tag === "SELECT") await input.selectOption(value);
     else await input.fill(value);
   }
+  if (l.labels) {
+    const group = visible(page.getByRole("group", { name: "Labels" }));
+    for (const name of l.labels) await group.getByRole("checkbox", { name, exact: true }).check();
+  }
 }
 
 /** Adds a listing from the collection page and returns its open details panel. */
@@ -146,6 +152,12 @@ export const listRow = (page: Page, title: string) =>
     .getByRole("list", { name: "Listings" })
     .getByRole("listitem")
     .filter({ has: page.getByText(title, { exact: true }) });
+
+/** Opens a listing from its row in the list (the row's main button; the other one is its heart). */
+export async function openListing(page: Page, title: string) {
+  const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  await listRow(page, title).getByRole("button", { name: new RegExp(`^${escaped}`) }).click();
+}
 
 export const listRows = (page: Page) => page.getByRole("list", { name: "Listings" }).getByRole("listitem");
 

@@ -9,6 +9,7 @@ import {
   type FieldValue,
   type FieldValues,
 } from "@/lib/fields";
+import { labelDefsSchema, newLabelId, type LabelDef, type LabelInput } from "@/lib/labels";
 import type { CollectionListing, ListingFacts, PropertyType } from "@/lib/listings";
 import type { PhotoUpload } from "@/lib/photos";
 
@@ -22,6 +23,7 @@ export interface Collection {
   id: string;
   name: string;
   fields: FieldDef[];
+  labels: LabelDef[];
 }
 
 export class NotFoundError extends Error {}
@@ -44,17 +46,22 @@ export async function listCollections(db: Queryable): Promise<CollectionSummary[
   return rows.map((r) => ({ id: r.id, name: r.name, listingCount: r.listing_count }));
 }
 
-function toCollection(r: { id: string; name: string; fields: unknown }): Collection {
-  const parsed = fieldDefsSchema.safeParse(r.fields);
-  return { id: r.id, name: r.name, fields: parsed.success ? parsed.data : [] };
+type CollectionRow = { id: string; name: string; fields: unknown; labels?: unknown };
+
+function toCollection(r: CollectionRow): Collection {
+  const fields = fieldDefsSchema.safeParse(r.fields);
+  const labels = labelDefsSchema.safeParse(r.labels ?? []);
+  return {
+    id: r.id,
+    name: r.name,
+    fields: fields.success ? fields.data : [],
+    labels: labels.success ? labels.data : [],
+  };
 }
 
 export async function getCollection(db: Queryable, id: string): Promise<Collection | null> {
   if (!isUuid(id)) return null;
-  const [row] = await db.query<{ id: string; name: string; fields: unknown }>(
-    "select id, name, fields from collections where id = $1",
-    [id],
-  );
+  const [row] = await db.query<CollectionRow>("select id, name, fields, labels from collections where id = $1", [id]);
   return row ? toCollection(row) : null;
 }
 
@@ -230,21 +237,24 @@ interface ListingRow {
   values: FieldValues;
   notes: string | null;
   is_favorite: boolean;
+  label_ids: unknown;
   unavailable: boolean;
   collection_count: number;
   photo_version: string | null;
   added_at: string;
 }
 
-const LISTING_SELECT = `
-  select l.id, cl.collection_id, l.title, l.address, l.unit, l.lat, l.lng, l.price, l.beds, l.baths, l.sqft,
+/** Selects listings as seen in a collection (`cl`), with any `extra` columns. */
+const listingSelect = (extra = "") => `
+  select ${extra} l.id, cl.collection_id, l.title, l.address, l.unit, l.lat, l.lng, l.price, l.beds, l.baths, l.sqft,
          l.property_type, to_char(l.available_date, 'YYYY-MM-DD') as available_date, l.url, l.description, l.unavailable,
          ${iso("l.created_at")} as created_at, ${iso("l.updated_at")} as updated_at,
-         cl."values", cl.notes, cl.is_favorite, ${iso("cl.added_at")} as added_at,
+         cl."values", cl.notes, cl.is_favorite, cl.label_ids, ${iso("cl.added_at")} as added_at,
          (select count(*)::int from collection_listings other where other.listing_id = l.id) as collection_count,
          (select ${iso("p.updated_at")} from listing_photos p where p.listing_id = l.id) as photo_version
     from collection_listings cl
     join listings l on l.id = cl.listing_id`;
+const LISTING_SELECT = listingSelect();
 
 function toCollectionListing(r: ListingRow): CollectionListing {
   return {
@@ -268,6 +278,7 @@ function toCollectionListing(r: ListingRow): CollectionListing {
     values: r.values && typeof r.values === "object" ? r.values : {},
     notes: r.notes,
     isFavorite: r.is_favorite,
+    labelIds: Array.isArray(r.label_ids) ? r.label_ids.filter((x): x is string => typeof x === "string") : [],
     unavailable: r.unavailable,
     collectionCount: Number(r.collection_count),
     photoVersion: r.photo_version,
@@ -326,6 +337,7 @@ export function createListingInCollection(
   facts: ListingFacts,
   values: FieldValues,
   notes: string | null,
+  labelIds: string[] = [],
 ): Promise<string> {
   return db.transaction(async (tx) => {
     const [listing] = await tx.query<{ id: string }>(
@@ -336,8 +348,9 @@ export function createListingInCollection(
       factParams(facts),
     );
     await tx.query(
-      `insert into collection_listings (collection_id, listing_id, "values", notes) values ($1, $2, $3::text::jsonb, $4)`,
-      [collectionId, listing.id, JSON.stringify(values), notes],
+      `insert into collection_listings (collection_id, listing_id, "values", notes, label_ids)
+       values ($1, $2, $3::text::jsonb, $4, $5::text::jsonb)`,
+      [collectionId, listing.id, JSON.stringify(values), notes, JSON.stringify(labelIds)],
     );
     return listing.id;
   });
@@ -356,6 +369,8 @@ export function updateListingInCollection(
   values: FieldValues,
   cleared: string[],
   notes: string | null,
+  /** The listing's labels in this collection; left as they are when omitted. */
+  labelIds?: string[],
 ): Promise<void> {
   return db.transaction(async (tx) => {
     const updated = await tx.query(
@@ -370,9 +385,16 @@ export function updateListingInCollection(
       `update collection_listings
           set "values" = ("values" || $3::text::jsonb)
                          - coalesce((select array_agg(k) from jsonb_array_elements_text($4::text::jsonb) k), '{}'::text[]),
-              notes = $5, updated_at = now()
+              notes = $5, label_ids = coalesce($6::text::jsonb, label_ids), updated_at = now()
         where collection_id = $1 and listing_id = $2 returning listing_id`,
-      [collectionId, listingId, JSON.stringify(values), JSON.stringify(cleared), notes],
+      [
+        collectionId,
+        listingId,
+        JSON.stringify(values),
+        JSON.stringify(cleared),
+        notes,
+        labelIds === undefined ? null : JSON.stringify(labelIds),
+      ],
     );
     if (member.length === 0) throw new NotFoundError("Listing is not in this collection");
   });
@@ -405,6 +427,171 @@ export async function removeListingFromCollection(db: Queryable, collectionId: s
     [collectionId, listingId],
   );
   if (rows.length === 0) throw new NotFoundError("Listing is not in this collection");
+}
+
+// ---------- favorites (H1) ----------
+
+/** Hearts (or un-hearts) a listing in one collection. */
+export async function setFavorite(db: Queryable, collectionId: string, listingId: string, favorite: boolean): Promise<void> {
+  if (!isUuid(collectionId) || !isUuid(listingId)) throw new NotFoundError("Listing is not in this collection");
+  const rows = await db.query(
+    `update collection_listings set is_favorite = $3, updated_at = now()
+      where collection_id = $1 and listing_id = $2 returning listing_id`,
+    [collectionId, listingId, favorite],
+  );
+  if (rows.length === 0) throw new NotFoundError("Listing is not in this collection");
+}
+
+/** A listing favorited in one or more collections, as shown in the overall Favorites view. */
+export interface FavoriteListing {
+  /** The listing as seen in the first collection it's favorited in. */
+  listing: CollectionListing;
+  /** Every collection it's favorited in. */
+  collections: { id: string; name: string }[];
+}
+
+/** Every listing favorited in any collection, each once; unavailable ones last. */
+export async function listFavorites(db: Queryable): Promise<FavoriteListing[]> {
+  const rows = await db.query<ListingRow & { collection_name: string }>(
+    `${listingSelect("c.name as collection_name,")}
+       join collections c on c.id = cl.collection_id
+      where cl.is_favorite
+      order by l.unavailable, l.created_at desc, l.id, c.name`,
+  );
+  const byListing = new Map<string, FavoriteListing>();
+  for (const r of rows) {
+    const entry = byListing.get(r.id) ?? { listing: toCollectionListing(r), collections: [] };
+    entry.collections.push({ id: r.collection_id, name: r.collection_name });
+    byListing.set(r.id, entry);
+  }
+  return [...byListing.values()];
+}
+
+/** How many different listings are favorited anywhere. */
+export async function countFavorites(db: Queryable): Promise<number> {
+  const [row] = await db.query<{ n: number }>(
+    "select count(distinct listing_id)::int as n from collection_listings where is_favorite",
+  );
+  return Number(row.n);
+}
+
+// ---------- labels (F2) ----------
+
+/** Read-modify-write of a collection's labels, locked against concurrent edits. */
+async function withLabels(
+  db: Db,
+  collectionId: string,
+  fn: (labels: LabelDef[], tx: Queryable) => Promise<LabelDef[]>,
+): Promise<LabelDef[]> {
+  if (!isUuid(collectionId)) throw new NotFoundError("Collection not found");
+  return db.transaction(async (tx) => {
+    const [row] = await tx.query<CollectionRow>(
+      "select id, name, fields, labels from collections where id = $1 for update",
+      [collectionId],
+    );
+    if (!row) throw new NotFoundError("Collection not found");
+    const next = labelDefsSchema.parse(await fn(toCollection(row).labels, tx));
+    await tx.query("update collections set labels = $2::text::jsonb, updated_at = now() where id = $1", [
+      collectionId,
+      JSON.stringify(next),
+    ]);
+    return next;
+  });
+}
+
+export class DuplicateLabelError extends Error {}
+
+function assertUniqueName(labels: LabelDef[], name: string, exceptId?: string) {
+  if (labels.some((l) => l.id !== exceptId && l.name.toLowerCase() === name.toLowerCase()))
+    throw new DuplicateLabelError(`A label named "${name}" already exists`);
+}
+
+export function addLabel(db: Db, collectionId: string, input: LabelInput): Promise<LabelDef[]> {
+  return withLabels(db, collectionId, async (labels) => {
+    assertUniqueName(labels, input.name);
+    return [...labels, { id: newLabelId(labels.map((l) => l.id)), name: input.name, color: input.color }];
+  });
+}
+
+/** Renames or recolors a label. Listings keep it: they refer to its id. */
+export function updateLabel(db: Db, collectionId: string, labelId: string, input: LabelInput): Promise<LabelDef[]> {
+  return withLabels(db, collectionId, async (labels) => {
+    if (!labels.some((l) => l.id === labelId)) throw new NotFoundError("Label not found");
+    assertUniqueName(labels, input.name, labelId);
+    return labels.map((l) => (l.id === labelId ? { ...l, name: input.name, color: input.color } : l));
+  });
+}
+
+export function moveLabel(db: Db, collectionId: string, labelId: string, delta: -1 | 1): Promise<LabelDef[]> {
+  return withLabels(db, collectionId, async (labels) => {
+    const i = labels.findIndex((l) => l.id === labelId);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= labels.length) return labels;
+    const out = [...labels];
+    [out[i], out[j]] = [out[j], out[i]];
+    return out;
+  });
+}
+
+/** Deletes a label and takes it off every listing in this collection. */
+export function deleteLabel(db: Db, collectionId: string, labelId: string): Promise<LabelDef[]> {
+  return withLabels(db, collectionId, async (labels, tx) => {
+    await tx.query("update collection_listings set label_ids = label_ids - $2::text where collection_id = $1", [
+      collectionId,
+      labelId,
+    ]);
+    return labels.filter((l) => l.id !== labelId);
+  });
+}
+
+/** Puts a label on a listing, or takes it off. Other labels are untouched. */
+export async function setListingLabel(
+  db: Queryable,
+  collectionId: string,
+  listingId: string,
+  labelId: string,
+  on: boolean,
+): Promise<void> {
+  const collection = await getCollection(db, collectionId);
+  if (!collection?.labels.some((l) => l.id === labelId)) throw new NotFoundError("Label not found");
+  if (!isUuid(listingId)) throw new NotFoundError("Listing is not in this collection");
+  const rows = await db.query(
+    `update collection_listings
+        set label_ids = case
+              when not $4 then label_ids - $3::text
+              when label_ids ? $3::text then label_ids
+              else label_ids || jsonb_build_array($3::text)
+            end,
+            updated_at = now()
+      where collection_id = $1 and listing_id = $2 returning listing_id`,
+    [collectionId, listingId, labelId, on],
+  );
+  if (rows.length === 0) throw new NotFoundError("Listing is not in this collection");
+}
+
+/**
+ * Labels used in other collections, offered as suggestions when adding a label.
+ * Picking one copies its name and color; nothing stays linked.
+ */
+export async function listLabelSuggestions(
+  db: Queryable,
+  excludeCollectionId: string,
+): Promise<Pick<LabelDef, "name" | "color">[]> {
+  const rows = await db.query<{ labels: unknown }>(
+    "select labels from collections where id <> $1 order by updated_at desc",
+    [isUuid(excludeCollectionId) ? excludeCollectionId : "00000000-0000-0000-0000-000000000000"],
+  );
+  const seen = new Set<string>();
+  const out: Pick<LabelDef, "name" | "color">[] = [];
+  for (const r of rows) {
+    for (const l of toCollection({ id: "", name: "", fields: [], labels: r.labels }).labels) {
+      const key = l.name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ name: l.name, color: l.color });
+    }
+  }
+  return out;
 }
 
 // ---------- photos (L5) ----------

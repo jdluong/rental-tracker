@@ -11,7 +11,7 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { useEffect, useRef, useState } from "react";
 import { DEFAULT_CENTER, DEFAULT_ZOOM } from "@/lib/config";
-import { pinClassName, type LatLng, type ListingsMapProps, type LocationPickerProps } from "./types";
+import { pinClassName, pinText, type LatLng, type MapPoint, type ListingsMapProps, type LocationPickerProps } from "./types";
 
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -21,11 +21,12 @@ const escapeHtml = (s: string) =>
  * tests) find pins the way people do. Leaflet's own wrapper element has no size, so it stays out of
  * the accessibility tree (`keyboard: false` on the marker).
  */
-function pinIcon(label: string, title: string, selected: boolean, id: string, muted = false) {
-  const tooltip = muted ? `${title} (no longer available)` : title;
+function pinIcon(p: MapPoint, selected: boolean) {
+  const { title, id, muted, favorite } = p;
+  const tooltip = [title, favorite && "favorite", muted && "no longer available"].filter(Boolean).join(" · ");
   return L.divIcon({
     className: "",
-    html: `<span role="button" tabindex="0" aria-label="${escapeHtml(title)}" title="${escapeHtml(tooltip)}" aria-pressed="${selected}" class="${pinClassName(selected, muted)} inline-block -translate-x-1/2 -translate-y-1/2" data-testid="map-pin" data-pin-id="${escapeHtml(id)}">${escapeHtml(label)}</span>`,
+    html: `<span role="button" tabindex="0" aria-label="${escapeHtml(title)}" title="${escapeHtml(tooltip)}" aria-pressed="${selected}" class="${pinClassName(selected, muted, favorite)} inline-block -translate-x-1/2 -translate-y-1/2" data-testid="map-pin" data-pin-id="${escapeHtml(id)}">${escapeHtml(pinText(p))}</span>`,
     iconSize: [0, 0],
   });
 }
@@ -99,7 +100,7 @@ export function OsmListingsMap({ points, selectedId, onSelect }: ListingsMapProp
     for (const p of points) {
       const selected = p.id === selectedId;
       const marker = L.marker(p, {
-        icon: pinIcon(p.label, p.title, selected, p.id, p.muted),
+        icon: pinIcon(p, selected),
         zIndexOffset: selected ? 1000 : 0,
         keyboard: false,
       })

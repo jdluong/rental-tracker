@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ListingDetail } from "@/components/ListingDetail";
-import { COLLECTION_ID, fields, listing } from "./fixtures";
+import { COLLECTION_ID, fields, labels, listing } from "./fixtures";
 
 const actions = vi.hoisted(() => ({
   setListingUnavailableAction: vi.fn(async () => {}),
@@ -11,6 +11,8 @@ const actions = vi.hoisted(() => ({
   removeListingFromCollectionAction: vi.fn(async () => {}),
   setListingPhotoAction: vi.fn<(...args: unknown[]) => Promise<string | undefined>>(async () => undefined),
   removeListingPhotoAction: vi.fn(async () => {}),
+  setFavoriteAction: vi.fn(async () => {}),
+  setListingLabelAction: vi.fn(async () => {}),
 }));
 // Real compression needs a real browser (canvas); a stand-in returns a fixed result.
 const compressed = vi.hoisted(() => ({
@@ -60,9 +62,16 @@ const full = listing({
   },
 });
 
-function renderDetail(l = full, onClose = vi.fn(), onRemoved = vi.fn()) {
+function renderDetail(l = full, onClose = vi.fn(), onRemoved = vi.fn(), withLabels = labels) {
   render(
-    <ListingDetail listing={l} fields={fields} collectionId={COLLECTION_ID} onClose={onClose} onRemoved={onRemoved} />,
+    <ListingDetail
+      listing={l}
+      fields={fields}
+      labels={withLabels}
+      collectionId={COLLECTION_ID}
+      onClose={onClose}
+      onRemoved={onRemoved}
+    />,
   );
   return { panel: screen.getByRole("dialog"), onClose, onRemoved };
 }
@@ -252,5 +261,58 @@ describe("L5: the listing's photo in details", () => {
     const { panel } = renderDetail(l);
     await user.click(within(panel).getByRole("button", { name: "Remove photo" }));
     await vi.waitFor(() => expect(actions.removeListingPhotoAction).toHaveBeenCalledWith(l.id));
+  });
+});
+
+describe("H1/H2: favorite from the details", () => {
+  it("shows an empty heart and favorites the listing in this collection", async () => {
+    const user = userEvent.setup();
+    const l = listing({ address: "5 Heart St" });
+    renderDetail(l);
+    const heart = screen.getByRole("button", { name: "Favorite 5 Heart St" });
+    expect(heart).toHaveAttribute("aria-pressed", "false");
+    expect(heart).toHaveTextContent("♡");
+    await user.click(heart);
+    expect(actions.setFavoriteAction).toHaveBeenCalledWith(COLLECTION_ID, l.id, true);
+  });
+
+  it("shows a filled heart for a favorite, and un-favorites it", async () => {
+    const user = userEvent.setup();
+    const l = listing({ address: "6 Heart St", isFavorite: true });
+    renderDetail(l);
+    const heart = screen.getByRole("button", { name: "Favorite 6 Heart St" });
+    expect(heart).toHaveAttribute("aria-pressed", "true");
+    expect(heart).toHaveTextContent("♥");
+    await user.click(heart);
+    expect(actions.setFavoriteAction).toHaveBeenCalledWith(COLLECTION_ID, l.id, false);
+  });
+});
+
+describe("F2: labels in the details", () => {
+  it("shows every label as a toggle, pressed for the listing's labels", () => {
+    renderDetail(listing({ labelIds: ["lb_appl01"] }));
+    const group = screen.getByRole("group", { name: "Labels" });
+    expect(within(group).getAllByRole("button").map((b) => [b.textContent?.replace(/^[✓+] /, ""), b.getAttribute("aria-pressed")])).toEqual([
+      ["Toured", "false"],
+      ["Applied", "true"],
+      ["Pass", "false"],
+    ]);
+  });
+
+  it("puts a label on, or takes one off, with one tap", async () => {
+    const user = userEvent.setup();
+    const l = listing({ labelIds: ["lb_appl01"] });
+    renderDetail(l);
+    const group = screen.getByRole("group", { name: "Labels" });
+    await user.click(within(group).getByRole("button", { name: "Toured" }));
+    expect(actions.setListingLabelAction).toHaveBeenLastCalledWith(COLLECTION_ID, l.id, "lb_tour01", true);
+    await user.click(within(group).getByRole("button", { name: "Applied" }));
+    expect(actions.setListingLabelAction).toHaveBeenLastCalledWith(COLLECTION_ID, l.id, "lb_appl01", false);
+  });
+
+  it("points to settings when the collection has no labels yet", () => {
+    renderDetail(listing(), vi.fn(), vi.fn(), []);
+    expect(screen.queryByRole("group", { name: "Labels" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Create labels" })).toHaveAttribute("href", `/c/${COLLECTION_ID}/settings`);
   });
 });

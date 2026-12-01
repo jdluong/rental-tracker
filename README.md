@@ -14,9 +14,9 @@ Requirement status is tracked in the spec, where each P0 item has an ID and a ma
 
 | Status | P0 requirements |
 | --- | --- |
-| ✅ Done | L1–L6 listings: add, edit, delete, notes, one link, photos (paste or upload), no longer available · F1 custom fields · V1–V4 list, map, pin details, synced selection |
+| ✅ Done | L1–L6 listings: add, edit, delete, notes, one link, photos (paste or upload), no longer available · F1 custom fields · F2 labels · H1–H2 favorites (hearts, overall Favorites view) · V1–V4 list, map, pin details, synced selection |
 | ◐ Partly | C1 collections (no delete yet) · A1 access (shared password until sign-in) |
-| ⬜ Not started | C2 add to another collection · F2 labels · H1–H2 favorites · S1 filter/sort · S2 search |
+| ⬜ Not started | C2 add to another collection · S1 filter/sort · S2 search |
 
 The Google Maps path is untested until a key exists.
 
@@ -54,8 +54,10 @@ npm run test:e2e   # builds, then drives the app in Chromium (desktop and phone 
 - **Model** (see the spec's Data model section):
   - `listings` — built-in facts about a place, shared by every collection. `lat`/`lng` are optional:
     a listing without a pin shows in the list only.
-  - `collections.fields` — the collection's own field definitions (JSON), each with a stable id.
-  - `collection_listings` — membership + per-collection `values` (JSON keyed by field id) and notes.
+  - `collections.fields` / `labels` — the collection's own field and label definitions (JSON), each
+    with a stable id.
+  - `collection_listings` — membership + per-collection `values` (JSON keyed by field id), notes,
+    labels and the heart (`is_favorite`).
 - **Maps:** `src/components/map/` — one entry point; Google Maps with a browser key, else
   Leaflet/OpenStreetMap. Both implement the same `ListingsMap` and `LocationPicker`.
 - **Mutations:** server actions in `src/app/actions.ts`, validated with Zod.

@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from "react";
 import { AdvancedMarker, Map, useMap, type MapMouseEvent } from "@vis.gl/react-google-maps";
 import { DEFAULT_CENTER, DEFAULT_ZOOM, GOOGLE_MAP_ID } from "@/lib/config";
-import { pinClassName, type LatLng, type ListingsMapProps, type LocationPickerProps } from "./types";
+import { pinClassName, pinText, type LatLng, type ListingsMapProps, type LocationPickerProps } from "./types";
 
 const mapUi = {
   mapId: GOOGLE_MAP_ID,
@@ -60,8 +60,8 @@ export function GoogleListingsMap({ points, selectedId, onSelect }: ListingsMapP
           zIndex={p.id === selectedId ? 1000 : undefined}
           onClick={() => onSelect(p.id)}
         >
-          <span className={pinClassName(p.id === selectedId, p.muted)} data-testid="map-pin" data-pin-id={p.id}>
-            {p.label}
+          <span className={pinClassName(p.id === selectedId, p.muted, p.favorite)} data-testid="map-pin" data-pin-id={p.id}>
+            {pinText(p)}
           </span>
         </AdvancedMarker>
       ))}

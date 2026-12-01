@@ -8,6 +8,7 @@ import {
   expect,
   fieldRow,
   listRow,
+  openListing,
   openFieldSettings,
   showList,
   test,
@@ -94,7 +95,7 @@ test("F1: rename, hide, reorder and delete fields; listings follow", async ({ pa
   await expect(row).not.toContainText("In-unit laundry");
   await expect(row).not.toContainText("garage");
 
-  await row.getByRole("button").click();
+  await openListing(page, "123 Main St");
   await expect(details(page).getByRole("term")).toHaveText(["Commute (min)"]);
 });
 

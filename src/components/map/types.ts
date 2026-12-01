@@ -11,6 +11,8 @@ export interface MapPoint extends LatLng {
   title: string;
   /** Drawn faded, e.g. a listing that's no longer available. */
   muted?: boolean;
+  /** A favorite (H2): the pin shows a heart. */
+  favorite?: boolean;
 }
 
 export interface ListingsMapProps {
@@ -31,14 +33,21 @@ export function pinLabel(price: number | null): string {
   return `$${price}`;
 }
 
+/** The pin's visible text: its label, after a heart for a favorite (H2). */
+export function pinText(p: Pick<MapPoint, "label" | "favorite">): string {
+  return p.favorite ? `♥ ${p.label}` : p.label;
+}
+
 /** Pin styling shared by both map providers. */
-export function pinClassName(selected: boolean, muted = false): string {
+export function pinClassName(selected: boolean, muted = false, favorite = false): string {
   return [
     "pointer-events-auto select-none whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold shadow",
     "transition-transform",
     selected
       ? "z-10 scale-110 border-slate-900 bg-slate-900 text-white"
-      : "border-slate-300 bg-white text-slate-900 hover:border-slate-500",
+      : favorite
+        ? "border-rose-400 bg-rose-50 text-rose-800 hover:border-rose-600"
+        : "border-slate-300 bg-white text-slate-900 hover:border-slate-500",
     muted && !selected ? "line-through opacity-50" : "",
   ].join(" ");
 }

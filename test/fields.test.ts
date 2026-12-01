@@ -109,6 +109,17 @@ describe("L1/L2: listing form validation", () => {
     expect(r.ok && r.values).toEqual({ f_pets01: ["cats", "dogs"] });
   });
 
+  it("F2: keeps the checked labels that belong to the collection, in the collection's order", () => {
+    const labels = [
+      { id: "lb_tour01", name: "Toured", color: "green" as const },
+      { id: "lb_appl01", name: "Applied", color: "blue" as const },
+    ];
+    const r = parseListingForm(form({ label: ["lb_appl01", "lb_gone01", "lb_tour01"] }), [], labels);
+    expect(r.ok && r.labelIds).toEqual(["lb_tour01", "lb_appl01"]);
+    const none = parseListingForm(form({}), [], labels);
+    expect(none.ok && none.labelIds).toEqual([]);
+  });
+
   it("limits notes to 5,000 characters", () => {
     expect(parseListingForm(form({ notes: "x".repeat(5000) }), []).ok).toBe(true);
     const r = parseListingForm(form({ notes: "x".repeat(5001) }), []);

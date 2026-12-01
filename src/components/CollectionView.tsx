@@ -2,9 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatFieldValue, type FieldDef } from "@/lib/fields";
+import type { LabelDef } from "@/lib/labels";
 import { factsSummary, priceText } from "@/lib/format";
 import { listingDisplayTitle, type CollectionListing } from "@/lib/listings";
 import { photoUrl } from "@/lib/photos";
+import { FavoriteButton } from "./FavoriteButton";
+import { LabelChips } from "./Labels";
 import { ListingDetail } from "./ListingDetail";
 import { ListingsMap, pinLabel, type MapPoint } from "./map";
 import { ButtonLink, buttonClass } from "./ui";
@@ -31,11 +34,13 @@ function syncUrl(listingId: string | null) {
 export function CollectionView({
   collectionId,
   fields,
+  labels = [],
   listings,
   initialListingId,
 }: {
   collectionId: string;
   fields: FieldDef[];
+  labels?: LabelDef[];
   listings: CollectionListing[];
   initialListingId: string | null;
 }) {
@@ -71,6 +76,7 @@ export function CollectionView({
                 label: pinLabel(l.price),
                 title: listingDisplayTitle(l),
                 muted: l.unavailable,
+                favorite: l.isFavorite,
               },
             ]
           : [],
@@ -145,13 +151,13 @@ export function CollectionView({
                   if (el) rowRefs.current.set(l.id, el);
                   else rowRefs.current.delete(l.id);
                 }}
-                className={isSelected ? "bg-slate-100" : "hover:bg-slate-50"}
+                className={`flex items-start ${isSelected ? "bg-slate-100" : "hover:bg-slate-50"}`}
                 data-listing-id={l.id}
                 aria-current={isSelected ? "true" : undefined}
               >
                 <button
                   type="button"
-                  className="flex w-full items-start gap-3 px-4 py-3 text-left"
+                  className="flex min-w-0 flex-1 items-start gap-3 py-3 pl-4 text-left"
                   onClick={() => select(l.id, { openDetail: true })}
                 >
                   {l.photoVersion && (
@@ -183,6 +189,11 @@ export function CollectionView({
                     {factsSummary(l) || l.address}
                     {l.lat === null && <span className="ml-2 text-xs text-slate-400">· not on map</span>}
                   </div>
+                  {l.labelIds.length > 0 && (
+                    <div className="mt-1.5">
+                      <LabelChips labels={labels} labelIds={l.labelIds} />
+                    </div>
+                  )}
                   {chips.length > 0 && (
                     <div className="mt-1.5 flex flex-wrap gap-1">
                       {chips.map(({ f, v }) => (
@@ -194,6 +205,14 @@ export function CollectionView({
                   )}
                   </div>
                 </button>
+                {/* Beside the row's button, not inside it: a button can't hold another. */}
+                <FavoriteButton
+                  collectionId={collectionId}
+                  listingId={l.id}
+                  title={listingDisplayTitle(l)}
+                  isFavorite={l.isFavorite}
+                  className="mx-1 mt-2"
+                />
               </li>
             );
           })}
@@ -231,6 +250,7 @@ export function CollectionView({
           <ListingDetail
             listing={selected}
             fields={fields}
+            labels={labels}
             collectionId={collectionId}
             onClose={() => setDetailOpen(false)}
             onRemoved={() => select(null)}

@@ -3,9 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getDb } from "@/db/client";
-import { getCollection, listFieldSuggestions } from "@/db/repo";
+import { getCollection, listFieldSuggestions, listLabelSuggestions } from "@/db/repo";
 import { RenameCollectionForm } from "@/components/CollectionForms";
 import { FieldsManager } from "@/components/FieldsManager";
+import { LabelsManager } from "@/components/LabelsManager";
 
 export default function SettingsPage(props: PageProps<"/c/[id]/settings">) {
   return (
@@ -23,7 +24,10 @@ async function Settings({ params }: PageProps<"/c/[id]/settings">) {
   const db = await getDb();
   const collection = await getCollection(db, id);
   if (!collection) notFound();
-  const suggestions = await listFieldSuggestions(db, id);
+  const [suggestions, labelSuggestions] = await Promise.all([
+    listFieldSuggestions(db, id),
+    listLabelSuggestions(db, id),
+  ]);
   return (
     <div className="space-y-8">
       <div>
@@ -34,6 +38,7 @@ async function Settings({ params }: PageProps<"/c/[id]/settings">) {
       </div>
       <RenameCollectionForm collectionId={id} name={collection.name} />
       <FieldsManager collectionId={id} fields={collection.fields} suggestions={suggestions} />
+      <LabelsManager collectionId={id} labels={collection.labels} suggestions={labelSuggestions} />
     </div>
   );
 }

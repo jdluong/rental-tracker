@@ -8,6 +8,7 @@ import {
   expect,
   fillListingForm,
   listRow,
+  openListing,
   listRows,
   openFieldSettings,
   showList,
@@ -127,7 +128,7 @@ test("L6: mark a listing as no longer available, then available again", async ({
   await expect(listRow(page, "2 Rented St")).toContainText("No longer available");
 
   // It still opens like any listing, and can be marked available again.
-  await listRow(page, "2 Rented St").getByRole("button").click();
+  await openListing(page, "2 Rented St");
   await details(page).getByRole("button", { name: "Mark as available again" }).click();
   await expect(details(page, "2 Rented St")).not.toContainText("No longer available");
   await closeDetails(page);

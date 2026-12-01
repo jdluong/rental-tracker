@@ -28,7 +28,7 @@ async function Collection({ params, searchParams }: PageProps<"/c/[id]">) {
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-2">
         <h1 className="mr-auto truncate text-lg font-semibold text-slate-900">{collection.name}</h1>
         <ButtonLink href={`/c/${id}/settings`} variant="ghost">
-          Fields
+          Fields & labels
         </ButtonLink>
         <ButtonLink href={`/c/${id}/new`} variant="primary">
           + Add listing
@@ -37,6 +37,7 @@ async function Collection({ params, searchParams }: PageProps<"/c/[id]">) {
       <CollectionView
         collectionId={id}
         fields={collection.fields}
+        labels={collection.labels}
         listings={listings}
         initialListingId={typeof listing === "string" ? listing : null}
       />

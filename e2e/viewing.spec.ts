@@ -7,6 +7,7 @@ import {
   details,
   expect,
   listRow,
+  openListing,
   listRows,
   mapPin,
   mapPins,
@@ -82,7 +83,7 @@ test("V4: the list and the map share one selection", async ({ page }) => {
 
   // Opening a row selects its pin and puts the listing in the URL.
   await showList(page);
-  await listRow(page, "123 Main St").getByRole("button").click();
+  await openListing(page, "123 Main St");
   await expect(details(page, "123 Main St")).toBeVisible();
   await expect(mapPin(page, "123 Main St")).toHaveAttribute("aria-pressed", "true");
   await expect(page).toHaveURL(/[?&]listing=/);
@@ -90,7 +91,7 @@ test("V4: the list and the map share one selection", async ({ page }) => {
 
   // Opening a different row deselects the pin.
   await showList(page);
-  await listRow(page, "77 Elm St").getByRole("button").click();
+  await openListing(page, "77 Elm St");
   await expect(mapPin(page, "123 Main St")).toHaveAttribute("aria-pressed", "false");
   await closeDetails(page);
 

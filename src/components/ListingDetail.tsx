@@ -12,6 +12,9 @@ import {
 import { appendPhoto } from "@/lib/compress-image";
 import { photoUrl } from "@/lib/photos";
 import { PhotoPicker } from "./PhotoPicker";
+import { FavoriteButton } from "./FavoriteButton";
+import { LabelToggles } from "./Labels";
+import type { LabelDef } from "@/lib/labels";
 import { formatDate, formatFieldValue, type FieldDef } from "@/lib/fields";
 import { availableText, factsSummary, hostOf, priceText, propertyTypeText } from "@/lib/format";
 import { listingDisplayTitle, type CollectionListing } from "@/lib/listings";
@@ -20,12 +23,14 @@ import { buttonClass } from "./ui";
 export function ListingDetail({
   listing,
   fields,
+  labels = [],
   collectionId,
   onClose,
   onRemoved = onClose,
 }: {
   listing: CollectionListing;
   fields: FieldDef[];
+  labels?: LabelDef[];
   collectionId: string;
   onClose: () => void;
   /** Called after the listing is deleted or removed from this collection. */
@@ -71,6 +76,7 @@ export function ListingDetail({
             </p>
           )}
         </div>
+        <FavoriteButton collectionId={collectionId} listingId={listing.id} title={title} isFavorite={listing.isFavorite} />
         <Link href={`/c/${collectionId}/l/${listing.id}/edit`} className={buttonClass.secondary}>
           Edit
         </Link>
@@ -95,6 +101,28 @@ export function ListingDetail({
             ))}
           </ul>
         )}
+
+        <section>
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Labels</h3>
+          {labels.length > 0 ? (
+            // Keyed by listing: the panel stays mounted while the selection changes.
+            <LabelToggles
+              key={listing.id}
+              collectionId={collectionId}
+              listingId={listing.id}
+              labels={labels}
+              labelIds={listing.labelIds}
+            />
+          ) : (
+            <p className="text-sm text-slate-500">
+              No labels yet.{" "}
+              <Link href={`/c/${collectionId}/settings`} className="underline">
+                Create labels
+              </Link>{" "}
+              like Toured or Applied.
+            </p>
+          )}
+        </section>
 
         {visibleFields.length > 0 && (
           <section>

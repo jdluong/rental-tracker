@@ -1,5 +1,6 @@
 // Shared test data and module stubs for component tests.
 import type { FieldDef } from "@/lib/fields";
+import type { LabelDef } from "@/lib/labels";
 import type { CollectionListing } from "@/lib/listings";
 import type { ListingsMapProps, LocationPickerProps } from "@/components/map/types";
 
@@ -14,6 +15,12 @@ export const fields: FieldDef[] = [
   { id: "f_link01", name: "Floor plan", type: "url", visible: true },
   { id: "f_dep001", name: "Deposit", type: "money", visible: true },
   { id: "f_tour01", name: "Tour date", type: "date", visible: true },
+];
+
+export const labels: LabelDef[] = [
+  { id: "lb_tour01", name: "Toured", color: "green" },
+  { id: "lb_appl01", name: "Applied", color: "blue" },
+  { id: "lb_nope01", name: "Pass", color: "red" },
 ];
 
 let n = 0;
@@ -44,6 +51,7 @@ export function listing(over: Partial<CollectionListing> = {}): CollectionListin
     values: {},
     notes: null,
     isFavorite: false,
+    labelIds: [],
     addedAt: "2026-11-01T00:00:00Z",
     ...over,
   };
@@ -65,6 +73,7 @@ export function FakeListingsMap({ points, selectedId, onSelect }: ListingsMapPro
           aria-pressed={p.id === selectedId}
           onClick={() => onSelect(p.id)}
         >
+          {p.favorite ? "♥ " : ""}
           {p.label}
           {p.muted ? " (faded)" : ""}
         </button>

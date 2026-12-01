@@ -6,6 +6,7 @@ import { z } from "zod";
 import { getDb } from "@/db/client";
 import * as repo from "@/db/repo";
 import { FIELD_TYPES, hasOptions, parseOptions } from "@/lib/fields";
+import { labelInputSchema } from "@/lib/labels";
 import { parseListingForm, type RawListingForm } from "@/lib/listing-form";
 import { PhotoError, readPhotoFromForm, type PhotoUpload } from "@/lib/photos";
 
@@ -123,6 +124,51 @@ export async function deleteFieldAction(collectionId: string, fieldId: string) {
   refresh();
 }
 
+// ---------- labels (F2) ----------
+
+function readLabelInput(fd: FormData) {
+  return labelInputSchema.safeParse({ name: fd.get("name") ?? "", color: fd.get("color") ?? "" });
+}
+
+export async function addLabelAction(collectionId: string, _: FormState, fd: FormData): Promise<FormState> {
+  const input = readLabelInput(fd);
+  if (!input.success) return { error: input.error.issues[0].message };
+  try {
+    await repo.addLabel(await getDb(), collectionId, input.data);
+  } catch (e) {
+    return { error: message(e) };
+  }
+  refresh();
+  return { ok: true };
+}
+
+export async function updateLabelAction(
+  collectionId: string,
+  labelId: string,
+  _: FormState,
+  fd: FormData,
+): Promise<FormState> {
+  const input = readLabelInput(fd);
+  if (!input.success) return { error: input.error.issues[0].message };
+  try {
+    await repo.updateLabel(await getDb(), collectionId, labelId, input.data);
+  } catch (e) {
+    return { error: message(e) };
+  }
+  refresh();
+  return { ok: true };
+}
+
+export async function moveLabelAction(collectionId: string, labelId: string, delta: -1 | 1) {
+  await repo.moveLabel(await getDb(), collectionId, labelId, delta);
+  refresh();
+}
+
+export async function deleteLabelAction(collectionId: string, labelId: string) {
+  await repo.deleteLabel(await getDb(), collectionId, labelId);
+  refresh();
+}
+
 // ---------- listings ----------
 
 export type ListingFormState = { errors?: string[]; raw?: RawListingForm } | undefined;
@@ -137,7 +183,7 @@ export async function saveListingAction(
   let savedId: string;
   try {
     const { db, collection } = await requireCollection(collectionId);
-    const parsed = parseListingForm(fd, collection.fields);
+    const parsed = parseListingForm(fd, collection.fields, collection.labels);
     // Check the photo before saving anything, so a bad photo can't leave a half-saved listing.
     let photo: PhotoUpload | null = null;
     try {
@@ -156,10 +202,18 @@ export async function saveListingAction(
         parsed.values,
         parsed.cleared,
         parsed.notes,
+        parsed.labelIds,
       );
       savedId = listingId;
     } else {
-      savedId = await repo.createListingInCollection(db, collectionId, parsed.facts, parsed.values, parsed.notes);
+      savedId = await repo.createListingInCollection(
+        db,
+        collectionId,
+        parsed.facts,
+        parsed.values,
+        parsed.notes,
+        parsed.labelIds,
+      );
     }
     if (photo) await repo.setListingPhoto(db, savedId, photo);
     else if (fd.get("removePhoto") === "1") await repo.deleteListingPhoto(db, savedId);
@@ -181,6 +235,18 @@ export async function deleteListingAction(listingId: string) {
 
 export async function removeListingFromCollectionAction(collectionId: string, listingId: string) {
   await repo.removeListingFromCollection(await getDb(), collectionId, listingId);
+  refresh();
+}
+
+// ---------- favorites (H1) and labels on a listing (F2) ----------
+
+export async function setFavoriteAction(collectionId: string, listingId: string, favorite: boolean) {
+  await repo.setFavorite(await getDb(), collectionId, listingId, favorite);
+  refresh();
+}
+
+export async function setListingLabelAction(collectionId: string, listingId: string, labelId: string, on: boolean) {
+  await repo.setListingLabel(await getDb(), collectionId, listingId, labelId, on);
   refresh();
 }
 

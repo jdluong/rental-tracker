@@ -7,7 +7,8 @@ import { appendPhoto, type CompressedPhoto } from "@/lib/compress-image";
 import { photoUrl } from "@/lib/photos";
 import { PhotoPicker } from "./PhotoPicker";
 import { fieldValueToInput, FIELD_TYPE_LABELS, type FieldDef } from "@/lib/fields";
-import { fieldInputName, type RawListingForm } from "@/lib/listing-form";
+import { LABEL_DOT_CLASS, type LabelDef } from "@/lib/labels";
+import { fieldInputName, LABELS_INPUT, type RawListingForm } from "@/lib/listing-form";
 import { listingDisplayTitle, PROPERTY_TYPES, PROPERTY_TYPE_LABELS, type CollectionListing } from "@/lib/listings";
 import { AddressSearch } from "./AddressSearch";
 import { LocationPicker, type LatLng } from "./map";
@@ -31,6 +32,7 @@ function initialFromListing(listing: CollectionListing | null, fields: FieldDef[
     url: listing?.url ?? "",
     description: listing?.description ?? "",
     notes: listing?.notes ?? "",
+    [LABELS_INPUT]: listing?.labelIds ?? [],
   };
   for (const f of fields) out[fieldInputName(f.id)] = fieldValueToInput(f, listing?.values[f.id]);
   return out;
@@ -41,10 +43,12 @@ const str = (v: string | string[] | undefined) => (Array.isArray(v) ? (v[0] ?? "
 export function ListingForm({
   collectionId,
   fields,
+  labels = [],
   listing,
 }: {
   collectionId: string;
   fields: FieldDef[];
+  labels?: LabelDef[];
   listing: CollectionListing | null;
 }) {
   const [state, formAction, pending] = useActionState<ListingFormState, FormData>(
@@ -182,7 +186,7 @@ export function ListingForm({
           <div className="flex items-baseline justify-between">
             <h2 className="text-base font-semibold text-slate-900">This collection&apos;s fields</h2>
             <Link href={`/c/${collectionId}/settings`} className="text-sm text-slate-600 underline">
-              Manage fields
+              Manage fields and labels
             </Link>
           </div>
           {fields.length === 0 ? (
@@ -200,6 +204,7 @@ export function ListingForm({
               ))}
             </div>
           )}
+          {labels.length > 0 && <LabelCheckboxes labels={labels} checked={values[LABELS_INPUT]} />}
           <div>
             <label htmlFor="notes" className={labelClass}>
               Notes
@@ -228,6 +233,25 @@ export function ListingForm({
         </Link>
       </div>
     </form>
+  );
+}
+
+/** The collection's labels (F2), checked for the ones the listing has. */
+function LabelCheckboxes({ labels, checked }: { labels: LabelDef[]; checked: string | string[] | undefined }) {
+  const on = new Set(Array.isArray(checked) ? checked : checked ? [checked] : []);
+  return (
+    <fieldset>
+      <legend className={labelClass}>Labels</legend>
+      <div className="flex flex-wrap gap-x-4 gap-y-2">
+        {labels.map((l) => (
+          <label key={l.id} className="inline-flex items-center gap-2 text-sm text-slate-800">
+            <input type="checkbox" name={LABELS_INPUT} value={l.id} defaultChecked={on.has(l.id)} />
+            <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${LABEL_DOT_CLASS[l.color]}`} />
+            {l.name}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
