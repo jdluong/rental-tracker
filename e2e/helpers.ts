@@ -24,9 +24,11 @@ export const visible = (l: Locator) => l.filter({ visible: true });
 const field = (page: Page, label: string | RegExp) =>
   visible(page.getByLabel(label, typeof label === "string" ? { exact: true } : undefined));
 
-let counter = 0;
-/** A collection name no other test (or earlier run) uses. */
-export const uniqueName = (prefix: string) => `${prefix} ${Date.now()}-${++counter}`;
+/**
+ * A name no other test (or earlier run) uses. Random, not just a timestamp and counter: tests run in
+ * parallel workers, each with its own counter, and two once got the same name in the same millisecond.
+ */
+export const uniqueName = (prefix: string) => `${prefix} ${crypto.randomUUID().slice(0, 8)}`;
 
 export async function createCollection(page: Page, name = uniqueName("Search")) {
   await page.goto("/");
