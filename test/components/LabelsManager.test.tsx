@@ -112,6 +112,13 @@ describe("F2: manage labels", () => {
     expect(screen.queryByRole("form", { name: "Edit Pass" })).not.toBeInTheDocument();
   });
 
+  it("UI3: delete is a trash-can icon named after the label, with a tooltip", () => {
+    render(<LabelsManager collectionId={COLLECTION_ID} labels={labels} />);
+    const del = screen.getByRole("button", { name: "Delete Applied" });
+    expect(del).toHaveTextContent(/^$/);
+    expect(del).toHaveAttribute("title", "Delete");
+  });
+
   it("deletes a label only after confirming", async () => {
     const user = userEvent.setup();
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);

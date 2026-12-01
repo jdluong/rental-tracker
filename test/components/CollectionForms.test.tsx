@@ -65,11 +65,16 @@ describe("C1: delete a collection", () => {
     render(<DeleteCollection collectionId={COLLECTION_ID} name="SF search" listingCount={3} />);
     expect(screen.getByText(/Its 3 listings/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Delete this collection" }));
+    await user.click(screen.getByRole("button", { name: "Delete SF search" }));
     expect(actions.deleteCollectionAction).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Delete this collection" }));
+    await user.click(screen.getByRole("button", { name: "Delete SF search" }));
     expect(confirm).toHaveBeenLastCalledWith(expect.stringMatching(/^Delete "SF search"\? Its 3 listings/));
     expect(actions.deleteCollectionAction).toHaveBeenCalledWith(COLLECTION_ID);
+  });
+
+  it("UI3: shows a trash can and the word Delete, named after the collection", () => {
+    render(<DeleteCollection collectionId={COLLECTION_ID} name="SF search" listingCount={3} />);
+    expect(screen.getByRole("button", { name: "Delete SF search" })).toHaveTextContent(/^Delete$/);
   });
 
   it("says so when there are no listings to lose", () => {

@@ -15,6 +15,13 @@ export const buttonClass = {
   danger: `${base} border border-red-200 bg-white text-red-700 hover:bg-red-50`,
 };
 
+/** An action shown as an icon: a 36px tap target. Give it an aria-label and a title (tooltip). */
+export const iconButtonClass =
+  "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 disabled:opacity-50";
+
+/** A small delete action as a red trash can (UI3). */
+export const deleteIconClass = `${iconButtonClass} text-red-600 hover:bg-red-50 hover:text-red-700`;
+
 export function ButtonLink({
   href,
   variant = "secondary",

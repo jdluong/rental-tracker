@@ -181,6 +181,11 @@ describe("L2: delete a listing or remove it from this collection", () => {
     actions.removeListingFromCollectionAction.mockClear();
   });
 
+  it("UI3: Delete listing shows a trash can and the word Delete, named after the listing", () => {
+    const { panel } = renderDetail(listing({ address: "9 Oak Ave" }));
+    expect(within(panel).getByRole("button", { name: "Delete 9 Oak Ave" })).toHaveTextContent(/^Delete$/);
+  });
+
   it("deletes a listing only after confirming, then reports it removed", async () => {
     const user = userEvent.setup();
     const confirm = vi.spyOn(window, "confirm");
@@ -188,12 +193,12 @@ describe("L2: delete a listing or remove it from this collection", () => {
     const { panel, onRemoved } = renderDetail(l);
 
     confirm.mockReturnValueOnce(false);
-    await user.click(within(panel).getByRole("button", { name: "Delete listing" }));
+    await user.click(within(panel).getByRole("button", { name: "Delete 9 Oak Ave" }));
     expect(actions.deleteListingAction).not.toHaveBeenCalled();
     expect(onRemoved).not.toHaveBeenCalled();
 
     confirm.mockReturnValueOnce(true);
-    await user.click(within(panel).getByRole("button", { name: "Delete listing" }));
+    await user.click(within(panel).getByRole("button", { name: "Delete 9 Oak Ave" }));
     expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining('Delete "9 Oak Ave"?'));
     expect(actions.deleteListingAction).toHaveBeenCalledWith(l.id);
     await vi.waitFor(() => expect(onRemoved).toHaveBeenCalledOnce());
@@ -219,7 +224,7 @@ describe("L2: delete a listing or remove it from this collection", () => {
     const user = userEvent.setup();
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const { panel } = renderDetail(listing({ address: "2 Shared St", collectionCount: 2 }));
-    await user.click(within(panel).getByRole("button", { name: "Delete listing" }));
+    await user.click(within(panel).getByRole("button", { name: "Delete 2 Shared St" }));
     expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining("from all 2 collections"));
   });
 });

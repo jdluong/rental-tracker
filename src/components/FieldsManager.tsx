@@ -10,7 +10,8 @@ import {
   type FormState,
 } from "@/app/actions";
 import { FIELD_TYPE_LABELS, FIELD_TYPES, hasOptions, type FieldDef, type FieldType } from "@/lib/fields";
-import { buttonClass, ErrorList, inputClass, labelClass } from "./ui";
+import { buttonClass, deleteIconClass, ErrorList, inputClass, labelClass } from "./ui";
+import { TrashIcon } from "./icons";
 
 type AddFieldState = { error?: string; ok?: boolean; added?: number } | undefined;
 
@@ -251,14 +252,16 @@ function FieldRow({
         </button>
         <button
           type="button"
-          className={buttonClass.danger}
+          className={deleteIconClass}
           disabled={busy}
+          aria-label={`Delete ${field.name}`}
+          title="Delete"
           onClick={() => {
             if (confirm(`Delete "${field.name}"? Its values in this collection will be deleted too.`))
               startTransition(() => deleteFieldAction(collectionId, field.id));
           }}
         >
-          Delete
+          <TrashIcon />
         </button>
       </div>
     </li>

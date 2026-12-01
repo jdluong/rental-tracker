@@ -237,7 +237,7 @@ describe("L2: after deleting the open listing", () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     const { openRow, rerender } = renderView([oak, main]);
     await user.click(openRow("9 Oak Ave"));
-    await user.click(screen.getByRole("button", { name: "Delete listing" }));
+    await user.click(screen.getByRole("button", { name: "Delete 9 Oak Ave" }));
     expect(actions.deleteListingAction).toHaveBeenCalledWith(oak.id);
 
     // The server refresh then sends the list without it.

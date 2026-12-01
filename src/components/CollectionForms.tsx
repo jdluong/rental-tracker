@@ -3,6 +3,7 @@
 import { useActionState, useTransition } from "react";
 import { createCollectionAction, deleteCollectionAction, renameCollectionAction, type FormState } from "@/app/actions";
 import { buttonClass, ErrorList, inputClass, labelClass } from "./ui";
+import { TrashIcon } from "./icons";
 
 export function NewCollectionForm() {
   const [state, action, pending] = useActionState<FormState, FormData>(createCollectionAction, undefined);
@@ -69,12 +70,14 @@ export function DeleteCollection({
         type="button"
         className={buttonClass.danger}
         disabled={pending}
+        aria-label={`Delete ${name}`}
         onClick={() => {
           if (!confirm(`Delete "${name}"? ${what} This can't be undone.`)) return;
           startTransition(() => deleteCollectionAction(collectionId));
         }}
       >
-        {pending ? "Deleting…" : "Delete this collection"}
+        <TrashIcon />
+        {pending ? "Deleting…" : "Delete"}
       </button>
     </section>
   );

@@ -3,7 +3,8 @@
 import { useActionState, useState, useTransition } from "react";
 import { addLabelAction, deleteLabelAction, moveLabelAction, updateLabelAction, type FormState } from "@/app/actions";
 import { LABEL_CHIP_CLASS, LABEL_COLORS, LABEL_COLOR_NAMES, type LabelColor, type LabelDef } from "@/lib/labels";
-import { buttonClass, ErrorList, inputClass, labelClass } from "./ui";
+import { buttonClass, deleteIconClass, ErrorList, inputClass, labelClass } from "./ui";
+import { TrashIcon } from "./icons";
 
 type AddLabelState = { error?: string; ok?: boolean; added?: number } | undefined;
 
@@ -218,15 +219,16 @@ function LabelRow({
         </button>
         <button
           type="button"
-          className={buttonClass.danger}
+          className={deleteIconClass}
           disabled={busy}
           aria-label={`Delete ${label.name}`}
+          title="Delete"
           onClick={() => {
             if (confirm(`Delete the label "${label.name}"? It comes off every listing in this collection.`))
               startTransition(() => deleteLabelAction(collectionId, label.id));
           }}
         >
-          Delete
+          <TrashIcon />
         </button>
       </div>
     </li>

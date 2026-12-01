@@ -19,6 +19,7 @@ import { formatDate, formatFieldValue, type FieldDef } from "@/lib/fields";
 import { availableText, factsSummary, hostOf, priceText, propertyTypeText } from "@/lib/format";
 import { listingDisplayTitle, type CollectionListing } from "@/lib/listings";
 import { buttonClass } from "./ui";
+import { TrashIcon } from "./icons";
 
 export function ListingDetail({
   listing,
@@ -229,6 +230,7 @@ function ListingActions({
           type="button"
           className={buttonClass.danger}
           disabled={pending}
+          aria-label={`Delete ${title}`}
           onClick={() => {
             const where = others > 0 ? ` from all ${others + 1} collections` : "";
             if (!confirm(`Delete "${title}"${where}? Its field values and notes go too. This can't be undone.`)) return;
@@ -238,7 +240,8 @@ function ListingActions({
             });
           }}
         >
-          Delete listing
+          <TrashIcon />
+          Delete
         </button>
       </div>
       <p className="text-xs text-slate-500">

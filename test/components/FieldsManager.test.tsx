@@ -129,17 +129,24 @@ describe("F1: manage existing fields", () => {
     expect(screen.queryByRole("form", { name: "Edit In-unit laundry" })).not.toBeInTheDocument();
   });
 
+  it("UI3: delete is a trash-can icon named after the field, with a tooltip", () => {
+    render(<FieldsManager collectionId={COLLECTION_ID} fields={fields} />);
+    const del = within(fieldRow("Parking")).getByRole("button", { name: "Delete Parking" });
+    expect(del).toHaveTextContent(/^$/);
+    expect(del).toHaveAttribute("title", "Delete");
+  });
+
   it("deletes a field only after confirming", async () => {
     const user = userEvent.setup();
     const confirm = vi.spyOn(window, "confirm");
     render(<FieldsManager collectionId={COLLECTION_ID} fields={fields} />);
 
     confirm.mockReturnValueOnce(false);
-    await user.click(within(fieldRow("Parking")).getByRole("button", { name: "Delete" }));
+    await user.click(within(fieldRow("Parking")).getByRole("button", { name: "Delete Parking" }));
     expect(actions.deleteFieldAction).not.toHaveBeenCalled();
 
     confirm.mockReturnValueOnce(true);
-    await user.click(within(fieldRow("Parking")).getByRole("button", { name: "Delete" }));
+    await user.click(within(fieldRow("Parking")).getByRole("button", { name: "Delete Parking" }));
     expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining("values in this collection will be deleted"));
     expect(actions.deleteFieldAction).toHaveBeenCalledWith(COLLECTION_ID, "f_park01");
   });

@@ -85,7 +85,7 @@ test("F1: rename, hide, reorder and delete fields; listings follow", async ({ pa
   await page.getByRole("button", { name: "Move Commute (min) up" }).click();
   await expect(page.getByRole("button", { name: "Move Commute (min) down" })).toBeEnabled();
   page.once("dialog", (d) => d.accept());
-  await fieldRow(page, "Parking type").getByRole("button", { name: "Delete" }).click();
+  await fieldRow(page, "Parking type").getByRole("button", { name: "Delete Parking type" }).click();
   await expect(fieldRow(page, "Parking type")).toHaveCount(0);
   await backToCollection(page, name);
 

@@ -143,11 +143,11 @@ test("L2: delete a listing after confirming; it disappears from the list and the
   await addListing(page, { address: "2 Gone St" });
 
   page.once("dialog", (d) => d.dismiss());
-  await details(page).getByRole("button", { name: "Delete listing" }).click();
+  await details(page).getByRole("button", { name: "Delete 2 Gone St" }).click();
   await expect(details(page, "2 Gone St")).toBeVisible();
 
   page.once("dialog", (d) => d.accept());
-  await details(page).getByRole("button", { name: "Delete listing" }).click();
+  await details(page).getByRole("button", { name: "Delete 2 Gone St" }).click();
   await expect(details(page)).toBeHidden();
   await showList(page);
   await expect(listRows(page)).toHaveText([/^1 Kept St/]);

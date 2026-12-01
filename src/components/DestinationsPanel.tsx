@@ -12,11 +12,7 @@ import { TripSettingsForm } from "./TripSettingsForm";
 import type { RouteState, TravelTimes } from "./useTravelTimes";
 import { categoryText, googleMapsUrl, isSaved, type Destination, type PlaceResult, type SearchBias } from "@/lib/destinations";
 import { MapPinIcon, PencilIcon, TrashIcon } from "./icons";
-import { buttonClass, inputClass } from "./ui";
-
-/** A row action shown as an icon: a 36px tap target, named for screen readers and tooltips. */
-const iconButton =
-  "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 disabled:opacity-50";
+import { buttonClass, deleteIconClass, iconButtonClass as iconButton, inputClass } from "./ui";
 
 /** How long typing pauses before a search runs. Each Google search is billed. */
 const SEARCH_DELAY_MS = 500;
@@ -423,7 +419,7 @@ function DestinationRow({
       </button>
       <button
         type="button"
-        className={`${iconButton} text-red-600 hover:bg-red-50 hover:text-red-700`}
+        className={deleteIconClass}
         aria-label={`Delete ${d.name}`}
         title="Delete"
         disabled={pending}

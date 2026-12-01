@@ -39,7 +39,7 @@ test("C1: delete a collection with its listings; it leaves the home page", async
     expect(d.message()).toContain("Its listing");
     void d.accept();
   });
-  await page.getByRole("button", { name: "Delete this collection" }).click();
+  await page.getByRole("button", { name: `Delete ${name}` }).click();
   await expect(page.getByRole("heading", { name: "Collections", level: 1 })).toBeVisible();
   await expect(page.getByRole("link", { name: new RegExp(`^${name}`) })).toHaveCount(0);
 });
