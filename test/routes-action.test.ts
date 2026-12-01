@@ -13,7 +13,9 @@ vi.mock(import("@/db/client"), async (importOriginal) => ({
   getDb: async () => state.db,
 }));
 vi.mock("next/cache", () => ({ refresh: () => {} }));
-const { calculateRoutesAction, getCachedRoutesAction, quickRouteAction } = await import("@/app/actions");
+const { addDestinationAction, calculateRoutesAction, getCachedRoutesAction, quickRouteAction } = await import(
+  "@/app/actions"
+);
 
 type RouteCall = { url: string; body: { origin: unknown; destination: unknown; travelMode: string } };
 let calls: RouteCall[];
@@ -161,31 +163,60 @@ describe("D12: calculate routes on request", () => {
 describe("D8: quick route on a search result", () => {
   const place = { lat: 37.79, lng: -122.39 };
   const quick = (settings = DEFAULT_TRIP) => ({ listingId, settings, timeZone: "America/Los_Angeles", place });
-  const cachedCount = async () =>
-    Number((await state.db.query<{ n: string }>("select count(*) as n from route_cache"))[0].n);
-
-  it("routes both ways with the trip's mode, whatever its direction, and caches nothing", async () => {
-    vi.mocked(fetch).mockImplementation(async (_url, init) => {
-      const body = JSON.parse((init as { body: string }).body);
-      calls.push({ url: "", body });
-      // 12 min there, 14 min back.
-      const there = body.destination.location.latLng.latitude === 37.79;
-      return new Response(JSON.stringify({ routes: [{ duration: there ? "720s" : "840s", distanceMeters: 1 }] }));
+  const count = async (table: string) =>
+    Number((await state.db.query<{ n: string }>(`select count(*) as n from ${table}`))[0].n);
+  const addPlace = () =>
+    addDestinationAction({
+      name: "Corner Grocery",
+      address: "10 Market St",
+      ...place,
+      category: null,
+      googlePlaceId: null,
     });
+
+  it("routes in the trip's direction, with its mode", async () => {
     const result = await quickRouteAction(quick({ ...DEFAULT_TRIP, mode: "transit", direction: "from" }));
-    expect(result).toEqual({ to: 720, from: 840 });
-    expect(calls.map((c) => [c.body.origin, c.body.destination])).toEqual([
-      [at(37.76, -122.43), at(37.79, -122.39)],
-      [at(37.79, -122.39), at(37.76, -122.43)],
-    ]);
-    expect(calls.map((c) => c.body.travelMode)).toEqual(["TRANSIT", "TRANSIT"]);
-    expect(await cachedCount()).toBe(0);
+    expect(result).toEqual({ route: { durationS: 720, distanceM: 8369, polyline: "_p~iF~ps|U" } });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body.origin).toEqual(at(37.79, -122.39));
+    expect(calls[0].body.destination).toEqual(at(37.76, -122.43));
+    expect(calls[0].body.travelMode).toBe("TRANSIT");
   });
 
-  it("says when there's no route one way", async () => {
+  it("asking again for the same listing, place and trip doesn't call Google; another trip does", async () => {
+    await quickRouteAction(quick());
+    expect(await quickRouteAction(quick())).toEqual({ route: expect.objectContaining({ durationS: 720 }) });
+    expect(calls).toHaveLength(1);
+    await quickRouteAction(quick({ ...DEFAULT_TRIP, direction: "from" }));
+    expect(calls).toHaveLength(2);
+  });
+
+  it("adding the place keeps its route: it's cached for the new destination, with nothing to calculate", async () => {
+    await quickRouteAction(quick());
+    expect(await count("route_cache")).toBe(0);
+    const added = await addPlace();
+    if (!("id" in added)) throw new Error(added.error);
+    const req = request([added.id]);
+    const cached = await getCachedRoutesAction(req);
+    expect("routes" in cached && cached.routes.map((r) => [r.destinationId, r.durationS])).toEqual([[added.id, 720]]);
+    await calculateRoutesAction(req);
+    expect(calls).toHaveLength(1); // only the quick route
+    expect(await count("quick_route_cache")).toBe(0);
+  });
+
+  it("adding a place nobody routed caches nothing", async () => {
+    await quickRouteAction({ ...quick(), place: { lat: 37.7, lng: -122.5 } });
+    const added = await addPlace();
+    if (!("id" in added)) throw new Error(added.error);
+    expect(await count("route_cache")).toBe(0);
+    expect(await count("quick_route_cache")).toBe(1);
+  });
+
+  it("says when there's no route, and asks Google again next time", async () => {
     vi.mocked(fetch).mockImplementationOnce(async () => new Response(JSON.stringify({})));
-    const result = await quickRouteAction(quick());
-    expect(result).toEqual({ to: null, from: 720 });
+    expect(await quickRouteAction(quick())).toEqual({ route: null });
+    await quickRouteAction(quick());
+    expect(calls).toHaveLength(1); // the mocked "no route" call isn't recorded; this one is
   });
 
   it("without a Google server key it says so", async () => {
@@ -198,6 +229,7 @@ describe("D8: quick route on a search result", () => {
     vi.mocked(fetch).mockImplementationOnce(async () => new Response("quota", { status: 429 }));
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await quickRouteAction(quick())).toEqual({ error: "Couldn't calculate. Try again in a moment." });
+    expect(await count("quick_route_cache")).toBe(0);
   });
 
   it("a listing without a location has no quick route", async () => {

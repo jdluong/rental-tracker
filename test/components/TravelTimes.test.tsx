@@ -35,7 +35,7 @@ const actions = vi.hoisted(() => ({
   ),
   getCachedRoutesAction: vi.fn<(req: RouteRequest) => Promise<RoutesResult>>(async () => ({ routes: [] })),
   calculateRoutesAction: vi.fn<(req: RouteRequest) => Promise<RoutesResult>>(async () => ({ routes: [] })),
-  quickRouteAction: vi.fn<(req: QuickRouteRequest) => Promise<QuickRouteResult>>(async () => ({ to: 720, from: 840 })),
+  quickRouteAction: vi.fn<(req: QuickRouteRequest) => Promise<QuickRouteResult>>(async () => ({ route: null })),
 }));
 vi.mock("@/app/actions", () => actions);
 vi.mock("next/link", () => ({
@@ -82,6 +82,15 @@ const answer = (req: RouteRequest, id: string, minutes: number) => {
   };
 };
 let tripKeyFor: (req: RouteRequest) => string;
+/** The route the server finds to a search result (D8): 9 minutes. */
+const quickRoute = {
+  durationS: 9 * 60,
+  distanceM: 3219,
+  polyline: encodePolyline([
+    { lat: 37.761, lng: -122.43 },
+    { lat: 37.79, lng: -122.39 },
+  ]),
+};
 
 beforeEach(async () => {
   window.localStorage.clear();
@@ -92,7 +101,7 @@ beforeEach(async () => {
   actions.calculateRoutesAction.mockImplementation(async (req) => ({
     routes: req.destinationIds.map((id) => answer(req, id, 12)),
   }));
-  actions.quickRouteAction.mockImplementation(async () => ({ to: 720, from: 840 }));
+  actions.quickRouteAction.mockImplementation(async () => ({ route: quickRoute }));
 });
 
 function renderView(destinations: Destination[] = [gym, work], listings = [oak, elm, noPin]) {
@@ -370,22 +379,49 @@ describe("D8: quick route on search results", () => {
     const results = await panel().findByRole("list", { name: "Search results" });
     return within(within(results).getByText("Corner Grocery").closest("li")!);
   }
+  const line = (name: string) => screen.queryByRole("img", { name });
 
-  it("shows the time both ways on the result's row, without saving it or calculating other routes", async () => {
+  it("shows the time in the trip's direction on the row, without saving the place or calculating others", async () => {
     const { user } = await setup();
     await user.click(panel().getByRole("button", { name: /^Trip settings/ }));
     await user.click(panel().getByRole("radio", { name: "Transit" }));
+    await user.selectOptions(panel().getByRole("combobox", { name: "Direction" }), "Destination → listing");
     const result = await search(user);
     await user.click(result.getByRole("button", { name: "Route" }));
-    expect(await result.findByText("12 min → · 14 min ←")).toBeInTheDocument();
+    expect(await result.findByText("9 min · 2.0 mi")).toBeInTheDocument();
     const req = actions.quickRouteAction.mock.calls[0][0];
     expect(req.listingId).toBe(oak.id);
     expect(req.place).toEqual({ lat: 37.79, lng: -122.39 });
-    expect(req.settings.mode).toBe("transit");
+    expect(req.settings).toMatchObject({ mode: "transit", direction: "from" });
     expect(actions.calculateRoutesAction).not.toHaveBeenCalled();
     expect(actions.addDestinationAction).not.toHaveBeenCalled();
     // Add stays available after routing.
     expect(result.getByRole("button", { name: "Add" })).toBeEnabled();
+  });
+
+  it("draws the route highlighted beside the result's pin, with the checked routes still there", async () => {
+    const { user } = await setup({ check: ["d-gym"] });
+    await user.click(await panel().findByRole("button", { name: "Calculate 1 route" }));
+    await screen.findByRole("img", { name: "Route to Gym" });
+    const result = await search(user);
+    await user.click(result.getByRole("button", { name: "Route" }));
+    expect(await screen.findByRole("img", { name: "Route to Corner Grocery" })).toHaveAttribute("aria-current", "true");
+    expect(line("Route to Corner Grocery")).toHaveTextContent("· 9 min");
+    expect(line("Route to Gym")).not.toHaveAttribute("aria-current");
+    // Its pin is the search result's (an outline), shown and pressed.
+    expect(screen.getByRole("button", { name: "Search result: Corner Grocery" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("the route leaves the map with its pin, and comes back without asking again", async () => {
+    const { user } = await setup({ check: [] });
+    const result = await search(user);
+    await user.click(result.getByRole("button", { name: "Route" }));
+    await screen.findByRole("img", { name: "Route to Corner Grocery" });
+    await user.click(panel().getByRole("button", { name: /^Gym/ })); // show a saved destination instead
+    expect(line("Route to Corner Grocery")).not.toBeInTheDocument();
+    await user.click(result.getByRole("button", { name: /^Corner Grocery/ }));
+    expect(line("Route to Corner Grocery")).toBeInTheDocument();
+    expect(actions.quickRouteAction).toHaveBeenCalledTimes(1);
   });
 
   it("with no listing selected, Route is disabled and says to select one first", async () => {
@@ -396,22 +432,27 @@ describe("D8: quick route on search results", () => {
     expect(route).toHaveAccessibleDescription("Select a listing first");
   });
 
-  it("the time belongs to the listing it was routed from", async () => {
+  it("the time belongs to the listing and trip it was routed for", async () => {
     const { user } = await setup();
     const result = await search(user);
     await user.click(result.getByRole("button", { name: "Route" }));
-    expect(await result.findByText("12 min → · 14 min ←")).toBeInTheDocument();
+    expect(await result.findByText("9 min · 2.0 mi")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "5 Elm St" }));
-    expect(result.queryByText(/min →/)).not.toBeInTheDocument();
-    expect(result.getByRole("button", { name: "Route" })).toBeEnabled();
+    expect(result.queryByText("9 min · 2.0 mi")).not.toBeInTheDocument();
+    expect(line("Route to Corner Grocery")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "9 Oak Ave" }));
+    expect(result.getByText("9 min · 2.0 mi")).toBeInTheDocument();
+    await user.click(panel().getByRole("button", { name: /^Trip settings/ }));
+    await user.click(panel().getByRole("radio", { name: "Walk" }));
+    expect(result.queryByText("9 min · 2.0 mi")).not.toBeInTheDocument();
   });
 
-  it("says when there's no route one way, and when routing fails", async () => {
-    actions.quickRouteAction.mockResolvedValueOnce({ to: 720, from: null });
+  it("says when there's no route, and when routing fails", async () => {
+    actions.quickRouteAction.mockResolvedValueOnce({ route: null });
     const { user } = await setup();
     const result = await search(user);
     await user.click(result.getByRole("button", { name: "Route" }));
-    expect(await result.findByText("12 min → · No route ←")).toBeInTheDocument();
+    expect(await result.findByText("No route found")).toBeInTheDocument();
 
     actions.quickRouteAction.mockResolvedValueOnce({ error: "Travel times need a Google server key." });
     await user.click(screen.getByRole("button", { name: "5 Elm St" }));

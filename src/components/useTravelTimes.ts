@@ -29,15 +29,14 @@ export type RouteState =
   | { status: "none" } // Google found no route
   | { status: "failed" }; // the request failed; Calculate tries again
 
-/** D8: a search result's travel times both ways, in seconds (null: no route that way). */
+/** D8: a search result's quick route, in the trip's direction. */
 export type QuickRouteState =
   | { status: "routing" }
-  | { status: "done"; to: number | null; from: number | null }
+  | { status: "done"; route: RouteResult | null } // null: Google found no route
   | { status: "failed"; message: string };
 
-/** A search result to route to (D8). */
+/** A search result to route to (D8), known by its location. */
 export interface QuickPlace {
-  id: string;
   lat: number;
   lng: number;
 }
@@ -76,7 +75,7 @@ export interface TravelTimes {
   error: string | null;
   /** D8: a search result's quick route for the selected listing and trip; null until asked. */
   quickRouteFor: (place: QuickPlace) => QuickRouteState | null;
-  /** D8: routes a search result both ways. Nothing is saved or cached. */
+  /** D8: routes the selected listing to a search result, in the trip's direction. */
   quickRoute: (place: QuickPlace) => void;
 }
 
@@ -188,10 +187,10 @@ export function useTravelTimes({
       });
   };
 
-  // D8: quick routes by key (listing, place, trip without its direction: both ways are shown).
+  // D8: quick routes by listing, place and trip.
   const [quick, setQuick] = useState<Record<string, QuickRouteState>>({});
   const quickKey = (o: RouteOrigin, p: QuickPlace) =>
-    `${o.id}@${o.lat},${o.lng}|${p.id}@${p.lat},${p.lng}|${tripKey({ ...settings, direction: "to" }, timeZone)}`;
+    `${o.id}@${o.lat},${o.lng}|${p.lat},${p.lng}|${tripKey(settings, timeZone)}`;
   const quickRouteFor = (p: QuickPlace) => (active && origin ? (quick[quickKey(origin, p)] ?? null) : null);
   const quickRoute = (p: QuickPlace) => {
     if (!origin) return;
@@ -202,7 +201,7 @@ export function useTravelTimes({
       .then((res) =>
         setQuick((prev) => ({
           ...prev,
-          [key]: "error" in res ? { status: "failed", message: res.error } : { status: "done", ...res },
+          [key]: "error" in res ? { status: "failed", message: res.error } : { status: "done", route: res.route },
         })),
       );
   };

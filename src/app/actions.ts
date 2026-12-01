@@ -306,7 +306,10 @@ export async function searchPlacesAction(query: string, bias: SearchBias | null)
   }
 }
 
-/** Saves a search result as a concrete destination (D4). Returns its id, or why it failed. */
+/**
+ * Saves a search result as a concrete destination (D4), keeping any quick routes to it (D8).
+ * Returns its id, or why it failed.
+ */
 export async function addDestinationAction(
   place: Pick<PlaceResult, "name" | "address" | "lat" | "lng" | "category" | "googlePlaceId">,
 ): Promise<{ id: string } | { error: string }> {
@@ -314,7 +317,11 @@ export async function addDestinationAction(
   if (!input.success) return { error: input.error.issues[0].message };
   let id: string;
   try {
-    id = (await repo.createDestination(await getDb(), input.data)).id;
+    const db = await getDb();
+    id = (await repo.createDestination(db, input.data)).id;
+    // D8: routes already found for this place with Route are now its cached routes.
+    // Best effort: the destination is saved either way.
+    await repo.adoptQuickRoutes(db, id, input.data).catch((e) => console.error("Keeping quick routes failed:", e));
   } catch (e) {
     return { error: message(e) };
   }
@@ -439,32 +446,42 @@ const quickRouteRequestSchema = z.object({
 });
 export type QuickRouteRequest = z.input<typeof quickRouteRequestSchema>;
 
-/** D8: travel times both ways, in seconds; null when Google found no route that way. */
-export type QuickRouteResult = { to: number | null; from: number | null } | { error: string };
+/** D8: the route to a search result; null when Google found none. */
+export type QuickRouteResult = { route: RouteResult | null } | { error: string };
 
 /**
- * D8: a quick route for a search result, both ways (listing → place and place → listing), with the
- * panel's trip settings for mode and time. Only on request (the Route button). The place isn't
- * saved, so nothing is cached and no other route is calculated.
+ * D8: a quick route from the selected listing to a search result, in the trip's direction and with
+ * its mode and time. Only on request (the Route button). The place has no destination yet, so the
+ * route is cached under its location: asking again is free, and adding the place as a destination
+ * keeps the route (see addDestinationAction).
  */
 export async function quickRouteAction(req: QuickRouteRequest): Promise<QuickRouteResult> {
   const input = quickRouteRequestSchema.safeParse(req);
   if (!input.success) return { error: "Invalid route request" };
   const { listingId, settings, place } = input.data;
-  const from = await repo.getListingLocation(await getDb(), listingId);
+  const db = await getDb();
+  const from = await repo.getListingLocation(db, listingId);
   if (!from) return { error: "This listing has no location on the map." };
-  const when = nextTripTime(settings, validTimeZone(input.data.timeZone));
-  const [to, back] = await Promise.allSettled([
-    computeRoute(from, place, { ...settings, direction: "to" }, when),
-    computeRoute(place, from, { ...settings, direction: "from" }, when),
-  ]);
-  if (to.status === "rejected" || back.status === "rejected") {
-    const reason = to.status === "rejected" ? to.reason : (back as PromiseRejectedResult).reason;
-    if (reason instanceof NoRoutesKeyError) return { error: reason.message };
-    console.error("Quick route failed:", reason);
+  const timeZone = validTimeZone(input.data.timeZone);
+  const trip = tripKey(settings, timeZone);
+  const cached = await repo.getQuickRoute(db, listingId, place, trip);
+  if (cached) return { route: cached };
+  const when = nextTripTime(settings, timeZone);
+  try {
+    const route =
+      settings.direction === "to"
+        ? await computeRoute(from, place, settings, when)
+        : await computeRoute(place, from, settings, when);
+    if (route) {
+      await repo.saveQuickRoute(db, { listingId, tripKey: trip, from, to: place, ...route });
+      await repo.deleteExpiredRoutes(db).catch(() => {});
+    }
+    return { route };
+  } catch (e) {
+    if (e instanceof NoRoutesKeyError) return { error: e.message };
+    console.error("Quick route failed:", e);
     return { error: "Couldn't calculate. Try again in a moment." };
   }
-  return { to: to.value?.durationS ?? null, from: back.value?.durationS ?? null };
 }
 
 // ---------- geocoding fallback ----------

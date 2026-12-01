@@ -191,18 +191,30 @@ export function CollectionView({
   // one whose row the mouse is over (UI13).
   const highlightedKey = highlighted?.key ?? null;
   const hoveredRouteId = destinationsOpen ? hoveredDestinationId : null;
-  const routeLines: MapRoute[] = useMemo(
-    () =>
-      travel.routes.map((r) => ({
-        id: r.destinationId,
-        title: r.destinationName,
-        direction: r.direction,
-        path: decodePolyline(r.route.polyline),
-        label: durationText(r.route.durationS),
-        highlighted: highlightedKey === savedKey(r.destinationId) || hoveredRouteId === r.destinationId,
-      })),
-    [travel.routes, highlightedKey, hoveredRouteId],
-  );
+  // D8: a search result routed with Route, while its pin shows: drawn highlighted with the others.
+  const quick = highlighted?.preview ? travel.quickRouteFor(highlighted) : null;
+  const quickRoute = quick?.status === "done" && quick.route?.polyline ? quick.route : null;
+  const quickDirection = travel.settings.direction;
+  const routeLines: MapRoute[] = useMemo(() => {
+    const lines: MapRoute[] = travel.routes.map((r) => ({
+      id: r.destinationId,
+      title: r.destinationName,
+      direction: r.direction,
+      path: decodePolyline(r.route.polyline),
+      label: durationText(r.route.durationS),
+      highlighted: highlightedKey === savedKey(r.destinationId) || hoveredRouteId === r.destinationId,
+    }));
+    if (quickRoute && highlighted)
+      lines.push({
+        id: highlighted.key,
+        title: highlighted.title,
+        direction: quickDirection,
+        path: decodePolyline(quickRoute.polyline),
+        label: durationText(quickRoute.durationS),
+        highlighted: true,
+      });
+    return lines;
+  }, [travel.routes, highlightedKey, hoveredRouteId, quickRoute, quickDirection, highlighted]);
 
   // UI9: the floating cards (destinations, and details on desktop) cover part of the map; pins pan
   // into the part they leave visible.

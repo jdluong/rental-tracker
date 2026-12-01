@@ -359,9 +359,16 @@ test("D7: each trip setting gives its own route, and switching back reuses the c
   await expect(panel(page).getByRole("button", { name: "Calculate routes" })).toBeDisabled();
 });
 
-test("D8: Route on a search result shows the time both ways without saving it", async ({ page }) => {
+test("D8: Route draws a search result's route on the map, and adding it keeps the route", async ({ page }) => {
   await collectionWithMap(page);
   await openDestinations(page);
+  const checked = uniqueName("Office");
+  await addDestination(page, checked);
+  await panel(page).getByRole("button", { name: "Calculate 1 route" }).click();
+  await expect(destinationRow(page, checked)).toContainText("12 min");
+  const map = page.getByTestId("map-pane");
+  await expect(map.getByRole("img", { name: `Route to ${checked}` })).toBeVisible();
+
   await panel(page).getByRole("button", { name: "+ Add destination" }).click();
   const name = uniqueName("Bakery");
   await panel(page).getByRole("searchbox", { name: "Search places" }).fill(name);
@@ -370,12 +377,19 @@ test("D8: Route on a search result shows the time both ways without saving it", 
     .getByRole("listitem")
     .filter({ has: page.getByText(name, { exact: true }) });
   await result.getByRole("button", { name: "Route" }).click();
-  // The stand-in: 12 min there (north), 14 min back.
-  await expect(result).toContainText("12 min → · 14 min ←");
-  // Add stays available, and nothing was saved.
-  await expect(result.getByRole("button", { name: "Add" })).toBeEnabled();
-  await panel(page).getByRole("button", { name: "Cancel" }).click();
-  await expect(saved(page).getByText(name, { exact: true })).toHaveCount(0);
+  // The stand-in: 12 min from the listing north to the place (the trip's direction).
+  await expect(result).toContainText("12 min · 5.2 mi");
+  // On the map: the result's outlined pin and its route, highlighted, beside the checked route.
+  await expect(map.getByRole("button", { name: `Search result: ${name}` })).toHaveAttribute("aria-pressed", "true");
+  await expect(map.getByRole("img", { name: `Route to ${name}` })).toHaveAttribute("aria-current", "true");
+  await expect(map.getByRole("img", { name: `Route to ${checked}` })).not.toHaveAttribute("aria-current", "true");
+
+  // Added, it keeps its route: nothing to calculate.
+  await result.getByRole("button", { name: "Add" }).click();
+  await expect(destinationRow(page, name)).toContainText("12 min · 5.2 mi");
+  await expect(panel(page).getByRole("button", { name: "Calculate routes" })).toBeDisabled();
+  await expect(map.getByRole("button", { name: `Destination: ${name}` })).toHaveAttribute("aria-pressed", "true");
+  await expect(map.getByRole("img", { name: `Route to ${name}` })).toHaveAttribute("aria-current", "true");
 });
 
 test("D3: routes show on the map, faint, with the pressed destination's highlighted", async ({ page }) => {

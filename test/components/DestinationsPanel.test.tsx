@@ -41,7 +41,7 @@ const actions = vi.hoisted(() => ({
   deleteDestinationAction: vi.fn<(id: string) => Promise<void>>(async () => {}),
   getCachedRoutesAction: vi.fn(async () => ({ routes: [] })),
   calculateRoutesAction: vi.fn(async () => ({ routes: [] })),
-  quickRouteAction: vi.fn(async () => ({ to: null, from: null })),
+  quickRouteAction: vi.fn(async () => ({ route: null })),
 }));
 vi.mock("@/app/actions", () => actions);
 vi.mock("next/link", () => ({

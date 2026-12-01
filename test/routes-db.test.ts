@@ -220,3 +220,65 @@ describe("D2: what a route is computed between", () => {
     expect(found.map((d) => d.name)).toEqual(["Gym"]);
   });
 });
+
+describe("D8: quick route cache", () => {
+  const spot = { lat: 37.79, lng: -122.39 };
+  const quick = (over: { durationS?: number; tripKey?: string } = {}) => ({
+    listingId,
+    tripKey: over.tripKey ?? DRIVE,
+    from: { lat: 37.76, lng: -122.43 },
+    to: spot,
+    durationS: over.durationS ?? 540,
+    distanceM: 3219,
+    polyline: "_p~iF~ps|U",
+  });
+  const quickCount = async () =>
+    Number((await db.query<{ n: number }>("select count(*)::int as n from quick_route_cache"))[0].n);
+
+  it("finds a route by listing, place and trip; saving again replaces it", async () => {
+    await repo.saveQuickRoute(db, quick());
+    await repo.saveQuickRoute(db, quick({ durationS: 600 }));
+    expect(await repo.getQuickRoute(db, listingId, spot, DRIVE)).toEqual({
+      durationS: 600,
+      distanceM: 3219,
+      polyline: "_p~iF~ps|U",
+    });
+    expect(await quickCount()).toBe(1);
+    expect(await repo.getQuickRoute(db, listingId, spot, DRIVE.replace("|to", "|from"))).toBeNull();
+    expect(await repo.getQuickRoute(db, listingId, { lat: 37.791, lng: -122.39 }, DRIVE)).toBeNull();
+    expect(await repo.getQuickRoute(db, "nope", spot, DRIVE)).toBeNull();
+  });
+
+  it("a listing that has moved since doesn't use it", async () => {
+    await repo.saveQuickRoute(db, quick());
+    await repo.updateListingInCollection(db, collectionId, listingId, facts({ lat: "37.76001" }), {}, [], null);
+    expect(await repo.getQuickRoute(db, listingId, spot, DRIVE)).toBeNull();
+  });
+
+  it("quick routes expire after 30 days, and expired ones are cleared with the others", async () => {
+    await repo.saveQuickRoute(db, quick());
+    await db.query("update quick_route_cache set computed_at = now() - interval '31 days'");
+    expect(await repo.getQuickRoute(db, listingId, spot, DRIVE)).toBeNull();
+    await repo.deleteExpiredRoutes(db);
+    expect(await quickCount()).toBe(0);
+  });
+
+  it("a place added as a destination takes over its quick routes, for every trip", async () => {
+    await repo.saveQuickRoute(db, quick());
+    await repo.saveQuickRoute(db, quick({ tripKey: DRIVE.replace("|to", "|from"), durationS: 660 }));
+    const id = (await repo.createDestination(db, { ...place("Grocery"), ...spot })).id;
+    await repo.adoptQuickRoutes(db, id, spot);
+    const routes = await repo.getCachedRoutes(db, listingId, [
+      { destinationId: id, tripKey: DRIVE },
+      { destinationId: id, tripKey: DRIVE.replace("|to", "|from") },
+    ]);
+    expect(routes.map((r) => r.durationS).sort()).toEqual([540, 660]);
+    expect(await quickCount()).toBe(0);
+  });
+
+  it("deleting a listing drops its quick routes", async () => {
+    await repo.saveQuickRoute(db, quick());
+    await repo.deleteListing(db, listingId);
+    expect(await quickCount()).toBe(0);
+  });
+});

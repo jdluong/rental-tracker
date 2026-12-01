@@ -52,7 +52,7 @@ const resultKey = (id: string) => `r:${id}`;
  * The destinations panel (D10), opened from the map: over the map's right side on desktop, a bottom
  * sheet on a phone. "+ Add destination" opens add mode (D11): a place search, biased to the selected
  * listing or else the map's view, whose results open over the list and are added as concrete
- * destinations (D4) or routed both ways from the selected listing (D8). Pressing a saved destination or a search result shows it on the map (D14).
+ * destinations (D4) or routed from the selected listing (D8). Pressing a saved destination or a search result shows it on the map (D14).
  * Trip settings (D7) sit at the top; each row has a checkbox (D9) and the travel time from the
  * selected listing (D2), calculated only on request (D12).
  */
@@ -423,7 +423,7 @@ export function AddDestination({
                       <PlaceText place={p} />
                     </div>
                   )}
-                  {travel && <QuickRouteButton travel={travel} place={p} />}
+                  {travel && <QuickRouteButton travel={travel} place={p} onShow={onShow} />}
                   {saved ? (
                     <span className="shrink-0 text-xs text-slate-500">Saved</span>
                   ) : (
@@ -458,10 +458,19 @@ function PlaceText({ place: p }: { place: PlaceResult }) {
 }
 
 /**
- * D8: Route on a search result: travel times both ways for the selected listing, with the panel's
- * trip settings, without saving the place or calculating any other route.
+ * D8: Route on a search result: the route from the selected listing, in the trip's direction and
+ * with its mode and time, shown on the result's row and drawn highlighted on the map beside the
+ * result's pin. The route is kept for when the place is added; no other route is calculated.
  */
-function QuickRouteButton({ travel, place }: { travel: TravelTimes; place: PlaceResult }) {
+function QuickRouteButton({
+  travel,
+  place,
+  onShow,
+}: {
+  travel: TravelTimes;
+  place: PlaceResult;
+  onShow?: (place: ShownPlace) => void;
+}) {
   const state = travel.quickRouteFor(place);
   const why = travel.origin
     ? undefined
@@ -472,26 +481,28 @@ function QuickRouteButton({ travel, place }: { travel: TravelTimes; place: Place
     <button
       type="button"
       className="shrink-0 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 disabled:opacity-50"
-      disabled={!travel.origin || state?.status === "routing" || state?.status === "done"}
-      title={why ?? "Travel time both ways from the selected listing"}
-      onClick={() => travel.quickRoute(place)}
+      disabled={!travel.origin || state?.status === "routing"}
+      title={why ?? "Travel time from the selected listing, shown on the map"}
+      onClick={() => {
+        onShow?.({ key: resultKey(place.id), title: place.name, lat: place.lat, lng: place.lng, preview: true });
+        // Already routed for this listing and trip: showing it is enough.
+        if (state?.status !== "done") travel.quickRoute(place);
+      }}
     >
       Route
     </button>
   );
 }
 
-/** D8: "12 min → · 14 min ←": listing → place, then place → listing. */
+/** D8: the quick route's time on the result's row, like a saved destination's (D2). */
 function QuickRouteTimes({ state }: { state: QuickRouteState | null }) {
   if (!state) return null;
   if (state.status === "routing") return <span className="block text-xs text-slate-600">Routing…</span>;
   if (state.status === "failed") return <span className="block text-xs text-red-700">{state.message}</span>;
-  if (state.to === null && state.from === null)
-    return <span className="block text-xs text-slate-600">No route found</span>;
-  const way = (s: number | null, arrow: string) => (s === null ? `No route ${arrow}` : `${durationText(s)} ${arrow}`);
+  if (!state.route) return <span className="block text-xs text-slate-600">No route found</span>;
   return (
-    <span className="block truncate text-xs font-semibold text-blue-700" title="From the listing → · ← back to it">
-      {way(state.to, "→")} · {way(state.from, "←")}
+    <span className="block truncate text-xs font-semibold text-blue-700">
+      {durationText(state.route.durationS)} · {distanceText(state.route.distanceM)}
     </span>
   );
 }
