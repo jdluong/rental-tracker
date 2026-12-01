@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatFieldValue, type FieldDef } from "@/lib/fields";
 import type { LabelDef } from "@/lib/labels";
+import { attributes, clearedFindState, findListings, readFindState } from "@/lib/finding";
+import { useStoredState } from "@/lib/use-stored-state";
+import { FindBar } from "./FindBar";
 import { factsSummary, priceText } from "@/lib/format";
 import { listingDisplayTitle, type CollectionListing } from "@/lib/listings";
 import { photoUrl } from "@/lib/photos";
@@ -64,9 +67,15 @@ export function CollectionView({
   const selected = listings.find((l) => l.id === selectedId) ?? null;
   const visibleFields = useMemo(() => fields.filter((f) => f.visible), [fields]);
 
+  // Search, filters and sort (S1/S2), remembered per collection on this device. The list and the
+  // map both show `shown`.
+  const [find, setFind] = useStoredState(`rental-tracker:find:${collectionId}`, readFindState);
+  const attrs = useMemo(() => attributes(fields), [fields]);
+  const shown = useMemo(() => findListings(listings, find, fields, labels), [listings, find, fields, labels]);
+
   const points: MapPoint[] = useMemo(
     () =>
-      listings.flatMap((l) =>
+      shown.flatMap((l) =>
         l.lat !== null && l.lng !== null
           ? [
               {
@@ -81,7 +90,7 @@ export function CollectionView({
             ]
           : [],
       ),
-    [listings],
+    [shown],
   );
 
   const select = useCallback((id: string | null, opts: { openDetail?: boolean } = {}) => {
@@ -108,155 +117,175 @@ export function CollectionView({
   }
 
   return (
-    <div
-      className={`relative flex min-h-0 flex-1 flex-col md:grid ${
-        selected && detailOpen
-          ? "md:grid-cols-[minmax(280px,380px)_1fr_minmax(320px,400px)]"
-          : "md:grid-cols-[minmax(320px,420px)_1fr]"
-      }`}
-    >
-      {/* Phone: one view at a time */}
-      <div className="flex gap-1 border-b border-slate-200 p-2 md:hidden" role="tablist" aria-label="View">
-        {(["list", "map"] as const).map((v) => (
-          <button
-            key={v}
-            role="tab"
-            aria-selected={mobileView === v}
-            onClick={() => setMobileView(v)}
-            className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium ${mobileView === v ? "bg-slate-900 text-white" : "text-slate-700"}`}
-          >
-            {v === "list" ? `List (${listings.length})` : "Map"}
-          </button>
-        ))}
-      </div>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <FindBar
+        state={find}
+        onChange={setFind}
+        attrs={attrs}
+        labels={labels}
+        shown={shown.length}
+        total={listings.length}
+      />
+      <div
+        className={`relative flex min-h-0 flex-1 flex-col md:grid ${
+          selected && detailOpen
+            ? "md:grid-cols-[minmax(280px,380px)_1fr_minmax(320px,400px)]"
+            : "md:grid-cols-[minmax(320px,420px)_1fr]"
+        }`}
+      >
+        {/* Phone: one view at a time */}
+        <div className="flex gap-1 border-b border-slate-200 p-2 md:hidden" role="tablist" aria-label="View">
+          {(["list", "map"] as const).map((v) => (
+            <button
+              key={v}
+              role="tab"
+              aria-selected={mobileView === v}
+              onClick={() => setMobileView(v)}
+              className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium ${mobileView === v ? "bg-slate-900 text-white" : "text-slate-700"}`}
+            >
+              {v === "list" ? `List (${shown.length})` : "Map"}
+            </button>
+          ))}
+        </div>
 
-      {/* On phones the list sits over the map, so the map always has a real size (maps misbehave
+        {/* On phones the list sits over the map, so the map always has a real size (maps misbehave
           when they start inside a display:none element). */}
-      <div className="relative min-h-0 flex-1 md:contents">
-        <ul
-          className={`${mobileView === "list" ? "block" : "hidden"} absolute inset-0 z-[1001] divide-y divide-slate-100 overflow-y-auto bg-white md:static md:z-auto md:block md:min-h-0 md:border-r md:border-slate-200`}
-          aria-label="Listings"
-          data-testid="listing-list"
-        >
-          {listings.map((l) => {
-            const isSelected = l.id === selectedId;
-            const chips = visibleFields
-              .map((f) => ({ f, v: formatFieldValue(f, l.values[f.id]) }))
-              .filter((x) => x.v)
-              .slice(0, 4);
-            return (
-              <li
-                key={l.id}
-                ref={(el) => {
-                  if (el) rowRefs.current.set(l.id, el);
-                  else rowRefs.current.delete(l.id);
-                }}
-                className={`flex items-start ${isSelected ? "bg-slate-100" : "hover:bg-slate-50"}`}
-                data-listing-id={l.id}
-                aria-current={isSelected ? "true" : undefined}
-              >
-                <button
-                  type="button"
-                  className="flex min-w-0 flex-1 items-start gap-3 py-3 pl-4 text-left"
-                  onClick={() => select(l.id, { openDetail: true })}
-                >
-                  {l.photoVersion && (
-                    // eslint-disable-next-line @next/next/no-img-element -- a small, already-compressed thumbnail
-                    <img
-                      src={photoUrl(l.id, l.photoVersion, "thumb")}
-                      alt={`Photo of ${listingDisplayTitle(l)}`}
-                      className={`h-14 w-14 shrink-0 rounded-md bg-slate-100 object-cover ${l.unavailable ? "opacity-50 grayscale" : ""}`}
-                    />
-                  )}
-                  <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline justify-between gap-2">
-                    {/* No longer available: struck through and faded, but still opens like any row. */}
-                    <span
-                      className={`truncate font-medium ${l.unavailable ? "text-slate-400 line-through" : "text-slate-900"}`}
-                    >
-                      {listingDisplayTitle(l)}
-                    </span>
-                    {l.price !== null && (
-                      <span
-                        className={`shrink-0 text-sm font-semibold ${l.unavailable ? "text-slate-400 line-through" : "text-slate-900"}`}
-                      >
-                        {priceText(l.price)}
-                      </span>
-                    )}
-                  </div>
-                  {l.unavailable && <div className="mt-0.5 text-xs font-medium text-slate-500">No longer available</div>}
-                  <div className="mt-0.5 truncate text-sm text-slate-600">
-                    {factsSummary(l) || l.address}
-                    {l.lat === null && <span className="ml-2 text-xs text-slate-400">· not on map</span>}
-                  </div>
-                  {l.labelIds.length > 0 && (
-                    <div className="mt-1.5">
-                      <LabelChips labels={labels} labelIds={l.labelIds} />
-                    </div>
-                  )}
-                  {chips.length > 0 && (
-                    <div className="mt-1.5 flex flex-wrap gap-1">
-                      {chips.map(({ f, v }) => (
-                        <span key={f.id} className="rounded bg-slate-200/70 px-1.5 py-0.5 text-xs text-slate-700">
-                          {chipText(f, v)}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  </div>
+        <div className="relative min-h-0 flex-1 md:contents">
+          <ul
+            className={`${mobileView === "list" ? "block" : "hidden"} absolute inset-0 z-[1001] divide-y divide-slate-100 overflow-y-auto bg-white md:static md:z-auto md:block md:min-h-0 md:border-r md:border-slate-200`}
+            aria-label="Listings"
+            data-testid="listing-list"
+          >
+            {shown.length === 0 && (
+              <li className="px-4 py-8 text-center text-sm text-slate-600">
+                No listings match.{" "}
+                <button type="button" className="underline" onClick={() => setFind(clearedFindState(find))}>
+                  Clear search and filters
                 </button>
-                {/* Beside the row's button, not inside it: a button can't hold another. */}
-                <FavoriteButton
-                  collectionId={collectionId}
-                  listingId={l.id}
-                  title={listingDisplayTitle(l)}
-                  isFavorite={l.isFavorite}
-                  className="mx-1 mt-2"
-                />
               </li>
-            );
-          })}
-        </ul>
+            )}
+            {shown.map((l) => {
+              const isSelected = l.id === selectedId;
+              const chips = visibleFields
+                .map((f) => ({ f, v: formatFieldValue(f, l.values[f.id]) }))
+                .filter((x) => x.v)
+                .slice(0, 4);
+              return (
+                <li
+                  key={l.id}
+                  ref={(el) => {
+                    if (el) rowRefs.current.set(l.id, el);
+                    else rowRefs.current.delete(l.id);
+                  }}
+                  className={`flex items-start ${isSelected ? "bg-slate-100" : "hover:bg-slate-50"}`}
+                  data-listing-id={l.id}
+                  aria-current={isSelected ? "true" : undefined}
+                >
+                  <button
+                    type="button"
+                    className="flex min-w-0 flex-1 items-start gap-3 py-3 pl-4 text-left"
+                    onClick={() => select(l.id, { openDetail: true })}
+                  >
+                    {l.photoVersion && (
+                      // eslint-disable-next-line @next/next/no-img-element -- a small, already-compressed thumbnail
+                      <img
+                        src={photoUrl(l.id, l.photoVersion, "thumb")}
+                        alt={`Photo of ${listingDisplayTitle(l)}`}
+                        className={`h-14 w-14 shrink-0 rounded-md bg-slate-100 object-cover ${l.unavailable ? "opacity-50 grayscale" : ""}`}
+                      />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-baseline justify-between gap-2">
+                        {/* No longer available: struck through and faded, but still opens like any row. */}
+                        <span
+                          className={`truncate font-medium ${l.unavailable ? "text-slate-400 line-through" : "text-slate-900"}`}
+                        >
+                          {listingDisplayTitle(l)}
+                        </span>
+                        {l.price !== null && (
+                          <span
+                            className={`shrink-0 text-sm font-semibold ${l.unavailable ? "text-slate-400 line-through" : "text-slate-900"}`}
+                          >
+                            {priceText(l.price)}
+                          </span>
+                        )}
+                      </div>
+                      {l.unavailable && (
+                        <div className="mt-0.5 text-xs font-medium text-slate-500">No longer available</div>
+                      )}
+                      <div className="mt-0.5 truncate text-sm text-slate-600">
+                        {factsSummary(l) || l.address}
+                        {l.lat === null && <span className="ml-2 text-xs text-slate-400">· not on map</span>}
+                      </div>
+                      {l.labelIds.length > 0 && (
+                        <div className="mt-1.5">
+                          <LabelChips labels={labels} labelIds={l.labelIds} />
+                        </div>
+                      )}
+                      {chips.length > 0 && (
+                        <div className="mt-1.5 flex flex-wrap gap-1">
+                          {chips.map(({ f, v }) => (
+                            <span key={f.id} className="rounded bg-slate-200/70 px-1.5 py-0.5 text-xs text-slate-700">
+                              {chipText(f, v)}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </button>
+                  {/* Beside the row's button, not inside it: a button can't hold another. */}
+                  <FavoriteButton
+                    collectionId={collectionId}
+                    listingId={l.id}
+                    title={listingDisplayTitle(l)}
+                    isFavorite={l.isFavorite}
+                    className="mx-1 mt-2"
+                  />
+                </li>
+              );
+            })}
+          </ul>
 
-        <div className="absolute inset-0 md:relative md:min-h-0" data-testid="map-pane">
-          <ListingsMap points={points} selectedId={selectedId} onSelect={(id) => select(id)} />
+          <div className="absolute inset-0 md:relative md:min-h-0" data-testid="map-pane">
+            <ListingsMap points={points} selectedId={selectedId} onSelect={(id) => select(id)} />
 
-          {selected && !detailOpen && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1000] flex justify-center p-3">
-              <div
-                className="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-lg"
-                data-testid="preview-card"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium text-slate-900">{listingDisplayTitle(selected)}</p>
-                  {selected.unavailable && <p className="text-xs font-medium text-slate-500">No longer available</p>}
-                  <p className="truncate text-sm text-slate-600">
-                    {[priceText(selected.price), factsSummary(selected)].filter(Boolean).join(" · ") ||
-                      selected.address}
-                  </p>
+            {selected && !detailOpen && (
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1000] flex justify-center p-3">
+                <div
+                  className="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-lg"
+                  data-testid="preview-card"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium text-slate-900">{listingDisplayTitle(selected)}</p>
+                    {selected.unavailable && <p className="text-xs font-medium text-slate-500">No longer available</p>}
+                    <p className="truncate text-sm text-slate-600">
+                      {[priceText(selected.price), factsSummary(selected)].filter(Boolean).join(" · ") ||
+                        selected.address}
+                    </p>
+                  </div>
+                  <button type="button" className={buttonClass.primary} onClick={() => setDetailOpen(true)}>
+                    Details
+                  </button>
                 </div>
-                <button type="button" className={buttonClass.primary} onClick={() => setDetailOpen(true)}>
-                  Details
-                </button>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
-      </div>
 
-      {selected && detailOpen && (
-        // Phone: full screen. Desktop: its own column, so the map narrows instead of hiding pins.
-        <div className="fixed inset-0 z-[1200] md:static md:z-auto md:min-h-0 md:border-l md:border-slate-200">
-          <ListingDetail
-            listing={selected}
-            fields={fields}
-            labels={labels}
-            collectionId={collectionId}
-            onClose={() => setDetailOpen(false)}
-            onRemoved={() => select(null)}
-          />
-        </div>
-      )}
+        {selected && detailOpen && (
+          // Phone: full screen. Desktop: its own column, so the map narrows instead of hiding pins.
+          <div className="fixed inset-0 z-[1200] md:static md:z-auto md:min-h-0 md:border-l md:border-slate-200">
+            <ListingDetail
+              listing={selected}
+              fields={fields}
+              labels={labels}
+              collectionId={collectionId}
+              onClose={() => setDetailOpen(false)}
+              onRemoved={() => select(null)}
+            />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

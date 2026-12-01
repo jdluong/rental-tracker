@@ -14,9 +14,10 @@ Requirement status is tracked in the spec, where each P0 item has an ID and a ma
 
 | Status | P0 requirements |
 | --- | --- |
-| ✅ Done | L1–L6 listings: add, edit, delete, notes, one link, photos (paste or upload), no longer available · F1 custom fields · F2 labels · H1–H2 favorites (hearts, overall Favorites view) · V1–V4 list, map, pin details, synced selection |
-| ◐ Partly | C1 collections (no delete yet) · A1 access (shared password until sign-in) |
-| ⬜ Not started | C2 add to another collection · S1 filter/sort · S2 search |
+| ✅ Done | C1 collections: create, rename, delete · L1–L6 listings: add, edit, delete, notes, one link, photos (paste or upload), no longer available · F1 custom fields · F2 labels · H1–H2 favorites (hearts, overall Favorites view) · V1–V4 list, map, pin details, synced selection · S1 filter and sort · S2 search (list and map show the same results) |
+| ◐ Partly | A1 access (shared password until sign-in) |
+
+C2 (add a listing to another collection) moved to the backlog.
 
 The Google Maps path is untested until a key exists.
 

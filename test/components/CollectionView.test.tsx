@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CollectionView } from "@/components/CollectionView";
@@ -13,6 +13,8 @@ const actions = vi.hoisted(() => ({
   setListingLabelAction: vi.fn(async () => {}),
 }));
 vi.mock("@/app/actions", () => actions);
+// Search, filters and sort are remembered per collection in localStorage; start each test fresh.
+beforeEach(() => window.localStorage.clear());
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
@@ -288,5 +290,76 @@ describe("F2: labels in the list", () => {
     const { row } = renderView([listing({ address: "3 Tagged St", labelIds: ["lb_nope01", "lb_tour01", "lb_gone01"] })]);
     const chips = within(row("3 Tagged St")).getByRole("list", { name: "Labels" });
     expect(within(chips).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Toured", "Pass"]);
+  });
+});
+
+describe("S1/S2: search, filter and sort the list and the map", () => {
+  const a = listing({ address: "10 Alpha St", price: 2000, isFavorite: true, labelIds: ["lb_appl01"], notes: "quiet street" });
+  const b = listing({ address: "20 Beta St", price: 3800, values: { f_park01: "garage" } });
+  const c = listing({ address: "30 Gamma St", price: 3000, labelIds: ["lb_appl01"] });
+  /** The titles of the rows in the list, in order. */
+  const titles = (list: HTMLElement) =>
+    within(list)
+      .queryAllByRole("listitem")
+      .flatMap((li) => li.textContent?.match(/^\d+ \w+ St/)?.[0] ?? []);
+  const pins = () => within(screen.getByTestId("fake-map")).queryAllByTestId("map-pin").map((p) => p.getAttribute("aria-label"));
+
+  async function openFilters(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole("button", { name: /^Filters/ }));
+    return screen.getByRole("region", { name: "Filters" });
+  }
+
+  it("search narrows both the list and the map, and says how many match", async () => {
+    const user = userEvent.setup();
+    const { list } = renderView([a, b, c]);
+    await user.type(screen.getByRole("searchbox", { name: "Search listings" }), "garage");
+    expect(titles(list)).toEqual(["20 Beta St"]);
+    expect(pins()).toEqual(["20 Beta St"]);
+    expect(screen.getByRole("status")).toHaveTextContent("Showing 1 of 3 listings");
+  });
+
+  it("filters by rent and by label; the map shows the same listings", async () => {
+    const user = userEvent.setup();
+    const { list } = renderView([a, b, c]);
+    const panel = await openFilters(user);
+    await user.type(within(within(panel).getByRole("group", { name: "Rent ($)" })).getByLabelText("Max"), "3500");
+    expect(titles(list)).toEqual(["10 Alpha St", "30 Gamma St"]);
+    await user.click(within(within(panel).getByRole("group", { name: "Labels (any)" })).getByLabelText("Applied"));
+    await user.click(within(panel).getByLabelText("Favorites only"));
+    expect(titles(list)).toEqual(["10 Alpha St"]);
+    expect(pins()).toEqual(["10 Alpha St"]);
+    expect(screen.getByRole("button", { name: /^Filters/ })).toHaveTextContent("3");
+  });
+
+  it("sorts by rent, then flips the direction", async () => {
+    const user = userEvent.setup();
+    const { list } = renderView([a, b, c]);
+    await user.selectOptions(screen.getByLabelText("Sort by"), "Rent");
+    expect(titles(list)).toEqual(["10 Alpha St", "30 Gamma St", "20 Beta St"]);
+    await user.click(screen.getByRole("button", { name: "Sort direction: Low to high" }));
+    expect(titles(list)).toEqual(["20 Beta St", "30 Gamma St", "10 Alpha St"]);
+  });
+
+  it("when nothing matches, says so and can clear everything", async () => {
+    const user = userEvent.setup();
+    const { list } = renderView([a, b, c]);
+    await user.type(screen.getByRole("searchbox", { name: "Search listings" }), "penthouse");
+    expect(within(list).getByText(/No listings match/)).toBeInTheDocument();
+    expect(pins()).toEqual([]);
+    await user.click(within(list).getByRole("button", { name: "Clear search and filters" }));
+    expect(titles(list)).toHaveLength(3);
+    expect(screen.getByRole("searchbox", { name: "Search listings" })).toHaveValue("");
+  });
+
+  it("remembers the search, filters and sort for the collection", async () => {
+    const user = userEvent.setup();
+    const first = renderView([a, b, c]);
+    await user.type(screen.getByRole("searchbox", { name: "Search listings" }), "st");
+    await user.selectOptions(screen.getByLabelText("Sort by"), "Rent");
+    first.unmount();
+
+    const { list } = renderView([a, b, c]);
+    expect(screen.getByRole("searchbox", { name: "Search listings" })).toHaveValue("st");
+    expect(titles(list)).toEqual(["10 Alpha St", "30 Gamma St", "20 Beta St"]);
   });
 });
