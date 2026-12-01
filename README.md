@@ -19,8 +19,12 @@ Requirement status is tracked in the spec, where each P0 item has an ID and a ma
 
 | Status | P1 requirements |
 | --- | --- |
-| ✅ Done | D1 one shared list of destinations · D2 travel time from the selected listing · D3 routes on the map with their travel times, highlighted when pressed or hovered · D4 concrete destinations (a named place or address) · D7 trip settings · D9 check which destinations to route to · D10 destinations panel on the map · D12 routes calculated on request and cached · D15 open a destination in Google Maps |
-| ◐ Partly | D11 add a destination by place search (no Route or "Filter saved…" yet) · D14 show a destination on the map (one marker; numbered pins for every destination not yet) |
+| ✅ Done | D1 one shared list of destinations · D2 travel time from the selected listing · D3 routes on the map with their travel times, highlighted when pressed or hovered · D4 concrete destinations (a named place or address) · D7 trip settings · D9 check which destinations to route to · D10 destinations panel on the map · D12 routes calculated on request and cached · D14 a pin for every destination on the map (press one to highlight it; tap a pin to select its row) · D15 open a destination in Google Maps |
+| ◐ Partly | D11 add a destination by place search (no Route or "Filter saved…" yet) |
+
+| Status | Polish |
+| --- | --- |
+| ✅ Done | UI3 delete as a trash-can icon · UI7 floating details card (desktop) · UI8 Destinations button in the destinations color · UI9 shorter destinations card, both cards as map insets |
 
 C2 (add a listing to another collection) moved to the backlog.
 

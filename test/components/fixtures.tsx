@@ -64,7 +64,16 @@ export function listing(over: Partial<CollectionListing> = {}): CollectionListin
 /** The area the fake map reports when "Pan the map" is clicked. */
 export const PANNED_VIEW = { south: 40.7, west: -74.02, north: 40.8, east: -73.93 };
 
-export function FakeListingsMap({ points, selectedId, onSelect, onViewChange, destination, routes }: ListingsMapProps) {
+export function FakeListingsMap({
+  points,
+  selectedId,
+  onSelect,
+  onViewChange,
+  destinationPins,
+  onSelectDestination,
+  reveal,
+  routes,
+}: ListingsMapProps) {
   return (
     <div data-testid="fake-map">
       {points.map((p) => (
@@ -84,11 +93,20 @@ export function FakeListingsMap({ points, selectedId, onSelect, onViewChange, de
       <button type="button" onClick={() => onSelect(null)}>
         Empty map area
       </button>
-      {destination && (
-        <span role="img" aria-label={`${destination.preview ? "Search result" : "Destination"}: ${destination.title}`}>
-          {`centered on ${destination.lat},${destination.lng} (press ${destination.focusKey})`}
-        </span>
-      )}
+      {/* Destination pins, named like the real ones; the full name shows only when highlighted. */}
+      {destinationPins?.map((d) => (
+        <button
+          key={d.key}
+          type="button"
+          data-testid="destination-pin"
+          aria-label={`${d.preview ? "Search result" : "Destination"}: ${d.title}`}
+          aria-pressed={d.highlighted}
+          onClick={() => onSelectDestination?.(d.key)}
+        >
+          ◆ {d.highlighted ? d.title : "(short name)"}
+        </button>
+      ))}
+      {reveal && <span role="status">{`Bring into view: ${reveal.lat},${reveal.lng} (request ${reveal.nonce})`}</span>}
       {routes?.map((r) => (
         <span
           key={r.id}

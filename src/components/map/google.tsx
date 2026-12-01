@@ -5,13 +5,15 @@ import { AdvancedMarker, Map, useMap, type MapMouseEvent } from "@vis.gl/react-g
 import { DEFAULT_CENTER, DEFAULT_ZOOM, GOOGLE_MAP_ID } from "@/lib/config";
 import {
   centerForVisibleArea,
-  DESTINATION_MIN_ZOOM,
   fitPadding,
   NO_INSETS,
+  pointBox,
   revealDelta,
+  type PixelBox,
   type MapInsets,
   destinationMarkerClassName,
   destinationMarkerName,
+  destinationNameClassName,
   pinClassName,
   pinText,
   isRouteHighlighted,
@@ -19,7 +21,6 @@ import {
   routeLabelClassName,
   routeLabelName,
   routeLineStyle,
-  type DestinationMarker,
   type MapRoute,
   type LatLng,
   type ListingsMapProps,
@@ -122,7 +123,7 @@ function FollowSelected({ target, insets }: { target: LatLng | null; insets: Map
     const p = containerPoint(map, { lat, lng });
     if (!p) return;
     const div = map.getDiv();
-    const d = revealDelta(p, { width: div.offsetWidth, height: div.offsetHeight }, insetsRef.current);
+    const d = revealDelta(pointBox(p), { width: div.offsetWidth, height: div.offsetHeight }, insetsRef.current);
     if (d.x !== 0 || d.y !== 0) map.panBy(d.x, d.y);
     // Only when the cards change; selecting a pin centers it (above).
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -130,23 +131,40 @@ function FollowSelected({ target, insets }: { target: LatLng | null; insets: Map
   return null;
 }
 
-/** Centers a destination in the part of the map the panel leaves visible, each time one is pressed. */
-function FocusDestination({
-  destination,
-  insets,
-}: {
-  destination: DestinationMarker | null | undefined;
-  insets: MapInsets;
-}) {
+/**
+ * Brings a pressed destination into view (D14): pans just enough, and only when it's off-screen or
+ * under a card. The map otherwise stays put.
+ */
+function Reveal({ target, insets }: { target: ListingsMapProps["reveal"]; insets: MapInsets }) {
   const map = useMap();
   const insetsRef = useLatest(insets);
-  const focusKey = destination?.focusKey;
+  const latest = useLatest(target);
+  const nonce = target?.nonce;
   useEffect(() => {
-    if (!map || !destination) return;
-    centerVisible(map, destination, insetsRef.current, Math.max(map.getZoom() ?? 0, DESTINATION_MIN_ZOOM));
-    // Only when a destination is pressed, not on every re-render.
+    const t = latest.current;
+    if (!map || !t) return;
+    // Measure after the highlighted pin (with its full name) has been drawn.
+    const frame = requestAnimationFrame(() => {
+      const p = containerPoint(map, t);
+      if (!p) {
+        map.panTo(t);
+        return;
+      }
+      const div = map.getDiv();
+      const el = t.key ? div.querySelector<HTMLElement>(`[data-pin-key="${CSS.escape(t.key)}"]`) : null;
+      let box: PixelBox = pointBox(p);
+      if (el) {
+        const r = el.getBoundingClientRect();
+        const c = div.getBoundingClientRect();
+        box = { left: r.left - c.left, top: r.top - c.top, right: r.right - c.left, bottom: r.bottom - c.top };
+      }
+      const d = revealDelta(box, { width: div.offsetWidth, height: div.offsetHeight }, insetsRef.current);
+      if (d.x !== 0 || d.y !== 0) map.panBy(d.x, d.y);
+    });
+    return () => cancelAnimationFrame(frame);
+    // Only when asked again, not on every re-render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, focusKey]);
+  }, [map, nonce]);
   return null;
 }
 
@@ -223,7 +241,9 @@ export function GoogleListingsMap({
   selectedId,
   onSelect,
   onViewChange,
-  destination,
+  destinationPins,
+  onSelectDestination,
+  reveal,
   routes,
   insets = NO_INSETS,
 }: ListingsMapProps) {
@@ -250,22 +270,30 @@ export function GoogleListingsMap({
           </span>
         </AdvancedMarker>
       ))}
-      {destination && (
-        <AdvancedMarker position={destination} title={destination.title} zIndex={2000} clickable={false}>
+      {/* Destination pins (D14), above the listing pins; the highlighted one on top. */}
+      {destinationPins?.map((d) => (
+        <AdvancedMarker
+          key={d.key}
+          position={d}
+          title={destinationMarkerName(d)}
+          zIndex={d.highlighted ? 3000 : 2000}
+          onClick={() => onSelectDestination?.(d.key)}
+        >
           <span
-            role="img"
-            aria-label={destinationMarkerName(destination)}
-            className={destinationMarkerClassName(destination.preview)}
-            data-testid="destination-marker"
+            className={destinationMarkerClassName(d.preview, d.highlighted)}
+            aria-pressed={d.highlighted}
+            data-testid="destination-pin"
+            data-pin-key={d.key}
           >
-            ◆ {destination.title}
+            <span aria-hidden="true">◆</span>
+            <span className={destinationNameClassName(d.highlighted)}>{d.title}</span>
           </span>
         </AdvancedMarker>
-      )}
+      ))}
       <RouteLines routes={routes} />
       <FitToPoints points={points} insets={insets} />
       <FollowSelected target={selected} insets={insets} />
-      <FocusDestination destination={destination} insets={insets} />
+      <Reveal target={reveal} insets={insets} />
     </Map>
   );
 }

@@ -15,7 +15,7 @@ import { ListingDetail } from "./ListingDetail";
 import { DestinationsPanel, savedKey, type ShownPlace } from "./DestinationsPanel";
 import type { Bounds, Destination, SearchBias } from "@/lib/destinations";
 import { ListingsMap, pinLabel, type MapPoint } from "./map";
-import type { DestinationMarker, MapRoute } from "./map/types";
+import type { DestinationPin, MapRoute } from "./map/types";
 import { useMapInsets } from "./useMapInsets";
 import { useTravelTimes, type RouteOrigin } from "./useTravelTimes";
 import { decodePolyline } from "@/lib/polyline";
@@ -64,8 +64,9 @@ export function CollectionView({
   const [mobileView, setMobileView] = useState<MobileView>("list");
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
   const [destinationsOpen, setDestinationsOpen] = useState(false);
-  // The destination or search result shown on the map (D14). Each press bumps focusKey to center it.
-  const [shownPlace, setShownPlace] = useState<(ShownPlace & { focusKey: number }) | null>(null);
+  // The destination or search result highlighted on the map (D14). Pressing one in the panel bumps
+  // `nonce`, which asks the map to bring it into view if it's off-screen.
+  const [shownPlace, setShownPlace] = useState<(ShownPlace & { nonce: number }) | null>(null);
   const mapPaneRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const detailsRef = useRef<HTMLDivElement>(null);
@@ -127,21 +128,42 @@ export function CollectionView({
     return mapView.current ? { bounds: mapView.current } : null;
   };
 
-  const showPlace = (place: ShownPlace) =>
-    setShownPlace((prev) => ({ ...place, focusKey: (prev?.focusKey ?? 0) + 1 }));
-  // A saved destination stays shown until another is pressed or the panel closes; deleting it hides it.
+  const showPlace = (place: ShownPlace) => setShownPlace((prev) => ({ ...place, nonce: (prev?.nonce ?? 0) + 1 }));
+  // A saved destination stays highlighted until another is pressed or the panel closes; deleting it
+  // removes its pin.
   const shownStillExists =
     shownPlace !== null && (shownPlace.preview || destinations.some((d) => savedKey(d.id) === shownPlace.key));
-  const destinationMarker: DestinationMarker | null =
-    destinationsOpen && shownPlace && shownStillExists
-      ? {
-          lat: shownPlace.lat,
-          lng: shownPlace.lng,
-          title: shownPlace.title,
-          preview: shownPlace.preview,
-          focusKey: shownPlace.focusKey,
-        }
-      : null;
+  const highlighted = destinationsOpen && shownPlace && shownStillExists ? shownPlace : null;
+  // D14: while the panel is open, every saved destination has a pin, plus a pressed search result.
+  const destinationPins: DestinationPin[] = useMemo(() => {
+    if (!destinationsOpen) return [];
+    const pins: DestinationPin[] = destinations.flatMap((d) =>
+      d.lat !== null && d.lng !== null
+        ? [
+            {
+              key: savedKey(d.id),
+              lat: d.lat,
+              lng: d.lng,
+              title: d.name,
+              preview: false,
+              highlighted: highlighted?.key === savedKey(d.id),
+            },
+          ]
+        : [],
+    );
+    if (highlighted?.preview)
+      pins.push({ key: highlighted.key, lat: highlighted.lat, lng: highlighted.lng, title: highlighted.title, preview: true, highlighted: true });
+    return pins;
+  }, [destinationsOpen, destinations, highlighted]);
+  const reveal = highlighted
+    ? { lat: highlighted.lat, lng: highlighted.lng, nonce: highlighted.nonce, key: highlighted.key }
+    : null;
+  /** A destination pin tapped on the map: select its row in the panel (no pan: it's in view). */
+  const selectDestinationPin = (key: string) => {
+    const d = destinations.find((x) => savedKey(x.id) === key);
+    if (d && d.lat !== null && d.lng !== null)
+      setShownPlace((prev) => ({ key, title: d.name, lat: d.lat!, lng: d.lng!, preview: false, nonce: prev?.nonce ?? 0 }));
+  };
 
   // Travel times from the selected listing (D2, D7, D9, D12), while the panel is open.
   const selectedTitle = selected ? listingDisplayTitle(selected) : "";
@@ -162,7 +184,7 @@ export function CollectionView({
     active: destinationsOpen,
   });
   // D3: each checked route drawn faintly; the destination pressed in the panel highlighted.
-  const highlightedKey = destinationMarker ? shownPlace?.key : null;
+  const highlightedKey = highlighted?.key ?? null;
   const routeLines: MapRoute[] = useMemo(
     () =>
       travel.routes.map((r) => ({
@@ -329,7 +351,9 @@ export function CollectionView({
               selectedId={selectedId}
               onSelect={(id) => select(id)}
               onViewChange={onViewChange}
-              destination={destinationMarker}
+              destinationPins={destinationPins}
+              onSelectDestination={selectDestinationPin}
+              reveal={reveal}
               routes={routeLines}
               insets={insets}
             />
@@ -344,7 +368,7 @@ export function CollectionView({
                   setDestinationsOpen(false);
                   setShownPlace(null);
                 }}
-                shownKey={destinationMarker ? shownPlace!.key : null}
+                shownKey={highlighted?.key ?? null}
                 onShow={showPlace}
                 onHidePreview={() => setShownPlace((prev) => (prev?.preview ? null : prev))}
                 travel={travel}

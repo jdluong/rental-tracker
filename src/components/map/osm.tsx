@@ -13,12 +13,14 @@ import { useEffect, useRef, useState } from "react";
 import { DEFAULT_CENTER, DEFAULT_ZOOM } from "@/lib/config";
 import {
   centerForVisibleArea,
-  DESTINATION_MIN_ZOOM,
   fitPadding,
   NO_INSETS,
+  pointBox,
   revealDelta,
+  type PixelBox,
   destinationMarkerClassName,
   destinationMarkerName,
+  destinationNameClassName,
   pinClassName,
   pinText,
   isRouteHighlighted,
@@ -27,7 +29,7 @@ import {
   routeLabelName,
   routeLineName,
   routeLineStyle,
-  type DestinationMarker,
+  type DestinationPin,
   type LatLng,
   type MapPoint,
   type ListingsMapProps,
@@ -100,10 +102,11 @@ function useLatest<T>(value: T) {
   return ref;
 }
 
-function destinationIcon(d: DestinationMarker) {
+/** A destination pin (D14): a button named after the destination, like listing pins. */
+function destinationIcon(d: DestinationPin) {
   return L.divIcon({
     className: "",
-    html: `<span role="img" aria-label="${escapeHtml(destinationMarkerName(d))}" class="${destinationMarkerClassName(d.preview)} inline-block -translate-x-1/2 -translate-y-1/2" data-testid="destination-marker">◆ ${escapeHtml(d.title)}</span>`,
+    html: `<span role="button" tabindex="0" aria-label="${escapeHtml(destinationMarkerName(d))}" aria-pressed="${d.highlighted}" title="${escapeHtml(d.title)}" class="${destinationMarkerClassName(d.preview, d.highlighted)} -translate-x-1/2 -translate-y-1/2" data-testid="destination-pin"><span aria-hidden="true">◆</span><span class="${destinationNameClassName(d.highlighted)}">${escapeHtml(d.title)}</span></span>`,
     iconSize: [0, 0],
   });
 }
@@ -113,12 +116,15 @@ export function OsmListingsMap({
   selectedId,
   onSelect,
   onViewChange,
-  destination,
+  destinationPins,
+  onSelectDestination,
+  reveal,
   routes,
   insets = NO_INSETS,
 }: ListingsMapProps) {
   const [hostRef, map] = useLeafletMap(DEFAULT_CENTER, DEFAULT_ZOOM);
   const onSelectRef = useLatest(onSelect);
+  const onSelectDestinationRef = useLatest(onSelectDestination);
   const insetsRef = useLatest(insets);
   /** Centers a point in the part of the map the cards leave visible (UI9). */
   const centerVisible = (m: L.Map, ll: L.LatLngExpression, zoom: number, animate = true) => {
@@ -198,19 +204,58 @@ export function OsmListingsMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, boundsKey]);
 
-  // The destination shown on the map (D14), above the listing pins.
+  // Destination pins (D14), above the listing pins; the highlighted one on top.
+  const pinElements = useRef(new Map<string, HTMLElement>());
   useEffect(() => {
-    if (!map || !destination) return;
-    const marker = L.marker(destination, {
-      icon: destinationIcon(destination),
-      zIndexOffset: 2000,
-      keyboard: false,
-      interactive: false,
-    }).addTo(map);
+    if (!map || !destinationPins?.length) return;
+    const layer = L.layerGroup().addTo(map);
+    const elements = pinElements.current;
+    elements.clear();
+    for (const d of destinationPins) {
+      const choose = () => onSelectDestinationRef.current?.(d.key);
+      const marker = L.marker(d, {
+        icon: destinationIcon(d),
+        zIndexOffset: d.highlighted ? 3000 : 2000,
+        keyboard: false,
+      })
+        .on("click", (e) => {
+          L.DomEvent.stopPropagation(e);
+          choose();
+        })
+        .addTo(layer);
+      const el = marker.getElement()?.querySelector<HTMLElement>('[role="button"]');
+      if (el) elements.set(d.key, el);
+      el?.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        choose();
+      });
+    }
     return () => {
-      marker.remove();
+      layer.remove();
+      elements.clear();
     };
-  }, [map, destination]);
+  }, [map, destinationPins, onSelectDestinationRef]);
+
+  // Bring a pressed destination into view (D14): pan just enough, and only when it's off-screen or
+  // under a card. The map otherwise stays put.
+  const revealNonce = reveal?.nonce;
+  useEffect(() => {
+    if (!map || !reveal) return;
+    const size = map.getSize();
+    // The whole pin, highlighted with its full name, when it's drawn; else its point.
+    const el = reveal.key ? pinElements.current.get(reveal.key) : undefined;
+    let box: PixelBox = pointBox(map.latLngToContainerPoint(reveal));
+    if (el) {
+      const r = el.getBoundingClientRect();
+      const c = map.getContainer().getBoundingClientRect();
+      box = { left: r.left - c.left, top: r.top - c.top, right: r.right - c.left, bottom: r.bottom - c.top };
+    }
+    const d = revealDelta(box, { width: size.x, height: size.y }, insetsRef.current);
+    if (d.x !== 0 || d.y !== 0) map.panBy([d.x, d.y]);
+    // Only when asked again, not on every re-render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, revealNonce]);
 
   // Route lines (D3), under the pins: faint, with the highlighted one bold and on top. Pointing at
   // a route, or at its time label, highlights it too. Each line is named after its destination, so
@@ -272,15 +317,6 @@ export function OsmListingsMap({
     };
   }, [map, routes]);
 
-  // Center it in the part of the map the panel leaves visible, each time one is pressed.
-  const focusKey = destination?.focusKey;
-  useEffect(() => {
-    if (!map || !destination) return;
-    centerVisible(map, destination, Math.max(map.getZoom(), DESTINATION_MIN_ZOOM));
-    // Only when a destination is pressed, not on every re-render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, focusKey]);
-
   // Center the selected pin in the part of the map the cards leave visible.
   const selected = points.find((p) => p.id === selectedId) ?? null;
   const selLat = selected?.lat;
@@ -295,7 +331,7 @@ export function OsmListingsMap({
   useEffect(() => {
     if (!map || selLat === undefined || selLng === undefined) return;
     const size = map.getSize();
-    const d = revealDelta(map.latLngToContainerPoint([selLat, selLng]), { width: size.x, height: size.y }, insetsRef.current);
+    const d = revealDelta(pointBox(map.latLngToContainerPoint([selLat, selLng])), { width: size.x, height: size.y }, insetsRef.current);
     if (d.x !== 0 || d.y !== 0) map.panBy([d.x, d.y]);
     // Only when the cards change; selecting a pin centers it (above).
     // eslint-disable-next-line react-hooks/exhaustive-deps

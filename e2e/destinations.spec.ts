@@ -126,30 +126,73 @@ test("D1/D10: destinations are shared by every collection, and can be renamed an
   await expect(panel(page).getByText(renamed, { exact: true })).toBeHidden();
 });
 
+/** An element's box once it has stopped moving (e.g. after the map's pan animation). */
+async function settledBox(l: import("@playwright/test").Locator) {
+  let last = JSON.stringify(await l.boundingBox());
+  await expect
+    .poll(async () => {
+      await new Promise((r) => setTimeout(r, 150));
+      const now = JSON.stringify(await l.boundingBox());
+      const still = now === last;
+      last = now;
+      return still;
+    })
+    .toBe(true);
+  return JSON.parse(last) as { x: number; y: number; width: number; height: number };
+}
+
 /** Whether two boxes overlap. */
 const overlaps = (
   a: { x: number; y: number; width: number; height: number },
   b: { x: number; y: number; width: number; height: number },
 ) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
-test("D14: pressing a saved destination or a search result shows it on the map, clear of the panel", async ({
+test("D14: saved destinations have pins; pressing one highlights it, brought into view only if needed", async ({
   page,
 }) => {
   await collectionWithMap(page);
   await openDestinations(page);
-  const name = uniqueName("Library");
-  await addDestination(page, name);
+  const long = uniqueName("The Very Long Name Public Library");
+  const short = uniqueName("Gym");
+  await addDestination(page, long);
+  await addDestination(page, short);
 
   const map = page.getByTestId("map-pane");
-  await saved(page).getByRole("button", { name: new RegExp(`^${name}`) }).click();
-  const marker = map.getByRole("img", { name: `Destination: ${name}` });
-  await expect(marker).toBeVisible();
-  // Centered where the panel doesn't cover it: beside it on desktop, above it on a phone.
-  await expect
-    .poll(async () => overlaps((await marker.boundingBox())!, (await panel(page).boundingBox())!))
-    .toBe(false);
+  const pin = (name: string) => map.getByRole("button", { name, exact: true });
+  const longPin = pin(`Destination: ${long}`);
+  // Every saved destination has a pin while the panel is open; long names are cut short.
+  await expect(longPin).toHaveCount(1);
+  await expect(pin(`Destination: ${short}`)).toHaveCount(1);
+  await expect(longPin).toHaveAttribute("aria-pressed", "false");
+  const compact = (await longPin.boundingBox())!.width;
+  expect(compact).toBeLessThan(200);
 
-  // A search result shows as a search result, and the saved one makes way.
+  // Pressing its row highlights it with its full name, in view and clear of the panel.
+  await saved(page).getByRole("button", { name: new RegExp(`^${long}`) }).click();
+  await expect(longPin).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => (await longPin.boundingBox())!.width).toBeGreaterThan(compact + 40);
+  const inView = async () => {
+    const p = (await longPin.boundingBox())!;
+    const m = (await map.boundingBox())!;
+    const inside = p.x >= m.x && p.y >= m.y && p.x + p.width <= m.x + m.width && p.y + p.height <= m.y + m.height;
+    return inside && !overlaps(p, (await panel(page).boundingBox())!);
+  };
+  await expect.poll(inView).toBe(true);
+
+  // Already in view: pressing it again leaves the map where it is.
+  const listingPin = map.getByTestId("map-pin");
+  const before = await settledBox(listingPin);
+  await saved(page).getByRole("button", { name: new RegExp(`^${long}`) }).click();
+  await page.waitForTimeout(500);
+  expect(await listingPin.boundingBox()).toEqual(before);
+
+  // Choosing a pin on the map selects its row in the panel (keyboard: the pins share a spot here).
+  await pin(`Destination: ${short}`).focus();
+  await page.keyboard.press("Enter");
+  await expect(saved(page).getByRole("button", { name: new RegExp(`^${short}`) })).toHaveAttribute("aria-pressed", "true");
+  await expect(saved(page).getByRole("button", { name: new RegExp(`^${long}`) })).toHaveAttribute("aria-pressed", "false");
+
+  // A pressed search result gets a pin of its own.
   await panel(page).getByRole("button", { name: "+ Add destination" }).click();
   const other = uniqueName("Museum");
   await panel(page).getByRole("searchbox", { name: "Search places" }).fill(other);
@@ -157,12 +200,11 @@ test("D14: pressing a saved destination or a search result shows it on the map, 
     .getByRole("list", { name: "Search results" })
     .getByRole("button", { name: new RegExp(`^${other} Annex`) })
     .click();
-  await expect(map.getByRole("img", { name: `Search result: ${other} Annex` })).toBeVisible();
-  await expect(marker).toBeHidden();
+  await expect(pin(`Search result: ${other} Annex`)).toHaveAttribute("aria-pressed", "true");
 
-  // Closing the panel takes it off the map.
+  // Closing the panel hides every destination pin.
   await panel(page).getByRole("button", { name: "Close destinations" }).click();
-  await expect(map.getByRole("img", { name: /^(Destination|Search result):/ })).toHaveCount(0);
+  await expect(map.getByTestId("destination-pin")).toHaveCount(0);
 });
 
 test("D11: search results open over the saved list without moving it", async ({ page }) => {

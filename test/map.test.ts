@@ -5,6 +5,7 @@ import {
   insetsFromCards,
   NO_INSETS,
   pinLabel,
+  pointBox,
   revealDelta,
 } from "@/components/map/types";
 
@@ -22,21 +23,28 @@ describe("UI9: the map pans into the part the cards leave visible", () => {
   const size = { width: 1000, height: 600 };
 
   it("leaves a pin alone when it's already in view", () => {
-    expect(revealDelta({ x: 300, y: 300 }, size, { right: 400, bottom: 0 })).toEqual({ x: 0, y: 0 });
+    expect(revealDelta(pointBox({ x: 300, y: 300 }), size, { right: 400, bottom: 0 })).toEqual({ x: 0, y: 0 });
   });
 
   it("pans just enough to bring a pin out from under a card on the right", () => {
     // Visible width 600; the pin at 800 is under the card, and must end 48px inside: 552.
-    expect(revealDelta({ x: 800, y: 300 }, size, { right: 400, bottom: 0 })).toEqual({ x: 248, y: 0 });
+    expect(revealDelta(pointBox({ x: 800, y: 300 }), size, { right: 400, bottom: 0 })).toEqual({ x: 248, y: 0 });
   });
 
   it("pans the other way for a pin off the top or left edge, and above a bottom sheet", () => {
-    expect(revealDelta({ x: -20, y: 10 }, size, NO_INSETS)).toEqual({ x: -68, y: -38 });
-    expect(revealDelta({ x: 500, y: 500 }, size, { right: 0, bottom: 300 })).toEqual({ x: 0, y: 248 });
+    expect(revealDelta(pointBox({ x: -20, y: 10 }), size, NO_INSETS)).toEqual({ x: -68, y: -38 });
+    expect(revealDelta(pointBox({ x: 500, y: 500 }), size, { right: 0, bottom: 300 })).toEqual({ x: 0, y: 248 });
   });
 
   it("centers the pin when the visible part is too small for the margins", () => {
-    expect(revealDelta({ x: 0, y: 300 }, { width: 100, height: 600 }, { right: 40, bottom: 0 })).toEqual({ x: -30, y: 0 });
+    expect(revealDelta(pointBox({ x: 0, y: 300 }), { width: 100, height: 600 }, { right: 40, bottom: 0 })).toEqual({ x: -30, y: 0 });
+  });
+
+  it("D14: brings a wide pin wholly into view, not just its middle", () => {
+    // A pin 300px wide whose middle is in view, but its right half under a card at 600.
+    const pin = { left: 400, top: 290, right: 700, bottom: 310 };
+    expect(revealDelta(pin, size, { right: 400, bottom: 0 })).toEqual({ x: 148, y: 0 });
+    expect(revealDelta({ ...pin, left: 100, right: 400 }, size, { right: 400, bottom: 0 })).toEqual({ x: 0, y: 0 });
   });
 
   it("centers a selected pin in the visible part: shifted by half of each inset", () => {

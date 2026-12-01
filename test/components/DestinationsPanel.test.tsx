@@ -276,43 +276,53 @@ describe("D11: add a destination by place search", () => {
   });
 });
 
-describe("D14: show a destination on the map", () => {
-  const marker = (name: RegExp | string) => screen.queryByRole("img", { name });
+describe("D14: destinations on the map", () => {
+  const pin = (name: RegExp | string) => screen.queryByRole("button", { name });
+  const pins = () => screen.queryAllByTestId("destination-pin");
+  const revealRequest = () => screen.queryByRole("status");
 
-  it("pressing a saved destination shows it on the map; pressing another moves the marker", async () => {
+  it("while the panel is open, every saved destination has a pin named after it; closing hides them", async () => {
+    const user = userEvent.setup();
+    renderView();
+    expect(pins()).toHaveLength(0);
+    const panel = await openPanel(user);
+    expect(pins().map((p) => p.getAttribute("aria-label"))).toEqual(["Destination: Gym", "Destination: Work"]);
+    expect(pin("Destination: Gym")).toHaveAttribute("aria-pressed", "false");
+    await user.click(within(panel).getByRole("button", { name: "Close destinations" }));
+    expect(pins()).toHaveLength(0);
+  });
+
+  it("pressing a saved destination highlights its pin with its full name and asks to bring it into view", async () => {
     const user = userEvent.setup();
     renderView();
     const panel = await openPanel(user);
-    expect(marker(/^Destination:/)).not.toBeInTheDocument();
     const gymRow = within(panel).getByRole("button", { name: /^Gym/ });
     await user.click(gymRow);
-    expect(marker("Destination: Gym")).toHaveTextContent("centered on 37.7,-122.4");
     expect(gymRow).toHaveAttribute("aria-pressed", "true");
+    expect(pin("Destination: Gym")).toHaveAttribute("aria-pressed", "true");
+    expect(pin("Destination: Gym")).toHaveTextContent("Gym");
+    expect(pin("Destination: Work")).toHaveAttribute("aria-pressed", "false");
+    expect(revealRequest()).toHaveTextContent("37.7,-122.4 (request 1)");
     await user.click(within(panel).getByRole("button", { name: /^Work/ }));
-    expect(marker("Destination: Work")).toBeInTheDocument();
-    expect(marker("Destination: Gym")).not.toBeInTheDocument();
+    expect(pin("Destination: Work")).toHaveAttribute("aria-pressed", "true");
+    expect(pin("Destination: Gym")).toHaveAttribute("aria-pressed", "false");
+    expect(revealRequest()).toHaveTextContent("37.78,-122.4 (request 2)");
   });
 
-  it("pressing the same destination again centers it again", async () => {
+  it("tapping a destination's pin selects its row in the panel, without asking the map to move", async () => {
     const user = userEvent.setup();
     renderView();
     const panel = await openPanel(user);
     await user.click(within(panel).getByRole("button", { name: /^Gym/ }));
-    const first = marker("Destination: Gym")!.textContent;
-    await user.click(within(panel).getByRole("button", { name: /^Gym/ }));
-    expect(marker("Destination: Gym")!.textContent).not.toBe(first);
+    await user.click(pin("Destination: Work")!);
+    expect(within(panel).getByRole("button", { name: /^Work/ })).toHaveAttribute("aria-pressed", "true");
+    expect(within(panel).getByRole("button", { name: /^Gym/ })).toHaveAttribute("aria-pressed", "false");
+    expect(pin("Destination: Work")).toHaveAttribute("aria-pressed", "true");
+    // Still the request from pressing Gym: a tapped pin is already in view.
+    expect(revealRequest()).toHaveTextContent("(request 1)");
   });
 
-  it("closing the panel hides the marker", async () => {
-    const user = userEvent.setup();
-    renderView();
-    const panel = await openPanel(user);
-    await user.click(within(panel).getByRole("button", { name: /^Gym/ }));
-    await user.click(within(panel).getByRole("button", { name: "Close destinations" }));
-    expect(marker(/^Destination:/)).not.toBeInTheDocument();
-  });
-
-  it("a deleted destination leaves the map", async () => {
+  it("a deleted destination's pin leaves the map", async () => {
     const user = userEvent.setup();
     const { rerender } = renderView();
     const panel = await openPanel(user);
@@ -327,10 +337,12 @@ describe("D14: show a destination on the map", () => {
         destinations={[work]}
       />,
     );
-    expect(marker(/^Destination:/)).not.toBeInTheDocument();
+    expect(pin("Destination: Gym")).not.toBeInTheDocument();
+    expect(pin("Destination: Work")).toBeInTheDocument();
+    expect(revealRequest()).not.toBeInTheDocument();
   });
 
-  it("pressing a search result shows it as a search result; Cancel hides it", async () => {
+  it("pressing a search result adds it as a highlighted search-result pin; Cancel removes it", async () => {
     const user = userEvent.setup();
     renderView([work]);
     const panel = await openPanel(user);
@@ -338,12 +350,14 @@ describe("D14: show a destination on the map", () => {
     await user.type(within(panel).getByRole("searchbox", { name: "Search places" }), "grocery");
     const results = await within(panel).findByRole("list", { name: "Search results" });
     await user.click(within(results).getByRole("button", { name: /^Corner Grocery/ }));
-    expect(marker("Search result: Corner Grocery")).toHaveTextContent("centered on 37.79,-122.39");
+    expect(pin("Search result: Corner Grocery")).toHaveAttribute("aria-pressed", "true");
+    expect(revealRequest()).toHaveTextContent("37.79,-122.39");
+    expect(pin("Destination: Work")).toBeInTheDocument();
     await user.click(within(panel).getByRole("button", { name: "Cancel" }));
-    expect(marker(/Corner Grocery/)).not.toBeInTheDocument();
+    expect(pin(/Corner Grocery/)).not.toBeInTheDocument();
   });
 
-  it("adding the search result on the map keeps it there as a saved destination", async () => {
+  it("adding the search result on the map keeps its pin, now as a saved destination", async () => {
     const user = userEvent.setup();
     const { rerender } = renderView([work]);
     const panel = await openPanel(user);
@@ -364,7 +378,8 @@ describe("D14: show a destination on the map", () => {
         destinations={[work, { ...grocery, id: "d-new", kind: "concrete", placeId: grocery.googlePlaceId }]}
       />,
     );
-    expect(marker("Destination: Corner Grocery")).toBeInTheDocument();
+    expect(pin("Destination: Corner Grocery")).toHaveAttribute("aria-pressed", "true");
+    expect(pin("Search result: Corner Grocery")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Corner Grocery/ })).toHaveAttribute("aria-pressed", "true");
   });
 });

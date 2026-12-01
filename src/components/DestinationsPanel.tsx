@@ -329,6 +329,11 @@ function DestinationRow({
 }) {
   const [renaming, setRenaming] = useState(false);
   const time = travel.stateFor(d);
+  // D14: tapping its pin on the map selects this row; scroll it into view.
+  const rowRef = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (shown) rowRef.current?.scrollIntoView({ block: "nearest" });
+  }, [shown]);
   const [name, setName] = useState(d.name);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -377,7 +382,7 @@ function DestinationRow({
 
   const located = d.lat !== null && d.lng !== null;
   return (
-    <li className={`flex items-center gap-0.5 pr-2 ${shown ? "bg-blue-50" : ""}`}>
+    <li ref={rowRef} className={`flex items-center gap-0.5 pr-2 ${shown ? "bg-blue-50" : ""}`}>
       {/* D9: only checked destinations get routes. */}
       <input
         type="checkbox"

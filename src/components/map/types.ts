@@ -21,8 +21,17 @@ export interface ListingsMapProps {
   onSelect: (id: string | null) => void;
   /** Called with the visible area whenever the map moves (e.g. to bias place searches to it). */
   onViewChange?: (bounds: { south: number; west: number; north: number; east: number }) => void;
-  /** A destination shown on the map (D14), with its own marker. */
-  destination?: DestinationMarker | null;
+  /**
+   * Destination pins (D14): every saved destination while the panel is open, plus a search result
+   * pressed in it. Each is a button; tapping one calls `onSelectDestination` with its key.
+   */
+  destinationPins?: DestinationPin[];
+  onSelectDestination?: (key: string) => void;
+  /**
+   * A point to bring into view (D14): the map pans just enough to show it in the part the cards
+   * leave visible, only when it's off-screen. A new `nonce` asks again.
+   */
+  reveal?: (LatLng & { nonce: number; /** The destination pin to bring wholly into view. */ key?: string }) | null;
   /** Routes from the selected listing to checked destinations (D3): faint, one highlighted. */
   routes?: MapRoute[];
   /**
@@ -104,20 +113,26 @@ export interface MapInsets {
   bottom: number;
 }
 
-export interface DestinationMarker extends LatLng {
+/** A destination's pin on the map (D14). */
+export interface DestinationPin extends LatLng {
+  /** "d:<destination id>" for a saved destination, "r:<result id>" for a search result. */
+  key: string;
+  /** The full name: always the pin's accessible name, shown in full when highlighted. */
   title: string;
   /** A search result not saved yet: drawn as an outline. */
   preview: boolean;
-  /** Changes on every press, so pressing the same one again centers it again. */
-  focusKey: number;
+  /** Pressed in the panel or tapped on the map: drawn on top, with its full name. */
+  highlighted: boolean;
 }
 
-/** Closest zoom used to show a destination when the map is further out. */
-export const DESTINATION_MIN_ZOOM = 13;
-
-/** The destination marker's accessible name. */
-export function destinationMarkerName(d: Pick<DestinationMarker, "title" | "preview">): string {
+/** A destination pin's accessible name, e.g. "Destination: Gym". */
+export function destinationMarkerName(d: Pick<DestinationPin, "title" | "preview">): string {
   return `${d.preview ? "Search result" : "Destination"}: ${d.title}`;
+}
+
+/** The pin's name text: cut off with an ellipsis past about 8rem, unless highlighted. */
+export function destinationNameClassName(highlighted: boolean): string {
+  return highlighted ? "inline-block align-bottom" : "inline-block max-w-[8rem] truncate align-bottom";
 }
 
 /**
@@ -126,11 +141,12 @@ export function destinationMarkerName(d: Pick<DestinationMarker, "title" | "prev
  */
 export const DESTINATION_COLOR_CLASS = "border-blue-700 bg-blue-600 text-white";
 
-/** Destination marker styling shared by both map providers. */
-export function destinationMarkerClassName(preview: boolean): string {
+/** Destination pin styling shared by both map providers: compact, or on top and ringed when highlighted. */
+export function destinationMarkerClassName(preview: boolean, highlighted = false): string {
   return [
-    "pointer-events-none select-none whitespace-nowrap rounded-full border-2 px-2 py-0.5 text-xs font-semibold shadow-md",
+    "pointer-events-auto inline-flex cursor-pointer select-none items-center gap-1 whitespace-nowrap rounded-full border-2 px-2 py-0.5 text-xs font-semibold shadow-md",
     preview ? "border-dashed border-blue-600 bg-white text-blue-700" : DESTINATION_COLOR_CLASS,
+    highlighted ? "ring-2 ring-blue-950 ring-offset-1" : "",
   ].join(" ");
 }
 
@@ -147,27 +163,39 @@ export function centerForVisibleArea(target: { x: number; y: number }, insets: M
 /** How far a pin stays from the edges of the visible part of the map when brought into view. */
 export const REVEAL_MARGIN = 48;
 
+/** A box in the map's container, in pixels. */
+export interface PixelBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** A point as a box with no size. */
+export const pointBox = (p: { x: number; y: number }): PixelBox => ({ left: p.x, top: p.y, right: p.x, bottom: p.y });
+
 /**
- * The smallest pan, in pixels, that brings a point (in container pixels) inside the visible part of
- * a map of `size`, `margin` pixels from its edges; {0, 0} when it's already there. Pass the result
- * to `panBy`: a positive x moves the view right, so the point moves left.
+ * The smallest pan, in pixels, that brings a box (a pin, in container pixels) wholly inside the
+ * visible part of a map of `size`, `margin` pixels from its edges; {0, 0} when it's already there.
+ * Pass the result to `panBy`: a positive x moves the view right, so the pin moves left.
  */
 export function revealDelta(
-  point: { x: number; y: number },
+  box: PixelBox,
   size: { width: number; height: number },
   insets: MapInsets,
   margin = REVEAL_MARGIN,
 ): { x: number; y: number } {
-  const axis = (p: number, visible: number) => {
-    // A visible area too small for the margins: center the point in it.
+  const axis = (lo: number, hi: number, visible: number) => {
     const m = Math.min(margin, visible / 2);
-    if (p < m) return p - m;
-    if (p > visible - m) return p - (visible - m);
+    // Too big for the visible part (with its margins): center it there.
+    if (hi - lo > visible - 2 * m) return (lo + hi) / 2 - visible / 2;
+    if (lo < m) return lo - m;
+    if (hi > visible - m) return hi - (visible - m);
     return 0;
   };
   return {
-    x: axis(point.x, Math.max(0, size.width - insets.right)),
-    y: axis(point.y, Math.max(0, size.height - insets.bottom)),
+    x: axis(box.left, box.right, Math.max(0, size.width - insets.right)),
+    y: axis(box.top, box.bottom, Math.max(0, size.height - insets.bottom)),
   };
 }
 
