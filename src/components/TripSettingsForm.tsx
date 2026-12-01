@@ -37,7 +37,8 @@ export function TripSettingsForm({
         className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-2 py-1.5 text-left text-sm hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
         onClick={() => setOpen((o) => !o)}
       >
-        <span className="shrink-0 font-medium text-slate-900">Trip settings</span>
+        {/* Named "Trip settings" everywhere; a phone shows only the summary, to fit one row (UI15). */}
+        <span className="sr-only shrink-0 font-medium text-slate-900 md:not-sr-only">Trip settings</span>
         <span className="min-w-0 flex-1 truncate text-slate-600">{tripSummary(s)}</span>
         <ChevronDownIcon className={`h-5 w-5 shrink-0 text-slate-600 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>

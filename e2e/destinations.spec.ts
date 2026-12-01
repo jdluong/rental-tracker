@@ -15,6 +15,12 @@ async function collectionWithMap(page: Page) {
   await showMap(page);
 }
 
+/** On a phone, expands the destinations sheet from its handle (UI15); desktop has none. */
+async function expandSheet(page: Page) {
+  const handle = panel(page).getByRole("button", { name: "Expand destinations" });
+  if (await handle.isVisible()) await handle.click();
+}
+
 async function openDestinations(page: Page) {
   await page.getByRole("button", { name: "Destinations", exact: true }).click();
   await expect(panel(page)).toBeVisible();
@@ -215,11 +221,12 @@ test("D11: search results open over the saved list without moving it", async ({ 
   await addDestination(page, name);
   const row = saved(page).getByRole("button", { name: new RegExp(`^${name}`) });
   await panel(page).getByRole("button", { name: "+ Add destination" }).click();
-  const before = (await row.boundingBox())!;
+  // On a phone, add mode expands the sheet (UI15): measure once it has finished growing.
+  const before = await settledBox(row);
   await panel(page).getByRole("searchbox", { name: "Search places" }).fill(uniqueName("Cafe"));
   const results = panel(page).getByRole("list", { name: "Search results" });
   await expect(results).toBeVisible();
-  expect((await row.boundingBox())!.y).toBe(before.y);
+  expect((await settledBox(row)).y).toBe(before.y);
 });
 
 test("D13: destinations on the home page: add, filter, rename and delete, shared with the panel", async ({
@@ -271,6 +278,7 @@ test("D13: destinations on the home page: add, filter, rename and delete, shared
   await collectionWithMap(page);
   await openDestinations(page);
   await expect(panel(page).getByRole("checkbox", { name: `Travel time to ${renamed}` })).toBeChecked();
+  await expandSheet(page); // A phone's sheet shows the filter once expanded (UI15).
   await panel(page).getByRole("searchbox", { name: "Filter saved destinations" }).fill(renamed);
   await expect(saved(page).getByRole("listitem")).toHaveCount(1);
 
@@ -585,4 +593,49 @@ test("UI14: on a phone, the whole sheet scrolls as one, so the list isn't squeez
   await expect(panel(page).getByRole("heading", { name: "Destinations" })).toBeInViewport();
   // Scrolling inside the sheet doesn't move the page.
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test("UI15: on a phone the sheet peeks with its controls on one row, and expands from its handle", async ({
+  page,
+  isMobile,
+}) => {
+  await collectionWithMap(page);
+  await openDestinations(page);
+  const handle = panel(page).getByRole("button", { name: /^(Expand|Collapse) destinations$/ });
+  const trip = panel(page).getByRole("button", { name: /^Trip settings/ });
+  const calculate = panel(page).getByRole("button", { name: /^Calculate/ });
+  const add = panel(page).getByRole("button", { name: "+ Add destination" });
+
+  if (!isMobile) {
+    // Desktop keeps its card: no handle, controls stacked.
+    await expect(handle).toBeHidden();
+    const [t, a] = [(await trip.boundingBox())!, (await add.boundingBox())!];
+    expect(a.y).toBeGreaterThan(t.y + t.height);
+    return;
+  }
+
+  const share = async () => (await panel(page).boundingBox())!.height / (await page.getByTestId("map-pane").boundingBox())!.height;
+  // Peek: most of the map stays in view.
+  await expect.poll(share).toBeLessThanOrEqual(0.51);
+  // One row: the trip summary, Calculate and + Add side by side.
+  const boxes = await Promise.all([trip, calculate, add].map(async (l) => (await l.boundingBox())!));
+  const middles = boxes.map((b) => b.y + b.height / 2);
+  expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(12);
+
+  // Peek leaves out the empty filter field, to show more rows; expanded shows it.
+  const filter = panel(page).getByRole("searchbox", { name: "Filter saved destinations" });
+  await addDestination(page, uniqueName("Gym"));
+  await expect(filter).toBeHidden();
+  await handle.click();
+  await expect(handle).toHaveAccessibleName("Collapse destinations");
+  await expect.poll(share).toBeGreaterThan(0.8);
+  await expect(filter).toBeVisible();
+  await handle.click();
+  await expect.poll(share).toBeLessThanOrEqual(0.51);
+
+  // Adding expands it for the search and keyboard; Cancel brings it back.
+  await add.click();
+  await expect.poll(share).toBeGreaterThan(0.8);
+  await panel(page).getByRole("button", { name: "Cancel" }).click();
+  await expect.poll(share).toBeLessThanOrEqual(0.51);
 });

@@ -85,6 +85,29 @@ export function DestinationsPanel({
   const [adding, setAdding] = useState(false);
   const addButton = useRef<HTMLButtonElement>(null);
   const wasAdding = useRef(false);
+  // UI15: on a phone the sheet opens at "peek" height, leaving most of the map in view, and expands
+  // for adding and editing. Adding a destination expands it, and leaving add mode returns it.
+  const [expanded, setExpanded] = useState(false);
+  const expandedForAdding = useRef(false);
+  const startAdding = () => {
+    expandedForAdding.current = !expanded;
+    setExpanded(true);
+    setAdding(true);
+  };
+  // A swipe up or down on the handle or title expands or collapses the sheet (touch and pen).
+  const swipeStart = useRef<number | null>(null);
+  const swipe = {
+    onPointerDown: (e: React.PointerEvent) => {
+      swipeStart.current = e.pointerType === "mouse" ? null : e.clientY;
+    },
+    onPointerUp: (e: React.PointerEvent) => {
+      if (swipeStart.current === null) return;
+      const dy = e.clientY - swipeStart.current;
+      swipeStart.current = null;
+      if (dy < -30) setExpanded(true);
+      else if (dy > 30) setExpanded(false);
+    },
+  };
 
   // Leaving add mode puts focus back on the button that opened it.
   useEffect(() => {
@@ -96,11 +119,25 @@ export function DestinationsPanel({
     <section
       ref={ref}
       aria-labelledby={headingId}
-      // Phone: a bottom sheet. Desktop (UI9): top-aligned and only as tall as its content, up to 70%
-      // of the map, scrolling inside past that.
-      className="absolute inset-x-0 bottom-0 z-[1050] flex max-h-[60%] flex-col rounded-t-2xl border-t border-slate-200 bg-white shadow-2xl md:inset-x-auto md:top-3 md:right-3 md:bottom-auto md:max-h-[70%] md:w-[360px] md:rounded-xl md:border"
+      // Phone: a bottom sheet, at peek or expanded height (UI15). Desktop (UI9): top-aligned and only
+      // as tall as its content, up to 70% of the map, scrolling inside past that.
+      className={`absolute inset-x-0 bottom-0 z-[1050] flex flex-col rounded-t-2xl border-t border-slate-200 bg-white shadow-2xl transition-[max-height] md:inset-x-auto md:top-3 md:right-3 md:bottom-auto md:max-h-[70%] md:w-[360px] md:rounded-xl md:border ${
+        expanded ? "max-h-[85%]" : "max-h-[50%]"
+      }`}
     >
-      <div className="flex shrink-0 items-center gap-2 border-b border-slate-100 px-4 py-2">
+      {/* UI15: the sheet's handle (phone only): tap, or swipe up or down, to expand or collapse. */}
+      <div className="flex shrink-0 touch-none justify-center md:hidden" {...swipe}>
+        <button
+          type="button"
+          className="flex h-4 w-20 items-center justify-center rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+          aria-label={expanded ? "Collapse destinations" : "Expand destinations"}
+          aria-expanded={expanded}
+          onClick={() => setExpanded((x) => !x)}
+        >
+          <span className="h-1.5 w-10 rounded-full bg-slate-300" />
+        </button>
+      </div>
+      <div className="flex shrink-0 touch-none items-center gap-2 border-b border-slate-100 px-4 py-0 md:touch-auto md:py-2" {...swipe}>
         <h2 id={headingId} className="mr-auto text-base font-semibold text-slate-900">
           Destinations
         </h2>
@@ -116,14 +153,29 @@ export function DestinationsPanel({
         data-testid="destinations-body"
         className="min-h-0 flex-auto overflow-y-auto overscroll-contain pb-[calc(env(safe-area-inset-bottom)+4rem)] md:pb-0"
       >
-        <div className="space-y-2 border-b border-slate-100 px-3 py-2">
-          <TripSettingsForm settings={travel.settings} onChange={travel.setSettings} />
+        {/* UI15: on a phone, one row: trip summary, Calculate, + Add (opened trip settings take the
+          full width). On desktop, stacked. */}
+        <div className="flex flex-wrap items-start gap-2 border-b border-slate-100 px-3 py-2 md:block md:space-y-2">
+          <div className="min-w-0 flex-1 has-[[aria-expanded=true]]:basis-full md:flex-none">
+            <TripSettingsForm settings={travel.settings} onChange={travel.setSettings} />
+          </div>
           <CalculateRoutes travel={travel} />
+          {/* Named "+ Add destination" everywhere; a phone shows "+ Add". */}
+          {!adding && (
+            <button
+              ref={addButton}
+              type="button"
+              className={`${buttonClass.primary} shrink-0 py-1.5 md:w-full md:py-2`}
+              onClick={startAdding}
+            >
+              + Add <span className="sr-only md:not-sr-only">destination</span>
+            </button>
+          )}
         </div>
 
         {/* `relative z-10`: search results open over the saved list below, without pushing it down. */}
-        <div className="relative z-10 border-b border-slate-100 p-3">
-          {adding ? (
+        {adding && (
+          <div className="relative z-10 border-b border-slate-100 p-3">
             <AddDestination
               destinations={destinations}
               travel={travel}
@@ -133,23 +185,16 @@ export function DestinationsPanel({
               onHidePreview={onHidePreview}
               onDone={(added, shown) => {
                 setAdding(false);
+                if (expandedForAdding.current) setExpanded(false);
+                expandedForAdding.current = false;
                 // A destination added here is checked, ready for travel times (D9).
                 if (added) travel.setChecked(added, true);
                 if (shown) onShow(shown);
                 else onHidePreview();
               }}
             />
-          ) : (
-            <button
-              ref={addButton}
-              type="button"
-              className={`${buttonClass.primary} w-full`}
-              onClick={() => setAdding(true)}
-            >
-              + Add destination
-            </button>
-          )}
-        </div>
+          </div>
+        )}
 
         <SavedDestinations
           destinations={destinations}
@@ -157,6 +202,7 @@ export function DestinationsPanel({
           onShow={onShow}
           travel={travel}
           onHover={onHoverDestination}
+          compact={!expanded}
         />
       </div>
     </section>
@@ -174,8 +220,11 @@ export function SavedDestinations({
   onShow,
   travel,
   onHover,
+  compact = false,
 }: {
   destinations: Destination[];
+  /** UI15: a phone sheet at peek height leaves out an empty filter field, to show more rows. */
+  compact?: boolean;
   shownKey?: string | null;
   onShow?: (place: ShownPlace) => void;
   travel?: TravelTimes;
@@ -189,7 +238,7 @@ export function SavedDestinations({
   return (
     <>
       {destinations.length > 0 && (
-        <div className="shrink-0 border-b border-slate-100 px-3 py-2">
+        <div className={`shrink-0 border-b border-slate-100 px-3 py-2 ${compact && !filter ? "hidden md:block" : ""}`}>
           <div className="relative">
             <FunnelIcon className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
@@ -623,7 +672,7 @@ function TravelTime({ state }: { state: RouteState }) {
 function CalculateRoutes({ travel }: { travel: TravelTimes }) {
   if (!travel.origin) {
     return (
-      <p className="px-1 text-sm text-slate-600">
+      <p className="basis-full px-1 text-sm text-slate-600">
         {travel.originUnlocated
           ? "This listing has no location, so there are no travel times."
           : "Select a listing to see travel times"}
@@ -632,9 +681,10 @@ function CalculateRoutes({ travel }: { travel: TravelTimes }) {
   }
   const n = travel.toCalculate;
   return (
-    <div className="px-1">
+    <div className="shrink-0 md:px-1">
       <div className="flex items-center gap-2">
-        <p className="min-w-0 flex-1 truncate text-xs text-slate-600">From {travel.origin.title}</p>
+        {/* A phone leaves it out: the selected listing's card says which one. */}
+        <p className="hidden min-w-0 flex-1 truncate text-xs text-slate-600 md:block">From {travel.origin.title}</p>
         <button
           type="button"
           className={`${n > 0 ? buttonClass.primary : buttonClass.secondary} shrink-0 py-1.5`}

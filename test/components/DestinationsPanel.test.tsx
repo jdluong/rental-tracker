@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CollectionView } from "@/components/CollectionView";
 import type { Destination, PlaceResult } from "@/lib/destinations";
@@ -104,6 +104,62 @@ async function openPanel(user: ReturnType<typeof userEvent.setup>) {
 }
 
 const panelQueries = () => within(screen.getByRole("region", { name: "Destinations" }));
+
+describe("UI15: the phone sheet opens at peek height and expands", () => {
+  const handle = (panel: HTMLElement) => within(panel).getByRole("button", { name: /^(Expand|Collapse) destinations$/ });
+
+  it("the handle expands and collapses the sheet", async () => {
+    const user = userEvent.setup();
+    renderView();
+    const panel = await openPanel(user);
+    expect(handle(panel)).toHaveAccessibleName("Expand destinations");
+    expect(handle(panel)).toHaveAttribute("aria-expanded", "false");
+    await user.click(handle(panel));
+    expect(handle(panel)).toHaveAccessibleName("Collapse destinations");
+    expect(handle(panel)).toHaveAttribute("aria-expanded", "true");
+    await user.click(handle(panel));
+    expect(handle(panel)).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("a swipe up on the title expands it and a swipe down collapses it; a mouse drag doesn't", async () => {
+    const user = userEvent.setup();
+    renderView();
+    const panel = await openPanel(user);
+    const title = within(panel).getByRole("heading", { name: "Destinations" });
+    const swipe = (from: number, to: number, pointerType = "touch") => {
+      fireEvent.pointerDown(title, { clientY: from, pointerType });
+      fireEvent.pointerUp(title, { clientY: to, pointerType });
+    };
+    swipe(500, 400, "mouse");
+    expect(handle(panel)).toHaveAttribute("aria-expanded", "false");
+    swipe(500, 480); // too short to count
+    expect(handle(panel)).toHaveAttribute("aria-expanded", "false");
+    swipe(500, 400);
+    expect(handle(panel)).toHaveAttribute("aria-expanded", "true");
+    swipe(400, 500);
+    expect(handle(panel)).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("adding a destination expands it, and leaving add mode returns it to peek", async () => {
+    const user = userEvent.setup();
+    renderView();
+    const panel = await openPanel(user);
+    await user.click(within(panel).getByRole("button", { name: "+ Add destination" }));
+    expect(handle(panel)).toHaveAttribute("aria-expanded", "true");
+    await user.click(within(panel).getByRole("button", { name: "Cancel" }));
+    expect(handle(panel)).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("an already expanded sheet stays expanded after adding", async () => {
+    const user = userEvent.setup();
+    renderView();
+    const panel = await openPanel(user);
+    await user.click(handle(panel));
+    await user.click(within(panel).getByRole("button", { name: "+ Add destination" }));
+    await user.click(within(panel).getByRole("button", { name: "Cancel" }));
+    expect(handle(panel)).toHaveAttribute("aria-expanded", "true");
+  });
+});
 
 describe("D10: destinations panel", () => {
   it("opens from the map and closes again", async () => {
