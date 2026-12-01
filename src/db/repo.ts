@@ -836,7 +836,94 @@ export async function saveRoute(
   );
 }
 
-/** Drops expired routes. */
+/** Drops expired routes, quick routes (D8) included. */
 export async function deleteExpiredRoutes(db: Queryable): Promise<void> {
   await db.query("delete from route_cache where computed_at <= now() - make_interval(days => $1)", [ROUTE_TTL_DAYS]);
+  await db.query("delete from quick_route_cache where computed_at <= now() - make_interval(days => $1)", [
+    ROUTE_TTL_DAYS,
+  ]);
+}
+
+// ---------- quick routes (D8) ----------
+// Routes to a search result, which has no destination yet, keyed by the place's location. Adding
+// the place as a destination moves them to route_cache, so they don't need calculating again.
+
+type LatLngPoint = { lat: number; lng: number };
+
+/** The cached quick route from a listing (where it is now) to a place, for a trip, if any. */
+export async function getQuickRoute(
+  db: Queryable,
+  listingId: string,
+  place: LatLngPoint,
+  tripKey: string,
+): Promise<RouteResult | null> {
+  if (!isUuid(listingId)) return null;
+  const [row] = await db.query<{ duration_s: number; distance_m: number; polyline: string }>(
+    `select q.duration_s, q.distance_m, q.polyline
+       from quick_route_cache q
+       join listings l on l.id = q.listing_id
+        and abs(l.lat - q.listing_lat) < $6 and abs(l.lng - q.listing_lng) < $6
+      where q.listing_id = $1 and q.trip_key = $2
+        and abs(q.place_lat - $3) < $6 and abs(q.place_lng - $4) < $6
+        and q.computed_at > now() - make_interval(days => $5)
+      order by q.computed_at desc
+      limit 1`,
+    [listingId, tripKey, place.lat, place.lng, ROUTE_TTL_DAYS, ROUTE_COORD_TOLERANCE_DEG],
+  );
+  return row
+    ? { durationS: Number(row.duration_s), distanceM: Number(row.distance_m), polyline: row.polyline }
+    : null;
+}
+
+/** Caches a quick route to a place, replacing an older one for the same listing, place and trip. */
+export async function saveQuickRoute(
+  db: Queryable,
+  route: { listingId: string; tripKey: string; from: LatLngPoint; to: LatLngPoint } & RouteResult,
+): Promise<void> {
+  await db.query(
+    `delete from quick_route_cache
+      where listing_id = $1 and trip_key = $2 and abs(place_lat - $3) < $5 and abs(place_lng - $4) < $5`,
+    [route.listingId, route.tripKey, route.to.lat, route.to.lng, ROUTE_COORD_TOLERANCE_DEG],
+  );
+  await db.query(
+    `insert into quick_route_cache (listing_id, trip_key, listing_lat, listing_lng, place_lat, place_lng,
+                                    duration_s, distance_m, polyline)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [
+      route.listingId,
+      route.tripKey,
+      route.from.lat,
+      route.from.lng,
+      route.to.lat,
+      route.to.lng,
+      route.durationS,
+      route.distanceM,
+      route.polyline,
+    ],
+  );
+}
+
+/**
+ * A place was just saved as a destination: its quick routes (from any listing, for any trip) become
+ * its cached routes (D8, D12).
+ */
+export async function adoptQuickRoutes(db: Queryable, destinationId: string, place: LatLngPoint): Promise<void> {
+  const match = "abs(place_lat - $2) < $4 and abs(place_lng - $3) < $4";
+  const params = [destinationId, place.lat, place.lng, ROUTE_COORD_TOLERANCE_DEG, ROUTE_TTL_DAYS];
+  await db.query(
+    `insert into route_cache (listing_id, destination_id, trip_key, listing_lat, listing_lng,
+                              destination_lat, destination_lng, duration_s, distance_m, polyline, computed_at)
+     select distinct on (listing_id, trip_key)
+            listing_id, $1::uuid, trip_key, listing_lat, listing_lng, place_lat, place_lng,
+            duration_s, distance_m, polyline, computed_at
+       from quick_route_cache
+      where ${match} and computed_at > now() - make_interval(days => $5)
+      order by listing_id, trip_key, computed_at desc
+     on conflict (listing_id, destination_id, trip_key) do nothing`,
+    params,
+  );
+  await db.query(
+    "delete from quick_route_cache where abs(place_lat - $1) < $3 and abs(place_lng - $2) < $3",
+    [place.lat, place.lng, ROUTE_COORD_TOLERANCE_DEG],
+  );
 }

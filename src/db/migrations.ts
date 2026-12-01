@@ -194,4 +194,25 @@ export const migrations: { id: string; sql: string }[] = [
       alter table destinations drop column direction;
     `,
   },
+  {
+    // D8: quick routes to search results, which have no destination yet. Keyed by the place's
+    // location; when the place is added as a destination, its quick routes move to route_cache.
+    // A cache only, like route_cache: rows expire after 30 days.
+    id: "009_quick_route_cache",
+    sql: /* sql */ `
+      create table quick_route_cache (
+        listing_id      uuid not null references listings(id) on delete cascade,
+        trip_key        text not null,
+        listing_lat     double precision not null,
+        listing_lng     double precision not null,
+        place_lat       double precision not null,
+        place_lng       double precision not null,
+        duration_s      integer not null check (duration_s >= 0),
+        distance_m      integer not null check (distance_m >= 0),
+        polyline        text not null,
+        computed_at     timestamptz not null default now()
+      );
+      create index quick_route_cache_place on quick_route_cache (place_lat, place_lng);
+    `,
+  },
 ];
