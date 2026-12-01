@@ -63,8 +63,8 @@ export function isRouteHighlighted(r: Pick<MapRoute, "id" | "highlighted">, hove
 /** The time label on a route, shared by both map providers. Centered on its point. */
 export function routeLabelClassName(highlighted: boolean): string {
   return [
-    "inline-block -translate-x-1/2 -translate-y-1/2 cursor-default select-none whitespace-nowrap rounded-full border px-1.5 py-px text-[11px] font-semibold shadow",
-    highlighted ? "border-blue-700 bg-blue-700 text-white" : "border-blue-300 bg-white text-blue-800",
+    "inline-block -translate-x-1/2 -translate-y-1/2 cursor-default select-none whitespace-nowrap rounded-full border px-2.5 py-0.5 text-base leading-tight font-semibold shadow",
+    highlighted ? "border-blue-700 bg-blue-700 text-white" : "border-blue-400 bg-white text-blue-800",
   ].join(" ");
 }
 
@@ -89,8 +89,8 @@ export function pathMidpoint(path: LatLng[]): LatLng {
 /** Route line styling shared by both map providers: faint, or bold when highlighted. */
 export function routeLineStyle(highlighted: boolean) {
   return highlighted
-    ? { color: "#1d4ed8", weight: 6, opacity: 0.95, zIndex: 20 }
-    : { color: "#2563eb", weight: 4, opacity: 0.35, zIndex: 10 };
+    ? { color: "#1d4ed8", weight: 7, opacity: 0.95, zIndex: 20 }
+    : { color: "#2563eb", weight: 5, opacity: 0.6, zIndex: 10 };
 }
 
 /** Pixels of the map hidden behind an overlay (e.g. the destinations panel) on each side. */

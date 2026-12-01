@@ -14,7 +14,7 @@ import {
   type TripSettings,
 } from "@/lib/routes";
 import { decodePolyline, encodePolyline } from "@/lib/polyline";
-import { isRouteHighlighted, pathMidpoint, routeLabelName, routeLineName } from "@/components/map/types";
+import { isRouteHighlighted, pathMidpoint, routeLabelName, routeLineName, routeLineStyle } from "@/components/map/types";
 
 const trip = (over: Partial<TripSettings> = {}): TripSettings => ({ ...DEFAULT_TRIP, ...over });
 const LA = "America/Los_Angeles";
@@ -198,6 +198,16 @@ describe("D3: route lines", () => {
     expect(routeLineName({ title: "Gym", direction: "from" })).toBe("Route from Gym");
     expect(routeLabelName({ title: "Gym", direction: "to", label: "12 min" })).toBe("12 min to Gym");
     expect(routeLabelName({ title: "Gym", direction: "from", label: "1 h 5 min" })).toBe("1 h 5 min from Gym");
+  });
+
+  it("faint routes stay easy to see, and the highlighted one stands out from them", () => {
+    const faint = routeLineStyle(false);
+    const bold = routeLineStyle(true);
+    expect(faint.opacity).toBeGreaterThanOrEqual(0.5);
+    expect(faint.weight).toBeGreaterThanOrEqual(5);
+    expect(bold.weight).toBeGreaterThan(faint.weight);
+    expect(bold.opacity).toBeGreaterThan(faint.opacity);
+    expect(bold.zIndex).toBeGreaterThan(faint.zIndex);
   });
 
   it("a route is highlighted when pressed in the panel or pointed at", () => {
