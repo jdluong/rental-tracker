@@ -17,6 +17,16 @@ import {
   type SearchBias,
 } from "@/lib/destinations";
 import { searchPlaces } from "@/lib/place-search";
+import {
+  directionSchema,
+  nextTripTime,
+  tripKey,
+  tripSettingsSchema,
+  validTimeZone,
+  type Direction,
+  type RouteResult,
+} from "@/lib/routes";
+import { computeRoute, NoRoutesKeyError } from "@/lib/route-service";
 
 // NOTE: these actions are callable by anyone who can reach the server.
 // Until sign-in ships (P0 #16), set APP_PASSWORD on any deployed instance (see src/proxy.ts).
@@ -328,6 +338,114 @@ export async function renameDestinationAction(id: string, name: string): Promise
 export async function deleteDestinationAction(id: string) {
   await repo.deleteDestination(await getDb(), id);
   refresh();
+}
+
+/** D7: a destination's own direction, or null to follow the trip settings. */
+export async function setDestinationDirectionAction(id: string, direction: Direction | null): Promise<string | undefined> {
+  const input = directionSchema.nullable().safeParse(direction);
+  if (!input.success) return "Unknown direction";
+  try {
+    await repo.setDestinationDirection(await getDb(), id, input.data);
+  } catch (e) {
+    return message(e);
+  }
+  refresh();
+}
+
+// ---------- travel times and routes (D2, D3, D7, D9, D12) ----------
+
+const routeRequestSchema = z.object({
+  listingId: z.string().max(100),
+  settings: tripSettingsSchema,
+  /** The browser's time zone: trip times (e.g. 9:00 AM) are its local times. */
+  timeZone: z.string().max(100),
+  /** The checked destinations (D9), each with the direction to route in. */
+  destinations: z.array(z.object({ id: z.string().max(100), direction: directionSchema })).max(50),
+});
+export type RouteRequest = z.input<typeof routeRequestSchema>;
+
+/** A route for one destination, with the trip key it's cached under. */
+export type RouteAnswer = { destinationId: string; tripKey: string } & RouteResult;
+
+export type RoutesResult =
+  | {
+      routes: RouteAnswer[];
+      /** Destinations Google found no route to with these settings. */
+      none?: { destinationId: string; tripKey: string }[];
+      /** Destinations whose route request failed (try again). */
+      failed?: { destinationId: string; tripKey: string }[];
+    }
+  | { error: string };
+
+function parseRouteRequest(req: RouteRequest) {
+  const input = routeRequestSchema.safeParse(req);
+  if (!input.success) return null;
+  const tz = validTimeZone(input.data.timeZone);
+  const keys = input.data.destinations.map((d) => ({
+    destinationId: d.id,
+    direction: d.direction,
+    tripKey: tripKey(input.data.settings, d.direction, tz),
+  }));
+  return { ...input.data, timeZone: tz, keys };
+}
+
+/** D12: the routes already cached for the selected listing. Never calls Google. */
+export async function getCachedRoutesAction(req: RouteRequest): Promise<RoutesResult> {
+  const r = parseRouteRequest(req);
+  if (!r) return { error: "Invalid route request" };
+  try {
+    return { routes: await repo.getCachedRoutes(await getDb(), r.listingId, r.keys) };
+  } catch (e) {
+    console.error("Loading cached routes failed:", e);
+    return { error: "Couldn't load travel times." };
+  }
+}
+
+/**
+ * D12: calculates the routes not cached yet, on request only, and caches them. A calculation
+ * runs to the end and is cached even if the person has moved on to another listing.
+ */
+export async function calculateRoutesAction(req: RouteRequest): Promise<RoutesResult> {
+  const r = parseRouteRequest(req);
+  if (!r) return { error: "Invalid route request" };
+  const db = await getDb();
+  const from = await repo.getListingLocation(db, r.listingId);
+  if (!from) return { error: "This listing has no location on the map." };
+  const destinations = new Map((await repo.getDestinations(db, r.keys.map((k) => k.destinationId))).map((d) => [d.id, d]));
+  const keys = r.keys.filter((k) => destinations.has(k.destinationId));
+  const cached = await repo.getCachedRoutes(db, r.listingId, keys);
+  const has = new Set(cached.map((c) => `${c.destinationId}|${c.tripKey}`));
+  const missing = keys.filter((k) => !has.has(`${k.destinationId}|${k.tripKey}`));
+  const when = nextTripTime(r.settings, r.timeZone);
+
+  const outcomes = await Promise.allSettled(
+    missing.map(async (k) => {
+      const d = destinations.get(k.destinationId)!;
+      const place = { lat: d.lat!, lng: d.lng! };
+      const route =
+        k.direction === "to"
+          ? await computeRoute(from, place, r.settings, when)
+          : await computeRoute(place, from, r.settings, when);
+      if (route) await repo.saveRoute(db, { listingId: r.listingId, ...k, from, to: place, ...route });
+      return route;
+    }),
+  );
+  if (outcomes.some((o) => o.status === "rejected" && o.reason instanceof NoRoutesKeyError)) {
+    return { error: new NoRoutesKeyError().message };
+  }
+  const routes: RouteAnswer[] = [...cached];
+  const none: { destinationId: string; tripKey: string }[] = [];
+  const failed: { destinationId: string; tripKey: string }[] = [];
+  outcomes.forEach((o, i) => {
+    const { destinationId, tripKey } = missing[i];
+    if (o.status === "rejected") {
+      console.error("Route request failed:", o.reason);
+      failed.push({ destinationId, tripKey });
+    } else if (o.value) routes.push({ destinationId, tripKey, ...o.value });
+    else none.push({ destinationId, tripKey });
+  });
+  if (missing.length > 0) await repo.deleteExpiredRoutes(db).catch(() => {});
+  return { routes, none, failed };
 }
 
 // ---------- geocoding fallback ----------

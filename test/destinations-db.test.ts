@@ -36,6 +36,7 @@ describe("D1/D4: destinations", () => {
         lng: -122.39,
         category: "grocery_store",
         placeId: "ChIJgrocery",
+        direction: null,
       },
     ]);
   });

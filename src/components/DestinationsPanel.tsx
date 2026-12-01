@@ -1,12 +1,16 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useOptimistic, useRef, useState, useTransition } from "react";
 import {
   addDestinationAction,
   deleteDestinationAction,
   renameDestinationAction,
   searchPlacesAction,
+  setDestinationDirectionAction,
 } from "@/app/actions";
+import { distanceText, durationText, type Direction } from "@/lib/routes";
+import { TripSettingsForm } from "./TripSettingsForm";
+import type { RouteState, TravelTimes } from "./useTravelTimes";
 import { categoryText, googleMapsUrl, isSaved, type Destination, type PlaceResult, type SearchBias } from "@/lib/destinations";
 import { MapPinIcon, PencilIcon, TrashIcon } from "./icons";
 import { buttonClass, inputClass } from "./ui";
@@ -53,6 +57,7 @@ export function DestinationsPanel({
   shownKey,
   onShow,
   onHidePreview,
+  travel,
   ref,
 }: {
   destinations: Destination[];
@@ -64,6 +69,7 @@ export function DestinationsPanel({
   onShow: (place: ShownPlace) => void;
   /** Stop showing a search result on the map (a saved destination stays). */
   onHidePreview: () => void;
+  travel: TravelTimes;
   ref?: React.Ref<HTMLElement>;
 }) {
   const headingId = useId();
@@ -92,6 +98,11 @@ export function DestinationsPanel({
         </button>
       </div>
 
+      <div className="shrink-0 space-y-2 border-b border-slate-100 px-3 py-2">
+        <TripSettingsForm settings={travel.settings} onChange={travel.setSettings} />
+        <CalculateRoutes travel={travel} />
+      </div>
+
       {/* `relative z-10`: search results open over the saved list below, without pushing it down. */}
       <div className="relative z-10 shrink-0 border-b border-slate-100 p-3">
         {adding ? (
@@ -101,9 +112,11 @@ export function DestinationsPanel({
             shownKey={shownKey}
             onShow={onShow}
             onHidePreview={onHidePreview}
-            onDone={(added) => {
+            onDone={(added, shown) => {
               setAdding(false);
-              if (added) onShow(added);
+              // A destination added here is checked, ready for travel times (D9).
+              if (added) travel.setChecked(added, true);
+              if (shown) onShow(shown);
               else onHidePreview();
             }}
           />
@@ -127,7 +140,13 @@ export function DestinationsPanel({
         ) : (
           <ul aria-label="Saved destinations" className="divide-y divide-slate-100">
             {destinations.map((d) => (
-              <DestinationRow key={d.id} destination={d} shown={shownKey === savedKey(d.id)} onShow={onShow} />
+              <DestinationRow
+                key={d.id}
+                destination={d}
+                shown={shownKey === savedKey(d.id)}
+                onShow={onShow}
+                travel={travel}
+              />
             ))}
           </ul>
         )}
@@ -149,8 +168,8 @@ function AddDestination({
   shownKey: string | null;
   onShow: (place: ShownPlace) => void;
   onHidePreview: () => void;
-  /** Leaves add mode; `added` is the place just saved, if any. */
-  onDone: (added?: ShownPlace) => void;
+  /** Leaves add mode; `added` is the id of the destination just saved, `shown` its place on the map. */
+  onDone: (added?: string, shown?: ShownPlace) => void;
 }) {
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState<SearchState>({ status: "idle" });
@@ -199,6 +218,7 @@ function AddDestination({
       if ("error" in result) setError(result.error);
       else
         onDone(
+          result.id,
           // Keep it on the map, now as the saved destination, if it was shown.
           shownKey === resultKey(place.id)
             ? { key: savedKey(result.id), title: place.name, lat: place.lat, lng: place.lng, preview: false }
@@ -296,12 +316,18 @@ function DestinationRow({
   destination: d,
   shown,
   onShow,
+  travel,
 }: {
   destination: Destination;
   shown: boolean;
   onShow: (place: ShownPlace) => void;
+  travel: TravelTimes;
 }) {
   const [renaming, setRenaming] = useState(false);
+  // D7: the toggle shows the new direction at once; the saved one follows the refresh.
+  const [ownDirection, setOwnDirection] = useOptimistic(d.direction);
+  const direction: Direction = ownDirection ?? travel.settings.direction;
+  const time = travel.stateFor(d, direction);
   const [name, setName] = useState(d.name);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -349,11 +375,30 @@ function DestinationRow({
   }
 
   const located = d.lat !== null && d.lng !== null;
+  const toggleDirection = () => {
+    const next: Direction = direction === "to" ? "from" : "to";
+    // Matching the trip settings means following them, so a later change to those applies here too.
+    const own = next === travel.settings.direction ? null : next;
+    startTransition(async () => {
+      setOwnDirection(own);
+      const err = await setDestinationDirectionAction(d.id, own);
+      if (err) setError(err);
+    });
+  };
   return (
-    <li className={`flex items-center gap-0.5 pr-2 ${shown ? "bg-blue-50" : ""}`}>
+    <li className={`flex flex-wrap items-center gap-0.5 pr-2 ${shown ? "bg-blue-50" : ""}`}>
+      {/* D9: only checked destinations get routes. */}
+      <input
+        type="checkbox"
+        className="ml-3 h-4 w-4 shrink-0"
+        aria-label={`Travel time to ${d.name}`}
+        checked={travel.isChecked(d.id)}
+        disabled={!located}
+        onChange={(e) => travel.setChecked(d.id, e.target.checked)}
+      />
       <button
         type="button"
-        className="min-w-0 flex-1 py-2 pl-4 text-left hover:bg-slate-50 disabled:cursor-default"
+        className="min-w-0 flex-1 py-2 pl-2 text-left hover:bg-slate-50 disabled:cursor-default"
         aria-pressed={shown}
         disabled={!located}
         onClick={() => {
@@ -363,6 +408,16 @@ function DestinationRow({
       >
         <span className="block truncate text-sm font-medium text-slate-900">{d.name}</span>
         {details && <span className="block truncate text-xs text-slate-600">{details}</span>}
+        {time && <TravelTime state={time} />}
+      </button>
+      <button
+        type="button"
+        className={`${iconButton} text-base font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900`}
+        aria-label={`Direction for ${d.name}: ${direction === "to" ? "from the listing" : "to the listing"}`}
+        title={direction === "to" ? `From the listing to ${d.name}` : `From ${d.name} to the listing`}
+        onClick={toggleDirection}
+      >
+        {direction === "to" ? "→" : "←"}
       </button>
       {/* D15: a plain Maps link (no API key, no charge); on a phone it opens the Google Maps app. */}
       <a
@@ -401,6 +456,67 @@ function DestinationRow({
       >
         <TrashIcon />
       </button>
+      {error && (
+        <p role="alert" className="basis-full px-4 pb-2 text-xs text-red-700">
+          {error}
+        </p>
+      )}
     </li>
+  );
+}
+
+/** D2: one row's travel time for the selected listing. */
+function TravelTime({ state }: { state: RouteState }) {
+  const text = {
+    loading: "Checking for a saved time…",
+    uncalculated: "Not calculated yet",
+    calculating: "Calculating…",
+    none: "No route found",
+    failed: "Couldn't calculate",
+    done: state.status === "done" ? `${durationText(state.route.durationS)} · ${distanceText(state.route.distanceM)}` : "",
+  }[state.status];
+  return (
+    <span
+      className={`block truncate text-xs ${state.status === "done" ? "font-semibold text-blue-700" : "text-slate-500"}`}
+    >
+      {text}
+    </span>
+  );
+}
+
+/**
+ * D12: routes are calculated only on request. The button lights up while a checked destination
+ * has no route for the selected listing and the current trip settings, and goes quiet once all do.
+ */
+function CalculateRoutes({ travel }: { travel: TravelTimes }) {
+  if (!travel.origin) {
+    return (
+      <p className="px-1 text-sm text-slate-600">
+        {travel.originUnlocated
+          ? "This listing has no location, so there are no travel times."
+          : "Select a listing to see travel times"}
+      </p>
+    );
+  }
+  const n = travel.toCalculate;
+  return (
+    <div className="px-1">
+      <div className="flex items-center gap-2">
+        <p className="min-w-0 flex-1 truncate text-xs text-slate-600">From {travel.origin.title}</p>
+        <button
+          type="button"
+          className={`${n > 0 ? buttonClass.primary : buttonClass.secondary} shrink-0 py-1.5`}
+          disabled={n === 0}
+          onClick={travel.calculate}
+        >
+          {n > 0 ? `Calculate ${n} ${n === 1 ? "route" : "routes"}` : "Calculate routes"}
+        </button>
+      </div>
+      {travel.error && (
+        <p role="alert" className="mt-1 text-sm text-red-700">
+          {travel.error}
+        </p>
+      )}
+    </div>
   );
 }

@@ -10,7 +10,10 @@ import {
   destinationMarkerName,
   pinClassName,
   pinText,
+  routesInDrawOrder,
+  routeLineStyle,
   type DestinationMarker,
+  type MapRoute,
   type LatLng,
   type ListingsMapProps,
   type LocationPickerProps,
@@ -83,7 +86,38 @@ function FocusDestination({ destination }: { destination: DestinationMarker | nu
   return null;
 }
 
-export function GoogleListingsMap({ points, selectedId, onSelect, onViewChange, destination }: ListingsMapProps) {
+/** Route lines (D3): faint, with the highlighted one bold and on top. */
+function RouteLines({ routes }: { routes: MapRoute[] | undefined }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!map || !routes?.length) return;
+    const lines = routesInDrawOrder(routes)
+      .filter((r) => r.path.length >= 2)
+      .map((r) => {
+        const style = routeLineStyle(r.highlighted);
+        return new google.maps.Polyline({
+          map,
+          path: r.path,
+          clickable: false,
+          strokeColor: style.color,
+          strokeOpacity: style.opacity,
+          strokeWeight: style.weight,
+          zIndex: style.zIndex,
+        });
+      });
+    return () => lines.forEach((l) => l.setMap(null));
+  }, [map, routes]);
+  return null;
+}
+
+export function GoogleListingsMap({
+  points,
+  selectedId,
+  onSelect,
+  onViewChange,
+  destination,
+  routes,
+}: ListingsMapProps) {
   const selected = useMemo(() => points.find((p) => p.id === selectedId) ?? null, [points, selectedId]);
   return (
     <Map
@@ -119,6 +153,7 @@ export function GoogleListingsMap({ points, selectedId, onSelect, onViewChange, 
           </span>
         </AdvancedMarker>
       )}
+      <RouteLines routes={routes} />
       <FitToPoints points={points} />
       <PanTo target={selected} />
       <FocusDestination destination={destination} />

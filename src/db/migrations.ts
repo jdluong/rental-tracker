@@ -161,4 +161,29 @@ export const migrations: { id: string; sql: string }[] = [
       alter table destinations add column place_id text;
     `,
   },
+  {
+    // D7: a destination can override the trip's direction ("to": listing → destination, "from":
+    // destination → listing; none follows the trip settings). D12: routes cached per listing,
+    // destination and trip (mode, time, direction...), shared by both users. A cache only: rows
+    // expire after 30 days, and a row whose listing or destination has moved since is ignored.
+    id: "007_routes",
+    sql: /* sql */ `
+      alter table destinations add column direction text check (direction in ('to', 'from'));
+
+      create table route_cache (
+        listing_id      uuid not null references listings(id) on delete cascade,
+        destination_id  uuid not null references destinations(id) on delete cascade,
+        trip_key        text not null,
+        listing_lat     double precision not null,
+        listing_lng     double precision not null,
+        destination_lat double precision not null,
+        destination_lng double precision not null,
+        duration_s      integer not null check (duration_s >= 0),
+        distance_m      integer not null check (distance_m >= 0),
+        polyline        text not null,
+        computed_at     timestamptz not null default now(),
+        primary key (listing_id, destination_id, trip_key)
+      );
+    `,
+  },
 ];

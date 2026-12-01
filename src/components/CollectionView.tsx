@@ -15,7 +15,9 @@ import { ListingDetail } from "./ListingDetail";
 import { DestinationsPanel, savedKey, type ShownPlace } from "./DestinationsPanel";
 import type { Bounds, Destination, SearchBias } from "@/lib/destinations";
 import { ListingsMap, pinLabel, type MapPoint } from "./map";
-import type { DestinationMarker, MapInsets } from "./map/types";
+import type { DestinationMarker, MapInsets, MapRoute } from "./map/types";
+import { useTravelTimes, type RouteOrigin } from "./useTravelTimes";
+import { decodePolyline } from "@/lib/polyline";
 import { ButtonLink, buttonClass } from "./ui";
 
 type MobileView = "list" | "map";
@@ -146,6 +148,38 @@ export function CollectionView({
           insets: shownPlace.insets,
         }
       : null;
+
+  // Travel times from the selected listing (D2, D7, D9, D12), while the panel is open.
+  const selectedTitle = selected ? listingDisplayTitle(selected) : "";
+  const originId = selected?.id ?? null;
+  const originLat = selected?.lat ?? null;
+  const originLng = selected?.lng ?? null;
+  const origin: RouteOrigin | null = useMemo(
+    () =>
+      originId !== null && originLat !== null && originLng !== null
+        ? { id: originId, title: selectedTitle, lat: originLat, lng: originLng }
+        : null,
+    [originId, originLat, originLng, selectedTitle],
+  );
+  const travel = useTravelTimes({
+    destinations,
+    origin,
+    originUnlocated: selected !== null && origin === null,
+    active: destinationsOpen,
+  });
+  // D3: each checked route drawn faintly; the destination pressed in the panel highlighted.
+  const highlightedKey = destinationMarker ? shownPlace?.key : null;
+  const routeLines: MapRoute[] = useMemo(
+    () =>
+      travel.routes.map((r) => ({
+        id: r.destinationId,
+        title: r.destinationName,
+        direction: r.direction,
+        path: decodePolyline(r.route.polyline),
+        highlighted: highlightedKey === savedKey(r.destinationId),
+      })),
+    [travel.routes, highlightedKey],
+  );
 
   // A pin tap reveals its row in the list.
   useEffect(() => {
@@ -302,6 +336,7 @@ export function CollectionView({
               onSelect={(id) => select(id)}
               onViewChange={onViewChange}
               destination={destinationMarker}
+              routes={routeLines}
             />
 
             {destinationsOpen ? (
@@ -316,6 +351,7 @@ export function CollectionView({
                 shownKey={destinationMarker ? shownPlace!.key : null}
                 onShow={showPlace}
                 onHidePreview={() => setShownPlace((prev) => (prev?.preview ? null : prev))}
+                travel={travel}
               />
             ) : (
               <button

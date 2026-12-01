@@ -178,3 +178,99 @@ test("D11: search results open over the saved list without moving it", async ({ 
   await expect(results).toBeVisible();
   expect((await row.boundingBox())!.y).toBe(before.y);
 });
+
+// Travel times and routes (D2, D3, D7, D9, D12). Routes come from a local stand-in for Google's
+// Routes API (e2e/fake-places.ts): driving from the listing to a destination takes 12 min, the
+// way back 14 min, and walking 40 min.
+
+const destinationRow = (page: Page, name: string) =>
+  saved(page).getByRole("button", { name: new RegExp(`^${name}`) });
+
+test("D2/D9/D12: travel times are calculated on request, and cached ones come back on their own", async ({
+  page,
+}) => {
+  await collectionWithMap(page);
+  await openDestinations(page);
+  const name = uniqueName("Office");
+  await addDestination(page, name);
+
+  // Added here, so it's checked; nothing is calculated until asked.
+  await expect(panel(page).getByRole("checkbox", { name: `Travel time to ${name}` })).toBeChecked();
+  await expect(destinationRow(page, name)).toContainText("Not calculated yet");
+  await panel(page).getByRole("button", { name: "Calculate 1 route" }).click();
+  await expect(destinationRow(page, name)).toContainText("12 min · 5.2 mi");
+  await expect(panel(page).getByRole("button", { name: "Calculate routes" })).toBeDisabled();
+
+  // After a reload the cached time shows without calculating again.
+  await page.reload();
+  await closeDetails(page);
+  await showMap(page);
+  await openDestinations(page);
+  await expect(destinationRow(page, name)).toContainText("12 min · 5.2 mi");
+  await expect(panel(page).getByRole("button", { name: "Calculate routes" })).toBeDisabled();
+
+  // Unchecked: no time, and the choice is remembered.
+  await panel(page).getByRole("checkbox", { name: `Travel time to ${name}` }).uncheck();
+  await expect(destinationRow(page, name)).not.toContainText("min");
+  await page.reload();
+  await closeDetails(page);
+  await showMap(page);
+  await openDestinations(page);
+  await expect(panel(page).getByRole("checkbox", { name: `Travel time to ${name}` })).not.toBeChecked();
+});
+
+test("D7: a destination's direction and the trip settings each give their own route", async ({ page }) => {
+  await collectionWithMap(page);
+  await openDestinations(page);
+  const name = uniqueName("Gym");
+  await addDestination(page, name);
+  await panel(page).getByRole("button", { name: "Calculate 1 route" }).click();
+  await expect(destinationRow(page, name)).toContainText("12 min");
+
+  // From the destination back to the listing.
+  await panel(page).getByRole("button", { name: `Direction for ${name}: from the listing` }).click();
+  await expect(panel(page).getByRole("button", { name: `Direction for ${name}: to the listing` })).toHaveText("←");
+  await panel(page).getByRole("button", { name: "Calculate 1 route" }).click();
+  await expect(destinationRow(page, name)).toContainText("14 min");
+
+  // Walking.
+  await panel(page).getByRole("button", { name: /^Trip settings/ }).click();
+  await panel(page).getByRole("radio", { name: "Walk" }).check();
+  await expect(panel(page).getByRole("button", { name: /^Trip settings/ })).toContainText("Walk");
+  await panel(page).getByRole("button", { name: "Calculate 1 route" }).click();
+  await expect(destinationRow(page, name)).toContainText("40 min");
+
+  // Back to driving: that route is still cached.
+  await panel(page).getByRole("radio", { name: "Drive" }).check();
+  await expect(destinationRow(page, name)).toContainText("14 min");
+  await expect(panel(page).getByRole("button", { name: "Calculate routes" })).toBeDisabled();
+});
+
+test("D3: routes show on the map, faint, with the pressed destination's highlighted", async ({ page }) => {
+  await collectionWithMap(page);
+  await openDestinations(page);
+  const first = uniqueName("Cafe");
+  const second = uniqueName("Pool");
+  await addDestination(page, first);
+  await addDestination(page, second);
+  const map = page.getByTestId("map-pane");
+  await expect(map.getByRole("img", { name: /^Route to/ })).toHaveCount(0);
+
+  await panel(page).getByRole("button", { name: "Calculate 2 routes" }).click();
+  const firstLine = map.getByRole("img", { name: `Route to ${first}` });
+  const secondLine = map.getByRole("img", { name: `Route to ${second}` });
+  await expect(firstLine).toHaveCount(1);
+  await expect(secondLine).toHaveCount(1);
+  await expect(firstLine).not.toHaveAttribute("aria-current", "true");
+
+  await destinationRow(page, first).click();
+  await expect(firstLine).toHaveAttribute("aria-current", "true");
+  await expect(secondLine).not.toHaveAttribute("aria-current", "true");
+  await destinationRow(page, second).click();
+  await expect(secondLine).toHaveAttribute("aria-current", "true");
+  await expect(firstLine).not.toHaveAttribute("aria-current", "true");
+
+  // Routes belong to the panel: closing it takes them off the map.
+  await panel(page).getByRole("button", { name: "Close destinations" }).click();
+  await expect(map.getByRole("img", { name: /^Route to/ })).toHaveCount(0);
+});

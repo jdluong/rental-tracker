@@ -23,6 +23,38 @@ export interface ListingsMapProps {
   onViewChange?: (bounds: { south: number; west: number; north: number; east: number }) => void;
   /** A destination shown on the map (D14), with its own marker. */
   destination?: DestinationMarker | null;
+  /** Routes from the selected listing to checked destinations (D3): faint, one highlighted. */
+  routes?: MapRoute[];
+}
+
+/** A route line on the map (D3). */
+export interface MapRoute {
+  /** The destination's id. */
+  id: string;
+  /** The destination's name. */
+  title: string;
+  /** "to": from the listing to the destination; "from": the other way. */
+  direction: "to" | "from";
+  path: LatLng[];
+  /** The route of the destination pressed in the panel, drawn bold above the others. */
+  highlighted: boolean;
+}
+
+/** A route line's accessible name, e.g. "Route to Gym". */
+export function routeLineName(r: Pick<MapRoute, "title" | "direction">): string {
+  return `Route ${r.direction === "to" ? "to" : "from"} ${r.title}`;
+}
+
+/** Route line styling shared by both map providers: faint, or bold when highlighted. */
+export function routeLineStyle(highlighted: boolean) {
+  return highlighted
+    ? { color: "#1d4ed8", weight: 6, opacity: 0.95, zIndex: 20 }
+    : { color: "#2563eb", weight: 4, opacity: 0.35, zIndex: 10 };
+}
+
+/** Highlighted routes last, so they're drawn on top. */
+export function routesInDrawOrder<T extends Pick<MapRoute, "highlighted">>(routes: T[]): T[] {
+  return [...routes.filter((r) => !r.highlighted), ...routes.filter((r) => r.highlighted)];
 }
 
 /** Pixels of the map hidden behind an overlay (e.g. the destinations panel) on each side. */

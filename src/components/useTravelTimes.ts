@@ -1,0 +1,208 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { calculateRoutesAction, getCachedRoutesAction, type RoutesResult } from "@/app/actions";
+import type { Destination } from "@/lib/destinations";
+import {
+  parseChecked,
+  parseTripSettings,
+  tripKey,
+  validTimeZone,
+  type Direction,
+  type RouteResult,
+  type TripSettings,
+} from "@/lib/routes";
+import { useStoredState } from "@/lib/use-stored-state";
+
+/** A destination's travel time for the selected listing, as the panel shows it (D2, D12). */
+export type RouteState =
+  | { status: "loading" } // looking in the cache
+  | { status: "uncalculated" }
+  | { status: "calculating" }
+  | { status: "done"; route: RouteResult }
+  | { status: "none" } // Google found no route
+  | { status: "failed" }; // the request failed; Calculate tries again
+
+/** The selected listing, when it has a location to route from. */
+export interface RouteOrigin {
+  id: string;
+  title: string;
+  lat: number;
+  lng: number;
+}
+
+/** A calculated route to draw on the map (D3). */
+export interface ShownRoute {
+  destinationId: string;
+  destinationName: string;
+  direction: Direction;
+  route: RouteResult;
+}
+
+export interface TravelTimes {
+  settings: TripSettings;
+  setSettings: (s: TripSettings) => void;
+  isChecked: (destinationId: string) => boolean;
+  setChecked: (destinationId: string, on: boolean) => void;
+  /** The listing times are for; null when none is selected or it has no location. */
+  origin: RouteOrigin | null;
+  /** The listing is selected but has no location. */
+  originUnlocated: boolean;
+  /** The direction a destination routes in: its own, else the trip settings'. */
+  directionFor: (d: Pick<Destination, "direction">) => Direction;
+  /** Null when the destination isn't checked or no listing is selected. */
+  stateFor: (d: Destination, direction?: Direction) => RouteState | null;
+  /** Checked destinations with no route yet for this listing and these settings (D12). */
+  toCalculate: number;
+  calculate: () => void;
+  routes: ShownRoute[];
+  error: string | null;
+}
+
+const located = (d: Destination) => d.lat !== null && d.lng !== null;
+
+/**
+ * Trip settings (D7) and checked destinations (D9), remembered on this device, and the travel
+ * times from the selected listing (D2). Routes already cached load in the background; others are
+ * calculated only when asked (D12). `active` is false while the panel is closed: nothing loads.
+ */
+export function useTravelTimes({
+  destinations,
+  origin,
+  originUnlocated,
+  active,
+}: {
+  destinations: Destination[];
+  origin: RouteOrigin | null;
+  originUnlocated: boolean;
+  active: boolean;
+}): TravelTimes {
+  const [settings, setSettings] = useStoredState("rental-tracker:trip", parseTripSettings);
+  const [checked, setCheckedList] = useStoredState("rental-tracker:destinations:checked", parseChecked);
+  const checkedSet = useMemo(() => new Set(checked), [checked]);
+  const [timeZone] = useState(() =>
+    validTimeZone(typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC"),
+  );
+  // Route states by key (listing and its location, destination, trip). Kept across listings, so
+  // going back to one shows what was already loaded.
+  const [states, setStates] = useState<Record<string, RouteState>>({});
+  const [error, setError] = useState<string | null>(null);
+  const looked = useRef(new Set<string>());
+
+  const directionFor = useCallback(
+    (d: Pick<Destination, "direction">) => d.direction ?? settings.direction,
+    [settings.direction],
+  );
+  const keyFor = useCallback(
+    (o: RouteOrigin, destinationId: string, trip: string) => `${o.id}@${o.lat},${o.lng}|${destinationId}|${trip}`,
+    [],
+  );
+
+  // The checked, located destinations to show times for, each with its cache key.
+  const targets = useMemo(() => {
+    if (!active || !origin) return [];
+    return destinations
+      .filter((d) => checkedSet.has(d.id) && located(d))
+      .map((d) => {
+        const direction = directionFor(d);
+        const trip = tripKey(settings, direction, timeZone);
+        return { d, direction, trip, key: keyFor(origin, d.id, trip) };
+      });
+  }, [active, origin, destinations, checkedSet, directionFor, settings, timeZone, keyFor]);
+
+  // D12: load cached routes in the background, never calling Google.
+  useEffect(() => {
+    if (!origin) return;
+    const fresh = targets.filter((t) => !looked.current.has(t.key));
+    if (fresh.length === 0) return;
+    for (const t of fresh) looked.current.add(t.key);
+    const request = {
+      listingId: origin.id,
+      settings,
+      timeZone,
+      destinations: fresh.map((t) => ({ id: t.d.id, direction: t.direction })),
+    };
+    void getCachedRoutesAction(request)
+      .catch((): RoutesResult => ({ error: "Couldn't load travel times." }))
+      .then((res) => {
+        setStates((prev) => {
+          const next = { ...prev };
+          for (const t of fresh) {
+            const found = "routes" in res ? res.routes.find((r) => r.destinationId === t.d.id && r.tripKey === t.trip) : null;
+            if (found) next[t.key] = { status: "done", route: found };
+            else if (!prev[t.key] || prev[t.key].status === "loading") next[t.key] = { status: "uncalculated" };
+          }
+          return next;
+        });
+      });
+  }, [targets, origin, settings, timeZone]);
+
+  const needsRoute = (s: RouteState | undefined) => s?.status === "uncalculated" || s?.status === "failed";
+  const toCalculate = targets.filter((t) => needsRoute(states[t.key])).length;
+
+  const calculate = () => {
+    if (!origin) return;
+    const batch = targets.filter((t) => needsRoute(states[t.key]));
+    if (batch.length === 0) return;
+    setError(null);
+    setStates((prev) => {
+      const next = { ...prev };
+      for (const t of batch) next[t.key] = { status: "calculating" };
+      return next;
+    });
+    void calculateRoutesAction({
+      listingId: origin.id,
+      settings,
+      timeZone,
+      destinations: batch.map((t) => ({ id: t.d.id, direction: t.direction })),
+    })
+      .catch((): RoutesResult => ({ error: "Couldn't calculate routes. Try again in a moment." }))
+      .then((res) => {
+        if ("error" in res) setError(res.error);
+        setStates((prev) => {
+          const next = { ...prev };
+          for (const t of batch) {
+            const match = (r: { destinationId: string; tripKey: string }) =>
+              r.destinationId === t.d.id && r.tripKey === t.trip;
+            const route = "routes" in res ? res.routes.find(match) : undefined;
+            if (route) next[t.key] = { status: "done", route };
+            else if ("routes" in res && res.none?.some(match)) next[t.key] = { status: "none" };
+            else next[t.key] = { status: "failed" };
+          }
+          return next;
+        });
+      });
+  };
+
+  const stateFor = (d: Destination, direction = directionFor(d)): RouteState | null => {
+    if (!active || !origin || !checkedSet.has(d.id) || !located(d)) return null;
+    return states[keyFor(origin, d.id, tripKey(settings, direction, timeZone))] ?? { status: "loading" };
+  };
+
+  const routes: ShownRoute[] = useMemo(
+    () =>
+      targets.flatMap((t) => {
+        const s = states[t.key];
+        return s?.status === "done" && s.route.polyline
+          ? [{ destinationId: t.d.id, destinationName: t.d.name, direction: t.direction, route: s.route }]
+          : [];
+      }),
+    [targets, states],
+  );
+
+  return {
+    settings,
+    setSettings,
+    isChecked: (id) => checkedSet.has(id),
+    setChecked: (id, on) =>
+      setCheckedList((prev) => (on ? [...new Set([...prev, id])] : prev.filter((x) => x !== id))),
+    origin,
+    originUnlocated,
+    directionFor,
+    stateFor,
+    toCalculate,
+    calculate,
+    routes,
+    error,
+  };
+}

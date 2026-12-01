@@ -1,0 +1,149 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { freshDb } from "./db";
+import type { Db } from "@/db/client";
+import * as repo from "@/db/repo";
+import { newDestinationSchema } from "@/lib/destinations";
+import { listingFactsSchema } from "@/lib/listings";
+
+let db: Db;
+let collectionId: string;
+let listingId: string;
+let gymId: string;
+let workId: string;
+
+const facts = (over: Record<string, string> = {}) =>
+  listingFactsSchema.parse({
+    title: "",
+    address: "9 Oak Ave",
+    unit: "",
+    lat: "37.76",
+    lng: "-122.43",
+    price: "",
+    beds: "",
+    baths: "",
+    sqft: "",
+    propertyType: "",
+    availableDate: "",
+    url: "",
+    description: "",
+    ...over,
+  });
+const place = (name: string, lat = 37.78) =>
+  newDestinationSchema.parse({ name, address: `${name} St`, lat, lng: -122.41, category: null, placeId: null });
+
+beforeEach(async () => {
+  db = await freshDb();
+  collectionId = await repo.createCollection(db, "SF search");
+  listingId = await repo.createListingInCollection(db, collectionId, facts(), {}, null);
+  gymId = (await repo.createDestination(db, place("Gym"))).id;
+  workId = (await repo.createDestination(db, place("Work", 37.8))).id;
+});
+afterEach(async () => {
+  await db.close();
+});
+
+const DRIVE = "drive|notolls|depart|weekday|09:00|America/Los_Angeles|to";
+const route = (destinationId: string, tripKey = DRIVE, durationS = 720) => ({
+  listingId,
+  destinationId,
+  tripKey,
+  from: { lat: 37.76, lng: -122.43 },
+  to: { lat: destinationId === gymId ? 37.78 : 37.8, lng: -122.41 },
+  durationS,
+  distanceM: 8369,
+  polyline: "_p~iF~ps|U",
+});
+
+describe("D12: route cache", () => {
+  it("returns cached routes for the trip asked about, and only those", async () => {
+    await repo.saveRoute(db, route(gymId));
+    await repo.saveRoute(db, route(workId, "walk|to", 2400));
+    expect(
+      await repo.getCachedRoutes(db, listingId, [
+        { destinationId: gymId, tripKey: DRIVE },
+        { destinationId: workId, tripKey: DRIVE },
+      ]),
+    ).toEqual([{ destinationId: gymId, tripKey: DRIVE, durationS: 720, distanceM: 8369, polyline: "_p~iF~ps|U" }]);
+    expect(await repo.getCachedRoutes(db, listingId, [{ destinationId: workId, tripKey: "walk|to" }])).toEqual([
+      expect.objectContaining({ destinationId: workId, durationS: 2400 }),
+    ]);
+  });
+
+  it("saving again replaces the cached route", async () => {
+    await repo.saveRoute(db, route(gymId, DRIVE, 720));
+    await repo.saveRoute(db, route(gymId, DRIVE, 900));
+    const cached = await repo.getCachedRoutes(db, listingId, [{ destinationId: gymId, tripKey: DRIVE }]);
+    expect(cached.map((r) => r.durationS)).toEqual([900]);
+  });
+
+  it("ignores a route from where the listing used to be", async () => {
+    await repo.saveRoute(db, route(gymId));
+    expect(await repo.getCachedRoutes(db, listingId, [{ destinationId: gymId, tripKey: DRIVE }])).toHaveLength(1);
+    await repo.updateListingInCollection(db, collectionId, listingId, facts({ lat: "37.7", lng: "-122.5" }), {}, [], null);
+    expect(await repo.getCachedRoutes(db, listingId, [{ destinationId: gymId, tripKey: DRIVE }])).toEqual([]);
+  });
+
+  it("routes expire after 30 days, and expired ones can be cleared", async () => {
+    await repo.saveRoute(db, route(gymId));
+    await repo.saveRoute(db, route(workId));
+    await db.query("update route_cache set computed_at = now() - interval '31 days' where destination_id = $1", [gymId]);
+    const keys = [
+      { destinationId: gymId, tripKey: DRIVE },
+      { destinationId: workId, tripKey: DRIVE },
+    ];
+    expect((await repo.getCachedRoutes(db, listingId, keys)).map((r) => r.destinationId)).toEqual([workId]);
+    await repo.deleteExpiredRoutes(db);
+    const [{ n }] = await db.query<{ n: number }>("select count(*)::int as n from route_cache");
+    expect(Number(n)).toBe(1);
+  });
+
+  it("deleting a destination or a listing drops its routes", async () => {
+    await repo.saveRoute(db, route(gymId));
+    await repo.saveRoute(db, route(workId));
+    await repo.deleteDestination(db, gymId);
+    let [{ n }] = await db.query<{ n: number }>("select count(*)::int as n from route_cache");
+    expect(Number(n)).toBe(1);
+    await repo.deleteListing(db, listingId);
+    [{ n }] = await db.query<{ n: number }>("select count(*)::int as n from route_cache");
+    expect(Number(n)).toBe(0);
+  });
+
+  it("unknown ids find nothing rather than failing", async () => {
+    expect(await repo.getCachedRoutes(db, "nope", [{ destinationId: gymId, tripKey: DRIVE }])).toEqual([]);
+    expect(await repo.getCachedRoutes(db, listingId, [{ destinationId: "nope", tripKey: DRIVE }])).toEqual([]);
+  });
+});
+
+describe("D7: a destination's own direction", () => {
+  it("is stored per destination; none follows the trip settings", async () => {
+    await repo.setDestinationDirection(db, gymId, "from");
+    let list = await repo.listDestinations(db);
+    expect(list.map((d) => [d.name, d.direction])).toEqual([
+      ["Gym", "from"],
+      ["Work", null],
+    ]);
+    await repo.setDestinationDirection(db, gymId, null);
+    list = await repo.listDestinations(db);
+    expect(list.find((d) => d.id === gymId)?.direction).toBeNull();
+  });
+
+  it("the database refuses an unknown direction, and a missing destination fails", async () => {
+    await expect(repo.setDestinationDirection(db, gymId, "up" as "to")).rejects.toThrow();
+    await expect(repo.setDestinationDirection(db, crypto.randomUUID(), "to")).rejects.toThrow("Destination not found");
+  });
+});
+
+describe("D2: what a route is computed between", () => {
+  it("a listing's location, or none", async () => {
+    expect(await repo.getListingLocation(db, listingId)).toEqual({ lat: 37.76, lng: -122.43 });
+    const c = await repo.createCollection(db, "Other");
+    const unpinned = await repo.createListingInCollection(db, c, facts({ lat: "", lng: "" }), {}, null);
+    expect(await repo.getListingLocation(db, unpinned)).toBeNull();
+    expect(await repo.getListingLocation(db, "nope")).toBeNull();
+  });
+
+  it("destinations by id, skipping unknown ones", async () => {
+    const found = await repo.getDestinations(db, [gymId, crypto.randomUUID(), "nope"]);
+    expect(found.map((d) => d.name)).toEqual(["Gym"]);
+  });
+});

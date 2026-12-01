@@ -19,8 +19,8 @@ Requirement status is tracked in the spec, where each P0 item has an ID and a ma
 
 | Status | P1 requirements |
 | --- | --- |
-| ✅ Done | D1 one shared list of destinations · D4 concrete destinations (a named place or address) · D14 press a destination or search result to see it on the map · D15 open a destination in Google Maps |
-| ◐ Partly | D10 destinations panel on the map (no travel times yet) · D11 add a destination by place search (no Route or "Filter saved…" yet) |
+| ✅ Done | D1 one shared list of destinations · D2 travel time from the selected listing · D3 routes on the map, one highlighted · D4 concrete destinations (a named place or address) · D7 trip settings and per-destination direction · D9 check which destinations to route to · D10 destinations panel on the map · D12 routes calculated on request and cached · D15 open a destination in Google Maps |
+| ◐ Partly | D11 add a destination by place search (no Route or "Filter saved…" yet) · D14 show a destination on the map (one marker; numbered pins for every destination not yet) |
 
 C2 (add a listing to another collection) moved to the backlog.
 
@@ -68,6 +68,12 @@ npm run test:e2e   # builds, then drives the app in Chromium (desktop and phone 
 - **Destinations (P1):** `destinations` table, one list shared by every collection. Place search runs
   on the server (`src/lib/place-search.ts`): Google Places Text Search with the server key, else
   OpenStreetMap. The e2e tests point it at a local stand-in (`e2e/fake-places.ts`).
+- **Travel times and routes (P1):** Google Routes API (Compute Routes) on the server, only when
+  "Calculate N routes" is pressed (`src/lib/route-service.ts`). Results go in `route_cache`, keyed by
+  listing, destination and trip (mode, tolls, leave/arrive, day, time, time zone, direction), for 30
+  days. Trip settings and the checked destinations are remembered per device; a destination's
+  direction override is shared. Needs `GOOGLE_MAPS_SERVER_KEY` (there's no free fallback). The e2e
+  stand-in answers route requests too.
 
 ## Deploying
 

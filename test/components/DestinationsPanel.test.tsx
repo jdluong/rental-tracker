@@ -39,6 +39,9 @@ const actions = vi.hoisted(() => ({
   })),
   renameDestinationAction: vi.fn<(id: string, name: string) => Promise<string | undefined>>(async () => undefined),
   deleteDestinationAction: vi.fn<(id: string) => Promise<void>>(async () => {}),
+  setDestinationDirectionAction: vi.fn(async () => undefined),
+  getCachedRoutesAction: vi.fn(async () => ({ routes: [] })),
+  calculateRoutesAction: vi.fn(async () => ({ routes: [] })),
 }));
 vi.mock("@/app/actions", () => actions);
 vi.mock("next/link", () => ({
@@ -68,6 +71,7 @@ const gym: Destination = {
   lng: -122.4,
   category: "gym",
   placeId: "ChIJgym",
+  direction: null,
 };
 const work: Destination = {
   id: "d-work",
@@ -78,6 +82,7 @@ const work: Destination = {
   lng: -122.4,
   category: null,
   placeId: null,
+  direction: null,
 };
 const oak = listing({ address: "9 Oak Ave", lat: 37.761, lng: -122.43 });
 const noPin = listing({ address: "77 Elm St", lat: null, lng: null });
@@ -359,7 +364,7 @@ describe("D14: show a destination on the map", () => {
         labels={labels}
         listings={[oak, noPin]}
         initialListingId={null}
-        destinations={[work, { ...grocery, id: "d-new", kind: "concrete", placeId: grocery.googlePlaceId }]}
+        destinations={[work, { ...grocery, id: "d-new", kind: "concrete", placeId: grocery.googlePlaceId, direction: null }]}
       />,
     );
     expect(marker("Destination: Corner Grocery")).toBeInTheDocument();

@@ -13,6 +13,7 @@ import { labelDefsSchema, newLabelId, type LabelDef, type LabelInput } from "@/l
 import type { CollectionListing, ListingFacts, PropertyType } from "@/lib/listings";
 import type { PhotoUpload } from "@/lib/photos";
 import type { Destination, NewDestination } from "@/lib/destinations";
+import type { Direction, RouteResult } from "@/lib/routes";
 
 export interface CollectionSummary {
   id: string;
@@ -669,6 +670,7 @@ type DestinationRow = {
   lng: number | null;
   category: string | null;
   place_id: string | null;
+  direction: Direction | null;
 };
 
 const toDestination = (r: DestinationRow): Destination => ({
@@ -680,12 +682,13 @@ const toDestination = (r: DestinationRow): Destination => ({
   lng: r.lng === null ? null : Number(r.lng),
   category: r.category,
   placeId: r.place_id,
+  direction: r.direction,
 });
 
 /** Every destination, by name. */
 export async function listDestinations(db: Queryable): Promise<Destination[]> {
   const rows = await db.query<DestinationRow>(
-    "select id, name, kind, address, lat, lng, category, place_id from destinations order by lower(name), created_at",
+    "select id, name, kind, address, lat, lng, category, place_id, direction from destinations order by lower(name), created_at",
   );
   return rows.map(toDestination);
 }
@@ -695,7 +698,7 @@ export async function createDestination(db: Queryable, d: NewDestination): Promi
   const [row] = await db.query<DestinationRow>(
     `insert into destinations (name, kind, address, lat, lng, category, place_id)
      values ($1, 'concrete', $2, $3, $4, $5, $6)
-     returning id, name, kind, address, lat, lng, category, place_id`,
+     returning id, name, kind, address, lat, lng, category, place_id, direction`,
     [d.name, d.address, d.lat, d.lng, d.category, d.placeId],
   );
   return toDestination(row);
@@ -713,4 +716,122 @@ export async function renameDestination(db: Queryable, id: string, name: string)
 export async function deleteDestination(db: Queryable, id: string): Promise<void> {
   if (!isUuid(id)) return;
   await db.query("delete from destinations where id = $1", [id]);
+}
+
+/** D7: a destination's own direction, or null to follow the trip settings. */
+export async function setDestinationDirection(db: Queryable, id: string, direction: Direction | null): Promise<void> {
+  if (!isUuid(id)) throw new NotFoundError("Destination not found");
+  const rows = await db.query(
+    "update destinations set direction = $2, updated_at = now() where id = $1 returning id",
+    [id, direction],
+  );
+  if (rows.length === 0) throw new NotFoundError("Destination not found");
+}
+
+/** Located destinations by id; ids that don't exist (or have no location) are left out. */
+export async function getDestinations(db: Queryable, ids: string[]): Promise<Destination[]> {
+  const valid = ids.filter(isUuid);
+  if (valid.length === 0) return [];
+  const rows = await db.query<DestinationRow>(
+    `select id, name, kind, address, lat, lng, category, place_id, direction
+       from destinations where id = any($1::uuid[]) and lat is not null`,
+    [valid],
+  );
+  return rows.map(toDestination);
+}
+
+/** A listing's location, or null when it has none (or doesn't exist). */
+export async function getListingLocation(db: Queryable, listingId: string): Promise<{ lat: number; lng: number } | null> {
+  if (!isUuid(listingId)) return null;
+  const [row] = await db.query<{ lat: number | null; lng: number | null }>(
+    "select lat, lng from listings where id = $1",
+    [listingId],
+  );
+  return row && row.lat !== null && row.lng !== null ? { lat: Number(row.lat), lng: Number(row.lng) } : null;
+}
+
+// ---------- route cache (D12) ----------
+// A cache only: nothing about routes is stored on listings. Rows last 30 days, and a row whose
+// listing or destination has moved since it was computed is ignored.
+
+/** How long a cached route stays valid. */
+export const ROUTE_TTL_DAYS = 30;
+
+export interface CachedRouteKey {
+  destinationId: string;
+  tripKey: string;
+}
+
+/** Cached routes from a listing, for each (destination, trip) asked about that has one. */
+export async function getCachedRoutes(
+  db: Queryable,
+  listingId: string,
+  keys: CachedRouteKey[],
+): Promise<(CachedRouteKey & RouteResult)[]> {
+  const valid = keys.filter((k) => isUuid(k.destinationId));
+  if (!isUuid(listingId) || valid.length === 0) return [];
+  const rows = await db.query<{
+    destination_id: string;
+    trip_key: string;
+    duration_s: number;
+    distance_m: number;
+    polyline: string;
+  }>(
+    `select rc.destination_id, rc.trip_key, rc.duration_s, rc.distance_m, rc.polyline
+       from route_cache rc
+       join listings l on l.id = rc.listing_id and l.lat = rc.listing_lat and l.lng = rc.listing_lng
+       join destinations d on d.id = rc.destination_id and d.lat = rc.destination_lat and d.lng = rc.destination_lng
+       join unnest($2::uuid[], $3::text[]) as k(destination_id, trip_key)
+         on k.destination_id = rc.destination_id and k.trip_key = rc.trip_key
+      where rc.listing_id = $1
+        and rc.computed_at > now() - make_interval(days => $4)`,
+    [listingId, valid.map((k) => k.destinationId), valid.map((k) => k.tripKey), ROUTE_TTL_DAYS],
+  );
+  return rows.map((r) => ({
+    destinationId: r.destination_id,
+    tripKey: r.trip_key,
+    durationS: Number(r.duration_s),
+    distanceM: Number(r.distance_m),
+    polyline: r.polyline,
+  }));
+}
+
+/** Caches a computed route, replacing an older one for the same listing, destination and trip. */
+export async function saveRoute(
+  db: Queryable,
+  route: {
+    listingId: string;
+    destinationId: string;
+    tripKey: string;
+    from: { lat: number; lng: number };
+    to: { lat: number; lng: number };
+  } & RouteResult,
+): Promise<void> {
+  await db.query(
+    `insert into route_cache (listing_id, destination_id, trip_key, listing_lat, listing_lng,
+                              destination_lat, destination_lng, duration_s, distance_m, polyline)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+     on conflict (listing_id, destination_id, trip_key) do update set
+       listing_lat = excluded.listing_lat, listing_lng = excluded.listing_lng,
+       destination_lat = excluded.destination_lat, destination_lng = excluded.destination_lng,
+       duration_s = excluded.duration_s, distance_m = excluded.distance_m,
+       polyline = excluded.polyline, computed_at = now()`,
+    [
+      route.listingId,
+      route.destinationId,
+      route.tripKey,
+      route.from.lat,
+      route.from.lng,
+      route.to.lat,
+      route.to.lng,
+      route.durationS,
+      route.distanceM,
+      route.polyline,
+    ],
+  );
+}
+
+/** Drops expired routes. */
+export async function deleteExpiredRoutes(db: Queryable): Promise<void> {
+  await db.query("delete from route_cache where computed_at <= now() - make_interval(days => $1)", [ROUTE_TTL_DAYS]);
 }

@@ -2,7 +2,7 @@
 import type { FieldDef } from "@/lib/fields";
 import type { LabelDef } from "@/lib/labels";
 import type { CollectionListing } from "@/lib/listings";
-import type { ListingsMapProps, LocationPickerProps } from "@/components/map/types";
+import { routeLineName, type ListingsMapProps, type LocationPickerProps } from "@/components/map/types";
 
 export const COLLECTION_ID = "11111111-1111-4111-8111-111111111111";
 
@@ -64,7 +64,7 @@ export function listing(over: Partial<CollectionListing> = {}): CollectionListin
 /** The area the fake map reports when "Pan the map" is clicked. */
 export const PANNED_VIEW = { south: 40.7, west: -74.02, north: 40.8, east: -73.93 };
 
-export function FakeListingsMap({ points, selectedId, onSelect, onViewChange, destination }: ListingsMapProps) {
+export function FakeListingsMap({ points, selectedId, onSelect, onViewChange, destination, routes }: ListingsMapProps) {
   return (
     <div data-testid="fake-map">
       {points.map((p) => (
@@ -89,6 +89,16 @@ export function FakeListingsMap({ points, selectedId, onSelect, onViewChange, de
           {`centered on ${destination.lat},${destination.lng} (press ${destination.focusKey})`}
         </span>
       )}
+      {routes?.map((r) => (
+        <span
+          key={r.id}
+          role="img"
+          aria-label={routeLineName(r)}
+          aria-current={r.highlighted ? "true" : undefined}
+        >
+          {r.path.map((p) => `${p.lat},${p.lng}`).join(" ")}
+        </span>
+      ))}
       <button type="button" onClick={() => onViewChange?.(PANNED_VIEW)}>
         Pan the map
       </button>

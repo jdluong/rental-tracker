@@ -1,8 +1,39 @@
-// A stand-in for Google Places Text Search (New), POST /v1/places:searchText, for the e2e tests.
-// Any query finds two places named after it ("<query>" and "<query> Annex"), so tests can use
-// unique names; a query containing "nowhere" finds nothing. Places sit near the search's bias.
+// A stand-in for the Google APIs the server calls, for the e2e tests.
+//
+// Places Text Search (New), POST /v1/places:searchText: any query finds two places named after it
+// ("<query>" and "<query> Annex"), so tests can use unique names; a query containing "nowhere"
+// finds nothing. Places sit just north-east of the search's bias.
+//
+// Routes (Compute Routes), POST /directions/v2:computeRoutes: a straight line between the two
+// points. Driving north takes 12 min and south 14 min, so a listing → destination route (places
+// sit north of the listing) reads "12 min" and the way back "14 min"; walking takes 40 min and
+// transit 25 min.
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { encodePolyline } from "../src/lib/polyline";
+
+type LatLngBody = { location: { latLng: { latitude: number; longitude: number } } };
+type RoutesBody = { origin: LatLngBody; destination: LatLngBody; travelMode: string };
+
+function fakeRoute(body: RoutesBody) {
+  const a = body.origin.location.latLng;
+  const b = body.destination.location.latLng;
+  const minutes = body.travelMode === "WALK" ? 40 : body.travelMode === "TRANSIT" ? 25 : b.latitude > a.latitude ? 12 : 14;
+  return {
+    routes: [
+      {
+        duration: `${minutes * 60}s`,
+        distanceMeters: 8369,
+        polyline: {
+          encodedPolyline: encodePolyline([
+            { lat: a.latitude, lng: a.longitude },
+            { lat: b.latitude, lng: b.longitude },
+          ]),
+        },
+      },
+    ],
+  };
+}
 
 type Body = {
   textQuery?: string;
@@ -25,6 +56,10 @@ export async function startFakePlaces(): Promise<{ url: string; close: () => voi
     let raw = "";
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
+      if (req.method === "POST" && req.url === "/directions/v2:computeRoutes" && req.headers["x-goog-api-key"]) {
+        res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(fakeRoute(JSON.parse(raw))));
+        return;
+      }
       if (req.method !== "POST" || req.url !== "/v1/places:searchText" || !req.headers["x-goog-api-key"]) {
         res.writeHead(404).end();
         return;

@@ -18,6 +18,9 @@ import {
   destinationMarkerName,
   pinClassName,
   pinText,
+  routeLineName,
+  routeLineStyle,
+  routesInDrawOrder,
   type DestinationMarker,
   type LatLng,
   type MapPoint,
@@ -99,7 +102,14 @@ function destinationIcon(d: DestinationMarker) {
   });
 }
 
-export function OsmListingsMap({ points, selectedId, onSelect, onViewChange, destination }: ListingsMapProps) {
+export function OsmListingsMap({
+  points,
+  selectedId,
+  onSelect,
+  onViewChange,
+  destination,
+  routes,
+}: ListingsMapProps) {
   const [hostRef, map] = useLeafletMap(DEFAULT_CENTER, DEFAULT_ZOOM);
   const onSelectRef = useLatest(onSelect);
   const onViewChangeRef = useLatest(onViewChange);
@@ -181,6 +191,28 @@ export function OsmListingsMap({ points, selectedId, onSelect, onViewChange, des
       marker.remove();
     };
   }, [map, destination]);
+
+  // Route lines (D3), under the pins: faint, with the highlighted one bold and on top. Each is
+  // named after its destination, so people using a screen reader (and tests) can find it.
+  useEffect(() => {
+    if (!map || !routes?.length) return;
+    const layer = L.layerGroup().addTo(map);
+    for (const r of routesInDrawOrder(routes)) {
+      if (r.path.length < 2) continue;
+      const style = routeLineStyle(r.highlighted);
+      const line = L.polyline(
+        r.path.map((p) => [p.lat, p.lng] as [number, number]),
+        { color: style.color, weight: style.weight, opacity: style.opacity, interactive: false },
+      ).addTo(layer);
+      const el = line.getElement();
+      el?.setAttribute("role", "img");
+      el?.setAttribute("aria-label", routeLineName(r));
+      if (r.highlighted) el?.setAttribute("aria-current", "true");
+    }
+    return () => {
+      layer.remove();
+    };
+  }, [map, routes]);
 
   // Center it in the part of the map the panel leaves visible, each time one is pressed.
   const focusKey = destination?.focusKey;

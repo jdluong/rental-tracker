@@ -122,7 +122,17 @@ describe("D4: place results", () => {
 
   it("recognizes a result already saved, by name and address", () => {
     const saved: Destination[] = [
-      { id: "d1", name: "Gym", kind: "concrete", address: "1 Fit St", lat: 1, lng: 1, category: null, placeId: null },
+      {
+        id: "d1",
+        name: "Gym",
+        kind: "concrete",
+        address: "1 Fit St",
+        lat: 1,
+        lng: 1,
+        category: null,
+        placeId: null,
+        direction: null,
+      },
     ];
     expect(isSaved({ name: "gym ", address: "1 fit st" }, saved)).toBe(true);
     expect(isSaved({ name: "Gym", address: "2 Fit St" }, saved)).toBe(false);
