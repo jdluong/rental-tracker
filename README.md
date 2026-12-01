@@ -24,7 +24,7 @@ Requirement status is tracked in the spec, where each P0 item has an ID and a ma
 
 | Status | Polish |
 | --- | --- |
-| ✅ Done | UI3 delete as a trash-can icon · UI7 floating details card (desktop) · UI8 Destinations button in the destinations color · UI9 shorter destinations card, both cards as map insets |
+| ✅ Done | UI3 delete as a trash-can icon · UI7 floating details card (desktop) · UI8 Destinations button in the destinations color · UI9 shorter destinations card, both cards as map insets · UI11 hovering a list row highlights its pin |
 
 C2 (add a listing to another collection) moved to the backlog.
 

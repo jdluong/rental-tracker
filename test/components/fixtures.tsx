@@ -68,6 +68,7 @@ export function FakeListingsMap({
   points,
   selectedId,
   onSelect,
+  hoveredId,
   onViewChange,
   destinationPins,
   onSelectDestination,
@@ -88,6 +89,7 @@ export function FakeListingsMap({
           {p.favorite ? "♥ " : ""}
           {p.label}
           {p.muted ? " (faded)" : ""}
+          {p.id === hoveredId && p.id !== selectedId ? " (highlighted)" : ""}
         </button>
       ))}
       <button type="button" onClick={() => onSelect(null)}>

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CollectionView } from "@/components/CollectionView";
 import { COLLECTION_ID, fields, labels, listing } from "./fixtures";
@@ -153,6 +153,38 @@ describe("V3: tap a pin for details", () => {
     await user.click(screen.getByRole("button", { name: "Empty map area" }));
     expect(screen.queryByTestId("preview-card")).not.toBeInTheDocument();
     expect(screen.queryAllByRole("button", { pressed: true })).toHaveLength(0);
+  });
+});
+
+describe("UI11: hovering a list row highlights its pin", () => {
+  const pin = (name: string) => within(screen.getByTestId("fake-map")).getByRole("button", { name });
+
+  it("highlights the row's pin while the mouse is over it, without opening anything", async () => {
+    const user = userEvent.setup();
+    const { row } = renderView();
+    await user.hover(row("9 Oak Ave"));
+    expect(pin("9 Oak Ave")).toHaveTextContent("(highlighted)");
+    expect(pin("123 Main St")).not.toHaveTextContent("(highlighted)");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("preview-card")).not.toBeInTheDocument();
+    expect(pin("9 Oak Ave")).toHaveAttribute("aria-pressed", "false");
+    await user.unhover(row("9 Oak Ave"));
+    expect(pin("9 Oak Ave")).not.toHaveTextContent("(highlighted)");
+  });
+
+  it("a touch isn't a hover", () => {
+    const { row } = renderView();
+    fireEvent.pointerEnter(row("9 Oak Ave"), { pointerType: "touch" });
+    expect(pin("9 Oak Ave")).not.toHaveTextContent("(highlighted)");
+  });
+
+  it("the selected listing's pin keeps its selected look", async () => {
+    const user = userEvent.setup();
+    const { row } = renderView();
+    await user.click(pin("9 Oak Ave"));
+    await user.hover(row("9 Oak Ave"));
+    expect(pin("9 Oak Ave")).toHaveAttribute("aria-pressed", "true");
+    expect(pin("9 Oak Ave")).not.toHaveTextContent("(highlighted)");
   });
 });
 

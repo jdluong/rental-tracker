@@ -21,6 +21,7 @@ import {
   destinationMarkerClassName,
   destinationMarkerName,
   destinationNameClassName,
+  isPinHovered,
   pinClassName,
   pinText,
   isRouteHighlighted,
@@ -115,6 +116,7 @@ export function OsmListingsMap({
   points,
   selectedId,
   onSelect,
+  hoveredId = null,
   onViewChange,
   destinationPins,
   onSelectDestination,
@@ -158,9 +160,12 @@ export function OsmListingsMap({
   }, [map, onSelectRef]);
 
   // Pins.
+  const pinMarkers = useRef(new Map<string, { marker: L.Marker; el: HTMLElement | null; p: MapPoint }>());
   useEffect(() => {
     if (!map) return;
     const layer = L.layerGroup().addTo(map);
+    const markers = pinMarkers.current;
+    markers.clear();
     for (const p of points) {
       const selected = p.id === selectedId;
       const marker = L.marker(p, {
@@ -173,11 +178,10 @@ export function OsmListingsMap({
           onSelectRef.current(p.id);
         })
         .addTo(layer);
+      const el = marker.getElement()?.querySelector<HTMLElement>('[role="button"]') ?? null;
+      markers.set(p.id, { marker, el, p });
       // Enter or Space on a focused pin selects it, like a click.
-      marker
-        .getElement()
-        ?.querySelector<HTMLElement>('[role="button"]')
-        ?.addEventListener("keydown", (e) => {
+      el?.addEventListener("keydown", (e) => {
           if (e.key !== "Enter" && e.key !== " ") return;
           e.preventDefault();
           onSelectRef.current(p.id);
@@ -185,8 +189,23 @@ export function OsmListingsMap({
     }
     return () => {
       layer.remove();
+      markers.clear();
     };
   }, [map, points, selectedId, onSelectRef]);
+
+  // UI11: the pin of the hovered list row, restyled in place (no redraw of every pin), on top.
+  useEffect(() => {
+    const m = hoveredId ? pinMarkers.current.get(hoveredId) : undefined;
+    if (!m?.el || !isPinHovered(m.p.id, hoveredId, selectedId)) return;
+    const { el, marker, p } = m;
+    const base = el.className;
+    el.className = `${pinClassName(false, p.muted, p.favorite, true)} inline-block -translate-x-1/2 -translate-y-1/2`;
+    marker.setZIndexOffset(1500);
+    return () => {
+      el.className = base;
+      marker.setZIndexOffset(0);
+    };
+  }, [hoveredId, selectedId, points]);
 
   // Fit to all pins when the set of pins changes.
   const boundsKey = points.map((p) => `${p.lat},${p.lng}`).join("|");

@@ -138,3 +138,30 @@ test("UI7: on desktop, details float over the map's right edge and the map keeps
   const closed = (await map.boundingBox())!;
   expect(open.width).toBe(closed.width);
 });
+
+test("UI11: on desktop, hovering a list row highlights its pin without opening anything", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Phones have no hover");
+  await createCollection(page);
+  const a = uniqueName("1 Hover St");
+  const b = uniqueName("2 Other St");
+  await addListing(page, { address: a, pin: true });
+  await closeDetails(page);
+  await addListing(page, { address: b, pin: true });
+  await closeDetails(page);
+  // The last one added stays selected; the first isn't, so its pin starts out plain.
+  await expect(mapPin(page, a)).toHaveAttribute("aria-pressed", "false");
+  const pin = mapPin(page, a);
+  const width = async () => (await pin.boundingBox())!.width;
+  const normal = await width();
+  await listRow(page, a).hover();
+  await expect.poll(width).toBeGreaterThan(normal * 1.15);
+  await expect(details(page)).toBeHidden();
+  // The selected listing's card stays as it was; hovering opens none for the hovered one.
+  await expect(page.getByTestId("preview-card")).toContainText(b);
+  await expect(page.getByTestId("preview-card")).not.toContainText(a);
+  await listRow(page, b).hover();
+  await expect.poll(width).toBeLessThan(normal * 1.05);
+});

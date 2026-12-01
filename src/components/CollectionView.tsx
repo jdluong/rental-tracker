@@ -63,6 +63,8 @@ export function CollectionView({
   const [detailOpen, setDetailOpen] = useState(valid(initialListingId) !== null);
   const [mobileView, setMobileView] = useState<MobileView>("list");
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
+  // UI11: the row under the mouse (desktop), whose pin is highlighted. Touch doesn't hover.
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [destinationsOpen, setDestinationsOpen] = useState(false);
   // The destination or search result highlighted on the map (D14). Pressing one in the panel bumps
   // `nonce`, which asks the map to bring it into view if it's off-screen.
@@ -278,6 +280,10 @@ export function CollectionView({
                   className={`flex items-start ${isSelected ? "bg-slate-100" : "hover:bg-slate-50"}`}
                   data-listing-id={l.id}
                   aria-current={isSelected ? "true" : undefined}
+                  onPointerEnter={(e) => {
+                    if (e.pointerType === "mouse") setHoveredId(l.id);
+                  }}
+                  onPointerLeave={() => setHoveredId((h) => (h === l.id ? null : h))}
                 >
                   <button
                     type="button"
@@ -350,6 +356,7 @@ export function CollectionView({
               points={points}
               selectedId={selectedId}
               onSelect={(id) => select(id)}
+              hoveredId={hoveredId}
               onViewChange={onViewChange}
               destinationPins={destinationPins}
               onSelectDestination={selectDestinationPin}

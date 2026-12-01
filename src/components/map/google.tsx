@@ -14,6 +14,7 @@ import {
   destinationMarkerClassName,
   destinationMarkerName,
   destinationNameClassName,
+  isPinHovered,
   pinClassName,
   pinText,
   isRouteHighlighted,
@@ -240,6 +241,7 @@ export function GoogleListingsMap({
   points,
   selectedId,
   onSelect,
+  hoveredId = null,
   onViewChange,
   destinationPins,
   onSelectDestination,
@@ -262,10 +264,14 @@ export function GoogleListingsMap({
           key={p.id}
           position={p}
           title={p.title}
-          zIndex={p.id === selectedId ? 1000 : undefined}
+          zIndex={p.id === selectedId ? 1000 : isPinHovered(p.id, hoveredId, selectedId) ? 1500 : undefined}
           onClick={() => onSelect(p.id)}
         >
-          <span className={pinClassName(p.id === selectedId, p.muted, p.favorite)} data-testid="map-pin" data-pin-id={p.id}>
+          <span
+            className={pinClassName(p.id === selectedId, p.muted, p.favorite, isPinHovered(p.id, hoveredId, selectedId))}
+            data-testid="map-pin"
+            data-pin-id={p.id}
+          >
             {pinText(p)}
           </span>
         </AdvancedMarker>

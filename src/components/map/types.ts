@@ -19,6 +19,8 @@ export interface ListingsMapProps {
   points: MapPoint[];
   selectedId: string | null;
   onSelect: (id: string | null) => void;
+  /** A listing whose row the mouse is over (UI11): its pin is highlighted, nothing opens. */
+  hoveredId?: string | null;
   /** Called with the visible area whenever the map moves (e.g. to bias place searches to it). */
   onViewChange?: (bounds: { south: number; west: number; north: number; east: number }) => void;
   /**
@@ -242,8 +244,8 @@ export function pinText(p: Pick<MapPoint, "label" | "favorite">): string {
   return p.favorite ? `♥ ${p.label}` : p.label;
 }
 
-/** Pin styling shared by both map providers. */
-export function pinClassName(selected: boolean, muted = false, favorite = false): string {
+/** Pin styling shared by both map providers. A hovered pin (UI11) grows and gets a dark outline. */
+export function pinClassName(selected: boolean, muted = false, favorite = false, hovered = false): string {
   return [
     "pointer-events-auto select-none whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold shadow",
     "transition-transform",
@@ -252,6 +254,11 @@ export function pinClassName(selected: boolean, muted = false, favorite = false)
       : favorite
         ? "border-rose-400 bg-rose-50 text-rose-800 hover:border-rose-600"
         : "border-slate-300 bg-white text-slate-900 hover:border-slate-500",
-    muted && !selected ? "line-through opacity-50" : "",
+    hovered && !selected ? "z-10 scale-125 border-slate-900 ring-2 ring-slate-900 shadow-lg" : "",
+    muted && !selected && !hovered ? "line-through opacity-50" : muted && !selected ? "line-through" : "",
   ].join(" ");
 }
+
+/** Whether a listing pin is drawn highlighted for hover (UI11): not when it's already selected. */
+export const isPinHovered = (id: string, hoveredId: string | null | undefined, selectedId: string | null) =>
+  id === hoveredId && id !== selectedId;
