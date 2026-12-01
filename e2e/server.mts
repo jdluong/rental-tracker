@@ -1,13 +1,24 @@
 // Runs the built app for the end-to-end tests on a fresh, throwaway real Postgres server, through
 // postgres.js as in production. Stops both when Playwright stops it.
+//
+// Place search (destinations, D11) goes to a local stand-in for Google Places Text Search, so the
+// app's Google code path runs without calling a paid API.
 import { spawn } from "node:child_process";
 import { startPostgres } from "../test/postgres";
+import { startFakePlaces } from "./fake-places";
 
 const port = process.argv[2] ?? "3100";
 const pg = await startPostgres();
+const places = await startFakePlaces();
 const app = spawn("npx", ["next", "start", "-p", port], {
   stdio: "inherit",
-  env: { ...process.env, DATABASE_URL: pg.url, POSTGRES_URL: "" },
+  env: {
+    ...process.env,
+    DATABASE_URL: pg.url,
+    POSTGRES_URL: "",
+    GOOGLE_MAPS_SERVER_KEY: "e2e-fake-key",
+    PLACES_API_BASE_URL: places.url,
+  },
 });
 
 let stopping = false;
@@ -15,6 +26,7 @@ async function stop(code: number) {
   if (stopping) return;
   stopping = true;
   app.kill("SIGTERM");
+  places.close();
   await pg.stop();
   process.exit(code);
 }

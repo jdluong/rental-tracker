@@ -79,9 +79,24 @@ function useLatest<T>(value: T) {
   return ref;
 }
 
-export function OsmListingsMap({ points, selectedId, onSelect }: ListingsMapProps) {
+export function OsmListingsMap({ points, selectedId, onSelect, onViewChange }: ListingsMapProps) {
   const [hostRef, map] = useLeafletMap(DEFAULT_CENTER, DEFAULT_ZOOM);
   const onSelectRef = useLatest(onSelect);
+  const onViewChangeRef = useLatest(onViewChange);
+
+  // Report the visible area now and after every move.
+  useEffect(() => {
+    if (!map) return;
+    const report = () => {
+      const b = map.getBounds();
+      onViewChangeRef.current?.({ south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast() });
+    };
+    report();
+    map.on("moveend", report);
+    return () => {
+      map.off("moveend", report);
+    };
+  }, [map, onViewChangeRef]);
 
   // Clicking empty map clears the selection.
   useEffect(() => {

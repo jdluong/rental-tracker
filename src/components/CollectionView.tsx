@@ -12,6 +12,8 @@ import { photoUrl } from "@/lib/photos";
 import { FavoriteButton } from "./FavoriteButton";
 import { LabelChips } from "./Labels";
 import { ListingDetail } from "./ListingDetail";
+import { DestinationsPanel } from "./DestinationsPanel";
+import type { Bounds, Destination, SearchBias } from "@/lib/destinations";
 import { ListingsMap, pinLabel, type MapPoint } from "./map";
 import { ButtonLink, buttonClass } from "./ui";
 
@@ -40,18 +42,27 @@ export function CollectionView({
   labels = [],
   listings,
   initialListingId,
+  destinations = [],
 }: {
   collectionId: string;
   fields: FieldDef[];
   labels?: LabelDef[];
   listings: CollectionListing[];
   initialListingId: string | null;
+  /** Shared destinations (D1), shown in the panel over the map (D10). */
+  destinations?: Destination[];
 }) {
   const valid = (id: string | null) => (id && listings.some((l) => l.id === id) ? id : null);
   const [selectedId, setSelectedId] = useState<string | null>(valid(initialListingId));
   const [detailOpen, setDetailOpen] = useState(valid(initialListingId) !== null);
   const [mobileView, setMobileView] = useState<MobileView>("list");
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
+  const [destinationsOpen, setDestinationsOpen] = useState(false);
+  // The map's visible area, kept for biasing place searches (D11). A ref: it changes on every pan.
+  const mapView = useRef<Bounds | null>(null);
+  const onViewChange = useCallback((b: Bounds) => {
+    mapView.current = b;
+  }, []);
 
   // Next.js keeps visited pages mounted, so a new ?listing= (e.g. after saving) arrives as a prop
   // change rather than a fresh mount. Open that listing when it changes.
@@ -98,6 +109,12 @@ export function CollectionView({
     setDetailOpen(id !== null && !!opts.openDetail);
     syncUrl(id);
   }, []);
+
+  // Place searches prefer places near the selected listing, else the map's current view (D11).
+  const getBias = (): SearchBias | null => {
+    if (selected?.lat != null && selected.lng != null) return { center: { lat: selected.lat, lng: selected.lng } };
+    return mapView.current ? { bounds: mapView.current } : null;
+  };
 
   // A pin tap reveals its row in the list.
   useEffect(() => {
@@ -246,8 +263,31 @@ export function CollectionView({
             })}
           </ul>
 
-          <div className="absolute inset-0 md:relative md:min-h-0" data-testid="map-pane">
-            <ListingsMap points={points} selectedId={selectedId} onSelect={(id) => select(id)} />
+          {/* `isolate`: the map's overlays (destinations, preview card) stay under the phone's list. */}
+          <div className="absolute inset-0 isolate md:relative md:min-h-0" data-testid="map-pane">
+            <ListingsMap
+              points={points}
+              selectedId={selectedId}
+              onSelect={(id) => select(id)}
+              onViewChange={onViewChange}
+            />
+
+            {destinationsOpen ? (
+              <DestinationsPanel
+                destinations={destinations}
+                getBias={getBias}
+                onClose={() => setDestinationsOpen(false)}
+              />
+            ) : (
+              <button
+                type="button"
+                className={`${buttonClass.secondary} absolute top-3 right-3 z-[1040] shadow`}
+                aria-expanded={false}
+                onClick={() => setDestinationsOpen(true)}
+              >
+                Destinations
+              </button>
+            )}
 
             {selected && !detailOpen && (
               <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1000] flex justify-center p-3">

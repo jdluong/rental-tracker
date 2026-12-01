@@ -130,4 +130,27 @@ export const migrations: { id: string; sql: string }[] = [
       alter table listings drop column photos;
     `,
   },
+  {
+    // D1/D4: one flat list of destinations, shared by both users (not per collection). Concrete
+    // destinations have a fixed place; fuzzy ones (D5, later) resolve per listing, so no location.
+    id: "005_destinations",
+    sql: /* sql */ `
+      create table destinations (
+        id          uuid primary key default gen_random_uuid(),
+        name        text not null check (length(trim(name)) > 0),
+        kind        text not null default 'concrete' check (kind in ('concrete', 'fuzzy')),
+        address     text,
+        lat         double precision check (lat between -90 and 90),
+        lng         double precision check (lng between -180 and 180),
+        -- The place type the search gave it, e.g. "grocery_store".
+        category    text,
+        created_by  uuid,
+        updated_by  uuid,
+        created_at  timestamptz not null default now(),
+        updated_at  timestamptz not null default now(),
+        check ((lat is null) = (lng is null)),
+        check (kind <> 'concrete' or lat is not null)
+      );
+    `,
+  },
 ];

@@ -21,7 +21,10 @@ async function Collection({ params, searchParams }: PageProps<"/c/[id]">) {
   const db = await getDb();
   const collection = await repo.getCollection(db, id);
   if (!collection) notFound();
-  const listings = await repo.listCollectionListings(db, id);
+  const [listings, destinations] = await Promise.all([
+    repo.listCollectionListings(db, id),
+    repo.listDestinations(db),
+  ]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -40,6 +43,7 @@ async function Collection({ params, searchParams }: PageProps<"/c/[id]">) {
         labels={collection.labels}
         listings={listings}
         initialListingId={typeof listing === "string" ? listing : null}
+        destinations={destinations}
       />
     </div>
   );

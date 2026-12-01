@@ -1,0 +1,242 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { CollectionView } from "@/components/CollectionView";
+import type { Destination, PlaceResult } from "@/lib/destinations";
+import { COLLECTION_ID, fields, labels, listing, PANNED_VIEW } from "./fixtures";
+
+const grocery: PlaceResult = {
+  id: "p1",
+  name: "Corner Grocery",
+  address: "10 Market St, San Francisco, CA",
+  lat: 37.79,
+  lng: -122.39,
+  category: "grocery_store",
+};
+const gymPlace: PlaceResult = { id: "p2", name: "Gym", address: "1 Fit St", lat: 37.7, lng: -122.4, category: "gym" };
+
+const actions = vi.hoisted(() => ({
+  setListingUnavailableAction: vi.fn(async () => {}),
+  deleteListingAction: vi.fn(async () => {}),
+  removeListingFromCollectionAction: vi.fn(async () => {}),
+  setFavoriteAction: vi.fn(async () => {}),
+  setListingLabelAction: vi.fn(async () => {}),
+  searchPlacesAction: vi.fn<(q: string, bias: unknown) => Promise<{ places: PlaceResult[] } | { error: string }>>(
+    async () => ({ places: [] }),
+  ),
+  addDestinationAction: vi.fn<(place: unknown) => Promise<string | undefined>>(async () => undefined),
+  renameDestinationAction: vi.fn<(id: string, name: string) => Promise<string | undefined>>(async () => undefined),
+  deleteDestinationAction: vi.fn<(id: string) => Promise<void>>(async () => {}),
+}));
+vi.mock("@/app/actions", () => actions);
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+vi.mock("@/components/map", async () => ({
+  ListingsMap: (await import("./fixtures")).FakeListingsMap,
+  pinLabel: (await import("@/components/map/types")).pinLabel,
+}));
+
+beforeEach(() => {
+  window.localStorage.clear();
+  vi.clearAllMocks();
+  actions.searchPlacesAction.mockImplementation(async () => ({ places: [grocery, gymPlace] }));
+});
+
+const gym: Destination = {
+  id: "d-gym",
+  name: "Gym",
+  kind: "concrete",
+  address: "1 Fit St",
+  lat: 37.7,
+  lng: -122.4,
+  category: "gym",
+};
+const work: Destination = {
+  id: "d-work",
+  name: "Work",
+  kind: "concrete",
+  address: "500 Office Rd",
+  lat: 37.78,
+  lng: -122.4,
+  category: null,
+};
+const oak = listing({ address: "9 Oak Ave", lat: 37.761, lng: -122.43 });
+const noPin = listing({ address: "77 Elm St", lat: null, lng: null });
+
+function renderView(destinations: Destination[] = [gym, work], listings = [oak, noPin]) {
+  return render(
+    <CollectionView
+      collectionId={COLLECTION_ID}
+      fields={fields}
+      labels={labels}
+      listings={listings}
+      initialListingId={null}
+      destinations={destinations}
+    />,
+  );
+}
+
+async function openPanel(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: "Destinations" }));
+  return screen.getByRole("region", { name: "Destinations" });
+}
+
+const panelQueries = () => within(screen.getByRole("region", { name: "Destinations" }));
+
+describe("D10: destinations panel", () => {
+  it("opens from the map and closes again", async () => {
+    const user = userEvent.setup();
+    renderView();
+    expect(screen.queryByRole("region", { name: "Destinations" })).not.toBeInTheDocument();
+    const panel = await openPanel(user);
+    await user.click(within(panel).getByRole("button", { name: "Close destinations" }));
+    expect(screen.queryByRole("region", { name: "Destinations" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Destinations" })).toBeInTheDocument();
+  });
+
+  it("D1: lists every saved destination with its address and category", async () => {
+    const user = userEvent.setup();
+    renderView();
+    const panel = await openPanel(user);
+    const rows = within(within(panel).getByRole("list", { name: "Saved destinations" })).getAllByRole("listitem");
+    expect(rows.map((r) => r.textContent)).toEqual([
+      expect.stringContaining("Gym"),
+      expect.stringContaining("Work"),
+    ]);
+    expect(rows[0]).toHaveTextContent("1 Fit St · Gym");
+    expect(rows[1]).toHaveTextContent("500 Office Rd");
+  });
+
+  it("invites adding one when there are none", async () => {
+    const user = userEvent.setup();
+    renderView([]);
+    const panel = await openPanel(user);
+    expect(panel).toHaveTextContent("No destinations yet");
+  });
+
+  it("renames a destination", async () => {
+    const user = userEvent.setup();
+    renderView();
+    const panel = await openPanel(user);
+    await user.click(within(panel).getByRole("button", { name: "Rename Work" }));
+    const input = within(panel).getByRole("textbox", { name: "New name for Work" });
+    await user.clear(input);
+    await user.type(input, "Office{Enter}");
+    expect(actions.renameDestinationAction).toHaveBeenCalledWith("d-work", "Office");
+    expect(within(panel).queryByRole("textbox", { name: "New name for Work" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the rename open and shows why when it fails", async () => {
+    actions.renameDestinationAction.mockResolvedValueOnce("Name is required");
+    const user = userEvent.setup();
+    renderView();
+    const panel = await openPanel(user);
+    await user.click(within(panel).getByRole("button", { name: "Rename Work" }));
+    await user.clear(within(panel).getByRole("textbox", { name: "New name for Work" }));
+    await user.click(within(panel).getByRole("button", { name: "Save" }));
+    expect(await within(panel).findByRole("alert")).toHaveTextContent("Name is required");
+    expect(within(panel).getByRole("textbox", { name: "New name for Work" })).toBeInTheDocument();
+  });
+
+  it("deletes a destination after a confirm, and not without one", async () => {
+    const confirm = vi.spyOn(window, "confirm");
+    const user = userEvent.setup();
+    renderView();
+    const panel = await openPanel(user);
+    confirm.mockReturnValueOnce(false);
+    await user.click(within(panel).getByRole("button", { name: "Delete Gym" }));
+    expect(actions.deleteDestinationAction).not.toHaveBeenCalled();
+    confirm.mockReturnValueOnce(true);
+    await user.click(within(panel).getByRole("button", { name: "Delete Gym" }));
+    expect(actions.deleteDestinationAction).toHaveBeenCalledWith("d-gym");
+  });
+});
+
+describe("D11: add a destination by place search", () => {
+  it("focuses the search box and greys out the rest of the panel until Cancel", async () => {
+    const user = userEvent.setup();
+    renderView();
+    const panel = await openPanel(user);
+    await user.click(within(panel).getByRole("button", { name: "+ Add destination" }));
+    expect(within(panel).getByRole("searchbox", { name: "Search places" })).toHaveFocus();
+    // The saved list can't be used while adding: inert content is hidden from roles.
+    expect(within(panel).queryByRole("button", { name: "Rename Gym" })).not.toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: "Cancel" }));
+    expect(within(panel).queryByRole("searchbox", { name: "Search places" })).not.toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Rename Gym" })).toBeInTheDocument();
+  });
+
+  it("D4: shows results with Add, saves the chosen place and leaves add mode", async () => {
+    const user = userEvent.setup();
+    renderView([work]);
+    const panel = await openPanel(user);
+    await user.click(within(panel).getByRole("button", { name: "+ Add destination" }));
+    await user.type(within(panel).getByRole("searchbox", { name: "Search places" }), "grocery");
+    const results = await within(panel).findByRole("list", { name: "Search results" });
+    const row = within(results).getByText("Corner Grocery").closest("li")!;
+    expect(row).toHaveTextContent("10 Market St, San Francisco, CA · Grocery store");
+    await user.click(within(row).getByRole("button", { name: "Add" }));
+    expect(actions.addDestinationAction).toHaveBeenCalledWith({
+      name: "Corner Grocery",
+      address: "10 Market St, San Francisco, CA",
+      lat: 37.79,
+      lng: -122.39,
+      category: "grocery_store",
+    });
+    expect(within(panel).queryByRole("searchbox", { name: "Search places" })).not.toBeInTheDocument();
+  });
+
+  it("marks a result that's already saved instead of offering Add", async () => {
+    const user = userEvent.setup();
+    renderView([gym]);
+    const panel = await openPanel(user);
+    await user.click(within(panel).getByRole("button", { name: "+ Add destination" }));
+    await user.type(within(panel).getByRole("searchbox", { name: "Search places" }), "gym");
+    const results = await within(panel).findByRole("list", { name: "Search results" });
+    const row = within(results).getByText("Gym").closest("li")!;
+    expect(within(row).queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
+    expect(row).toHaveTextContent("Saved");
+  });
+
+  it("says when nothing is found, and when the search fails", async () => {
+    actions.searchPlacesAction.mockImplementation(async () => ({ places: [] }));
+    const user = userEvent.setup();
+    renderView();
+    const panel = await openPanel(user);
+    await user.click(within(panel).getByRole("button", { name: "+ Add destination" }));
+    const box = within(panel).getByRole("searchbox", { name: "Search places" });
+    await user.type(box, "zzzz");
+    expect(await within(panel).findByText("No places found for “zzzz”.")).toBeInTheDocument();
+    actions.searchPlacesAction.mockImplementation(async () => ({ error: "Search failed. Try again in a moment." }));
+    await user.type(box, "y");
+    expect(await within(panel).findByRole("alert")).toHaveTextContent("Search failed");
+  });
+
+  it("prefers places near the selected listing", async () => {
+    const user = userEvent.setup();
+    renderView();
+    await user.click(screen.getByRole("button", { name: "9 Oak Ave" })); // its pin
+    await openPanel(user);
+    await user.click(panelQueries().getByRole("button", { name: "+ Add destination" }));
+    await user.type(panelQueries().getByRole("searchbox", { name: "Search places" }), "gym");
+    await panelQueries().findByRole("list", { name: "Search results" });
+    expect(actions.searchPlacesAction).toHaveBeenLastCalledWith("gym", { center: { lat: 37.761, lng: -122.43 } });
+  });
+
+  it("with no listing selected, prefers places in the map's view", async () => {
+    const user = userEvent.setup();
+    renderView();
+    await user.click(screen.getByRole("button", { name: "Pan the map" }));
+    await openPanel(user);
+    await user.click(panelQueries().getByRole("button", { name: "+ Add destination" }));
+    await user.type(panelQueries().getByRole("searchbox", { name: "Search places" }), "gym");
+    await panelQueries().findByRole("list", { name: "Search results" });
+    expect(actions.searchPlacesAction).toHaveBeenLastCalledWith("gym", { bounds: PANNED_VIEW });
+  });
+});

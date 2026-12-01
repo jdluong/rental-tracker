@@ -42,7 +42,7 @@ function PanTo({ target }: { target: LatLng | null }) {
   return null;
 }
 
-export function GoogleListingsMap({ points, selectedId, onSelect }: ListingsMapProps) {
+export function GoogleListingsMap({ points, selectedId, onSelect, onViewChange }: ListingsMapProps) {
   const selected = useMemo(() => points.find((p) => p.id === selectedId) ?? null, [points, selectedId]);
   return (
     <Map
@@ -51,6 +51,7 @@ export function GoogleListingsMap({ points, selectedId, onSelect }: ListingsMapP
       defaultCenter={DEFAULT_CENTER}
       defaultZoom={DEFAULT_ZOOM}
       onClick={() => onSelect(null)}
+      onBoundsChanged={(e) => onViewChange?.(e.detail.bounds)}
     >
       {points.map((p) => (
         <AdvancedMarker

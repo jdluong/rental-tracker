@@ -61,7 +61,10 @@ export function listing(over: Partial<CollectionListing> = {}): CollectionListin
  * Stand-in for the real map: one button per pin, named after the listing, pressed when selected.
  * The real providers draw pins the same way (see components/map), so tests find them identically.
  */
-export function FakeListingsMap({ points, selectedId, onSelect }: ListingsMapProps) {
+/** The area the fake map reports when "Pan the map" is clicked. */
+export const PANNED_VIEW = { south: 40.7, west: -74.02, north: 40.8, east: -73.93 };
+
+export function FakeListingsMap({ points, selectedId, onSelect, onViewChange }: ListingsMapProps) {
   return (
     <div data-testid="fake-map">
       {points.map((p) => (
@@ -80,6 +83,9 @@ export function FakeListingsMap({ points, selectedId, onSelect }: ListingsMapPro
       ))}
       <button type="button" onClick={() => onSelect(null)}>
         Empty map area
+      </button>
+      <button type="button" onClick={() => onViewChange?.(PANNED_VIEW)}>
+        Pan the map
       </button>
     </div>
   );

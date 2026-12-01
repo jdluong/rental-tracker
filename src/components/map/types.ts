@@ -19,6 +19,8 @@ export interface ListingsMapProps {
   points: MapPoint[];
   selectedId: string | null;
   onSelect: (id: string | null) => void;
+  /** Called with the visible area whenever the map moves (e.g. to bias place searches to it). */
+  onViewChange?: (bounds: { south: number; west: number; north: number; east: number }) => void;
 }
 
 export interface LocationPickerProps {

@@ -13,6 +13,7 @@ const databaseTests = [
   "test/photos.test.ts",
   "test/favorites.test.ts",
   "test/labels.test.ts",
+  "test/destinations-db.test.ts",
 ];
 
 export default defineConfig({

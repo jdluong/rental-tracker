@@ -17,6 +17,11 @@ Requirement status is tracked in the spec, where each P0 item has an ID and a ma
 | ✅ Done | C1 collections: create, rename, delete · L1–L6 listings: add, edit, delete, notes, one link, photos (paste or upload), no longer available · F1 custom fields · F2 labels · H1–H2 favorites (hearts, overall Favorites view) · V1–V4 list, map, pin details, synced selection · S1 filter and sort · S2 search (list and map show the same results) |
 | ◐ Partly | A1 access (shared password until sign-in) |
 
+| Status | P1 requirements |
+| --- | --- |
+| ✅ Done | D1 one shared list of destinations · D4 concrete destinations (a named place or address) |
+| ◐ Partly | D10 destinations panel on the map (no travel times yet) · D11 add a destination by place search (no Route or "Filter saved…" yet) |
+
 C2 (add a listing to another collection) moved to the backlog.
 
 ![Example collection: list and listing details](docs/screenshot.png)
@@ -60,6 +65,9 @@ npm run test:e2e   # builds, then drives the app in Chromium (desktop and phone 
 - **Maps:** `src/components/map/` — one entry point; Google Maps with a browser key, else
   Leaflet/OpenStreetMap. Both implement the same `ListingsMap` and `LocationPicker`.
 - **Mutations:** server actions in `src/app/actions.ts`, validated with Zod.
+- **Destinations (P1):** `destinations` table, one list shared by every collection. Place search runs
+  on the server (`src/lib/place-search.ts`): Google Places Text Search with the server key, else
+  OpenStreetMap. The e2e tests point it at a local stand-in (`e2e/fake-places.ts`).
 
 ## Deploying
 
@@ -68,6 +76,7 @@ npm run test:e2e   # builds, then drives the app in Chromium (desktop and phone 
    keeping the app private.
 3. Google (see the spec's Setup section): `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY` (Maps JavaScript +
    Places API (New), restricted to your domains), `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`, and for P1
-   destinations and travel times `GOOGLE_MAPS_SERVER_KEY` (Routes API and Places API (New), sensitive). Redeploy after changing a
+   destinations and travel times `GOOGLE_MAPS_SERVER_KEY` (Routes API and Places API (New), sensitive;
+   destination search falls back to OpenStreetMap without it). Redeploy after changing a
    `NEXT_PUBLIC_` value: they're built into the app.
 4. Optional: `npm run db:seed` with `DATABASE_URL` set, to add the example collection.

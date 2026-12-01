@@ -9,6 +9,14 @@ import { FIELD_TYPES, hasOptions, parseOptions } from "@/lib/fields";
 import { labelInputSchema } from "@/lib/labels";
 import { parseListingForm, type RawListingForm } from "@/lib/listing-form";
 import { PhotoError, readPhotoFromForm, type PhotoUpload } from "@/lib/photos";
+import {
+  destinationNameSchema,
+  newDestinationSchema,
+  searchBiasSchema,
+  type PlaceResult,
+  type SearchBias,
+} from "@/lib/destinations";
+import { searchPlaces } from "@/lib/place-search";
 
 // NOTE: these actions are callable by anyone who can reach the server.
 // Until sign-in ships (P0 #16), set APP_PASSWORD on any deployed instance (see src/proxy.ts).
@@ -270,6 +278,51 @@ export async function setListingPhotoAction(listingId: string, fd: FormData): Pr
 
 export async function removeListingPhotoAction(listingId: string) {
   await repo.deleteListingPhoto(await getDb(), listingId);
+  refresh();
+}
+
+// ---------- destinations (D1, D4, D11) ----------
+
+export type PlaceSearchResult = { places: PlaceResult[] } | { error: string };
+
+/** Searches places for a new destination, preferring ones near `bias` (D11). */
+export async function searchPlacesAction(query: string, bias: SearchBias | null): Promise<PlaceSearchResult> {
+  const q = z.string().max(200).safeParse(query);
+  if (!q.success) return { places: [] };
+  const b = bias === null ? null : searchBiasSchema.safeParse(bias);
+  try {
+    return { places: await searchPlaces(q.data, b?.success ? b.data : null) };
+  } catch (e) {
+    console.error("Place search failed:", e);
+    return { error: "Search failed. Try again in a moment." };
+  }
+}
+
+/** Saves a search result as a concrete destination (D4). Returns an error message, if any. */
+export async function addDestinationAction(place: Pick<PlaceResult, "name" | "address" | "lat" | "lng" | "category">) {
+  const input = newDestinationSchema.safeParse(place);
+  if (!input.success) return input.error.issues[0].message;
+  try {
+    await repo.createDestination(await getDb(), input.data);
+  } catch (e) {
+    return message(e);
+  }
+  refresh();
+}
+
+export async function renameDestinationAction(id: string, name: string): Promise<string | undefined> {
+  const input = destinationNameSchema.safeParse(name);
+  if (!input.success) return input.error.issues[0].message;
+  try {
+    await repo.renameDestination(await getDb(), id, input.data);
+  } catch (e) {
+    return message(e);
+  }
+  refresh();
+}
+
+export async function deleteDestinationAction(id: string) {
+  await repo.deleteDestination(await getDb(), id);
   refresh();
 }
 

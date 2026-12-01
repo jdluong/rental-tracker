@@ -12,6 +12,7 @@ import {
 import { labelDefsSchema, newLabelId, type LabelDef, type LabelInput } from "@/lib/labels";
 import type { CollectionListing, ListingFacts, PropertyType } from "@/lib/listings";
 import type { PhotoUpload } from "@/lib/photos";
+import type { Destination, NewDestination } from "@/lib/destinations";
 
 export interface CollectionSummary {
   id: string;
@@ -654,4 +655,60 @@ export async function getListingPhoto(
     [listingId],
   );
   return row ? { contentType: row.content_type, bytes: Buffer.from(row.data, "base64") } : null;
+}
+
+// ---------- destinations (D1, D4) ----------
+// One flat list, shared by both users and every collection.
+
+type DestinationRow = {
+  id: string;
+  name: string;
+  kind: "concrete" | "fuzzy";
+  address: string | null;
+  lat: number | null;
+  lng: number | null;
+  category: string | null;
+};
+
+const toDestination = (r: DestinationRow): Destination => ({
+  id: r.id,
+  name: r.name,
+  kind: r.kind,
+  address: r.address,
+  lat: r.lat === null ? null : Number(r.lat),
+  lng: r.lng === null ? null : Number(r.lng),
+  category: r.category,
+});
+
+/** Every destination, by name. */
+export async function listDestinations(db: Queryable): Promise<Destination[]> {
+  const rows = await db.query<DestinationRow>(
+    "select id, name, kind, address, lat, lng, category from destinations order by lower(name), created_at",
+  );
+  return rows.map(toDestination);
+}
+
+/** Saves a concrete destination (D4): a named place or address. */
+export async function createDestination(db: Queryable, d: NewDestination): Promise<Destination> {
+  const [row] = await db.query<DestinationRow>(
+    `insert into destinations (name, kind, address, lat, lng, category)
+     values ($1, 'concrete', $2, $3, $4, $5)
+     returning id, name, kind, address, lat, lng, category`,
+    [d.name, d.address, d.lat, d.lng, d.category],
+  );
+  return toDestination(row);
+}
+
+export async function renameDestination(db: Queryable, id: string, name: string): Promise<void> {
+  if (!isUuid(id)) throw new NotFoundError("Destination not found");
+  const rows = await db.query("update destinations set name = $2, updated_at = now() where id = $1 returning id", [
+    id,
+    name,
+  ]);
+  if (rows.length === 0) throw new NotFoundError("Destination not found");
+}
+
+export async function deleteDestination(db: Queryable, id: string): Promise<void> {
+  if (!isUuid(id)) return;
+  await db.query("delete from destinations where id = $1", [id]);
 }
