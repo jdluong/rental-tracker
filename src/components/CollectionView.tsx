@@ -39,8 +39,7 @@ function syncUrl(listingId: string | null) {
 
 /**
  * The collection's listings as a list and a map that share one selection.
- * Desktop: list | map, with details floating over the map's right edge (UI7). Phone: a List/Map
- * toggle, details full screen.
+ * Desktop: list | map | details (when open). Phone: a List/Map toggle, details full screen.
  */
 export function CollectionView({
   collectionId,
@@ -71,7 +70,6 @@ export function CollectionView({
   const [shownPlace, setShownPlace] = useState<(ShownPlace & { nonce: number }) | null>(null);
   const mapPaneRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
-  const detailsRef = useRef<HTMLDivElement>(null);
   const destinationsButtonRef = useRef<HTMLButtonElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   // The map's visible area, kept for biasing place searches (D11). A ref: it changes on every pan.
@@ -210,13 +208,13 @@ export function CollectionView({
   const previewShown = selected !== null && !detailOpen;
   const insets = useMapInsets(
     mapPaneRef,
-    [panelRef, detailsRef],
+    [panelRef],
     [destinationsOpen, detailsShown, previewShown],
     [previewRef],
   );
   const preview = usePreviewPlacement(
     mapPaneRef,
-    [destinationsButtonRef, panelRef, detailsRef],
+    [destinationsButtonRef, panelRef],
     [destinationsOpen, detailsShown, previewShown],
   );
 
@@ -247,7 +245,13 @@ export function CollectionView({
         shown={shown.length}
         total={listings.length}
       />
-      <div className="relative flex min-h-0 flex-1 flex-col md:grid md:grid-cols-[minmax(320px,420px)_1fr]">
+      <div
+        className={`relative flex min-h-0 flex-1 flex-col md:grid ${
+          selected && detailOpen
+            ? "md:grid-cols-[minmax(280px,380px)_1fr_minmax(320px,400px)]"
+            : "md:grid-cols-[minmax(320px,420px)_1fr]"
+        }`}
+      >
         {/* Phone: one view at a time */}
         <div className="flex gap-1 border-b border-slate-200 p-2 md:hidden" role="tablist" aria-label="View">
           {(["list", "map"] as const).map((v) => (
@@ -383,7 +387,6 @@ export function CollectionView({
             {destinationsOpen ? (
               <DestinationsPanel
                 ref={panelRef}
-                besideDetails={detailsShown}
                 destinations={destinations}
                 getBias={getBias}
                 onClose={() => {
@@ -399,10 +402,7 @@ export function CollectionView({
               <button
                 ref={destinationsButtonRef}
                 type="button"
-                // Where the destinations card opens: left of the details card when it's open (UI9).
-                className={`${buttonClass.destinations} absolute top-3 z-[1040] shadow ${
-                  detailsShown ? "right-3 md:right-[calc(380px+1.5rem)]" : "right-3"
-                }`}
+                className={`${buttonClass.destinations} absolute top-3 right-3 z-[1040] shadow`}
                 aria-expanded={false}
                 onClick={() => setDestinationsOpen(true)}
               >
@@ -439,12 +439,8 @@ export function CollectionView({
         </div>
 
         {selected && detailOpen && (
-          // Phone: full screen. Desktop (UI7): a card floating over the map's right edge, like the
-          // destinations card; the map keeps its full width.
-          <div
-            ref={detailsRef}
-            className="fixed inset-0 z-[1200] md:absolute md:inset-auto md:top-3 md:right-3 md:bottom-3 md:z-[1060] md:w-[380px] md:max-w-[calc(100%-1.5rem)] md:overflow-hidden md:rounded-xl md:border md:border-slate-200 md:shadow-2xl"
-          >
+          // Phone: full screen. Desktop: its own column, so the map narrows instead of hiding pins.
+          <div className="fixed inset-0 z-[1200] md:static md:z-auto md:min-h-0 md:border-l md:border-slate-200">
             <ListingDetail
               listing={selected}
               fields={fields}

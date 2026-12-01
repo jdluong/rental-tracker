@@ -415,7 +415,7 @@ test("UI9: on desktop the destinations card is top-aligned, as tall as its conte
   await expect(panel(page).getByRole("button", { name: "+ Add destination" })).toBeVisible();
 });
 
-test("UI9: with details open, destinations float to its left; the selected pin stays clear of both", async ({
+test("UI9: with the details column open, the destinations card stays on the map; the selected pin stays clear", async ({
   page,
   isMobile,
 }) => {

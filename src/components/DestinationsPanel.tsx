@@ -54,7 +54,6 @@ export function DestinationsPanel({
   onShow,
   onHidePreview,
   travel,
-  besideDetails = false,
   ref,
 }: {
   destinations: Destination[];
@@ -67,8 +66,6 @@ export function DestinationsPanel({
   /** Stop showing a search result on the map (a saved destination stays). */
   onHidePreview: () => void;
   travel: TravelTimes;
-  /** On desktop, the details card is open at the map's right edge: float to its left (UI9). */
-  besideDetails?: boolean;
   ref?: React.Ref<HTMLElement>;
 }) {
   const headingId = useId();
@@ -87,10 +84,8 @@ export function DestinationsPanel({
       ref={ref}
       aria-labelledby={headingId}
       // Phone: a bottom sheet. Desktop (UI9): top-aligned and only as tall as its content, up to 70%
-      // of the map, scrolling inside past that; left of the details card when both are open.
-      className={`absolute inset-x-0 bottom-0 z-[1050] flex max-h-[60%] flex-col rounded-t-2xl border-t border-slate-200 bg-white shadow-2xl md:inset-x-auto md:top-3 md:bottom-auto md:max-h-[70%] md:w-[360px] md:rounded-xl md:border ${
-        besideDetails ? "md:right-[calc(380px+1.5rem)]" : "md:right-3"
-      }`}
+      // of the map, scrolling inside past that.
+      className="absolute inset-x-0 bottom-0 z-[1050] flex max-h-[60%] flex-col rounded-t-2xl border-t border-slate-200 bg-white shadow-2xl md:inset-x-auto md:top-3 md:right-3 md:bottom-auto md:max-h-[70%] md:w-[360px] md:rounded-xl md:border"
     >
       <div className="flex shrink-0 items-center gap-2 border-b border-slate-100 px-4 py-2">
         <h2 id={headingId} className="mr-auto text-base font-semibold text-slate-900">

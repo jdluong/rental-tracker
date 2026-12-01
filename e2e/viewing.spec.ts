@@ -111,33 +111,6 @@ test("V4: the open listing survives a page reload", async ({ page }) => {
   await expect(details(page, "123 Main St")).toBeVisible();
 });
 
-test("UI7: on desktop, details float over the map's right edge and the map keeps its width", async ({
-  page,
-  isMobile,
-}) => {
-  await createCollection(page);
-  await addListing(page, { address: uniqueName("1 Float St"), pin: true });
-  const map = page.getByTestId("map-pane");
-  const card = details(page);
-  if (isMobile) {
-    // Phone: details stay full screen.
-    const box = (await card.boundingBox())!;
-    const viewport = page.viewportSize()!;
-    expect(box.width).toBe(viewport.width);
-    expect(box.height).toBe(viewport.height);
-    return;
-  }
-  const open = (await map.boundingBox())!;
-  const box = (await card.boundingBox())!;
-  // Over the map, inset from its top, right and bottom edges.
-  expect(box.x).toBeGreaterThan(open.x);
-  expect(box.x + box.width).toBeLessThan(open.x + open.width);
-  expect(box.y).toBeGreaterThan(open.y);
-  expect(box.y + box.height).toBeLessThan(open.y + open.height);
-  await closeDetails(page);
-  const closed = (await map.boundingBox())!;
-  expect(open.width).toBe(closed.width);
-});
 
 test("UI11: on desktop, hovering a list row highlights its pin without opening anything", async ({
   page,
