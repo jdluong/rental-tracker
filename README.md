@@ -19,8 +19,6 @@ Requirement status is tracked in the spec, where each P0 item has an ID and a ma
 
 C2 (add a listing to another collection) moved to the backlog.
 
-The Google Maps path is untested until a key exists.
-
 ![Example collection: list and listing details](docs/screenshot.png)
 
 ## Run it locally
@@ -66,6 +64,10 @@ npm run test:e2e   # builds, then drives the app in Chromium (desktop and phone 
 ## Deploying
 
 1. Create a Supabase project and set `DATABASE_URL` (or add the Vercel ↔ Supabase integration).
-2. Import the repo in Vercel and set `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY` and **`APP_PASSWORD`**. Until sign-in ships, it's the only thing
+2. Import the repo in Vercel and set **`APP_PASSWORD`**. Until sign-in ships, it's the only thing
    keeping the app private.
-3. Optional: `npm run db:seed` with `DATABASE_URL` set, to add the example collection.
+3. Google (see the spec's Setup section): `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY` (Maps JavaScript +
+   Places API (New), restricted to your domains), `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`, and for P1
+   commute times `GOOGLE_MAPS_SERVER_KEY` (Routes API only, sensitive). Redeploy after changing a
+   `NEXT_PUBLIC_` value: they're built into the app.
+4. Optional: `npm run db:seed` with `DATABASE_URL` set, to add the example collection.
