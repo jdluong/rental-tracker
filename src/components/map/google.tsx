@@ -118,7 +118,7 @@ function FollowSelected({ target, insets }: { target: LatLng | null; insets: Map
     if (map && lat !== undefined && lng !== undefined) centerVisible(map, { lat, lng }, insetsRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, lat, lng]);
-  const insetsKey = `${insets.right},${insets.bottom}`;
+  const insetsKey = `${insets.right},${insets.bottom},${insets.top ?? 0}`;
   useEffect(() => {
     if (!map || lat === undefined || lng === undefined) return;
     const p = containerPoint(map, { lat, lng });

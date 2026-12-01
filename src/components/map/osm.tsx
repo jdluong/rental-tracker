@@ -346,7 +346,7 @@ export function OsmListingsMap({
   }, [map, selLat, selLng]);
 
   // When a card opens or resizes over the selected pin, pan just enough to bring it back into view.
-  const insetsKey = `${insets.right},${insets.bottom}`;
+  const insetsKey = `${insets.right},${insets.bottom},${insets.top ?? 0}`;
   useEffect(() => {
     if (!map || selLat === undefined || selLng === undefined) return;
     const size = map.getSize();

@@ -16,7 +16,7 @@ import { DestinationsPanel, savedKey, type ShownPlace } from "./DestinationsPane
 import type { Bounds, Destination, SearchBias } from "@/lib/destinations";
 import { ListingsMap, pinLabel, type MapPoint } from "./map";
 import type { DestinationPin, MapRoute } from "./map/types";
-import { useMapInsets } from "./useMapInsets";
+import { useMapInsets, usePreviewPlacement } from "./useMapInsets";
 import { useTravelTimes, type RouteOrigin } from "./useTravelTimes";
 import { decodePolyline } from "@/lib/polyline";
 import { durationText } from "@/lib/routes";
@@ -72,6 +72,8 @@ export function CollectionView({
   const mapPaneRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const detailsRef = useRef<HTMLDivElement>(null);
+  const destinationsButtonRef = useRef<HTMLButtonElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
   // The map's visible area, kept for biasing place searches (D11). A ref: it changes on every pan.
   const mapView = useRef<Bounds | null>(null);
   const onViewChange = useCallback((b: Bounds) => {
@@ -203,7 +205,20 @@ export function CollectionView({
   // UI9: the floating cards (destinations, and details on desktop) cover part of the map; pins pan
   // into the part they leave visible.
   const detailsShown = selected !== null && detailOpen;
-  const insets = useMapInsets(mapPaneRef, [panelRef, detailsRef], [destinationsOpen, detailsShown]);
+  // UI12: the preview card along the top, clear of the button, the cards and the map's controls. It
+  // covers the top of the map, so pins are kept below it too.
+  const previewShown = selected !== null && !detailOpen;
+  const insets = useMapInsets(
+    mapPaneRef,
+    [panelRef, detailsRef],
+    [destinationsOpen, detailsShown, previewShown],
+    [previewRef],
+  );
+  const preview = usePreviewPlacement(
+    mapPaneRef,
+    [destinationsButtonRef, panelRef, detailsRef],
+    [destinationsOpen, detailsShown, previewShown],
+  );
 
   // A pin tap reveals its row in the list.
   useEffect(() => {
@@ -382,6 +397,7 @@ export function CollectionView({
               />
             ) : (
               <button
+                ref={destinationsButtonRef}
                 type="button"
                 // Where the destinations card opens: left of the details card when it's open (UI9).
                 className={`${buttonClass.destinations} absolute top-3 z-[1040] shadow ${
@@ -395,8 +411,13 @@ export function CollectionView({
             )}
 
             {selected && !detailOpen && (
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1000] flex justify-center p-3">
+              // UI12: along the top of the map, centered in the room left by the controls and cards.
+              <div
+                className="pointer-events-none absolute z-[1000] flex justify-center"
+                style={{ top: preview.top, left: preview.left, right: preview.right }}
+              >
                 <div
+                  ref={previewRef}
                   className="pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-lg"
                   data-testid="preview-card"
                 >

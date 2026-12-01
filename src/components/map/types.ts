@@ -113,6 +113,8 @@ export function routeLineStyle(highlighted: boolean) {
 export interface MapInsets {
   right: number;
   bottom: number;
+  /** The listing preview card along the top (UI12). */
+  top?: number;
 }
 
 /** A destination's pin on the map (D14). */
@@ -159,7 +161,7 @@ export const NO_INSETS: MapInsets = { right: 0, bottom: 0 };
  * in pixels at the current zoom. Insets on the right and bottom shift the center that way.
  */
 export function centerForVisibleArea(target: { x: number; y: number }, insets: MapInsets) {
-  return { x: target.x + insets.right / 2, y: target.y + insets.bottom / 2 };
+  return { x: target.x + insets.right / 2, y: target.y + (insets.bottom - (insets.top ?? 0)) / 2 };
 }
 
 /** How far a pin stays from the edges of the visible part of the map when brought into view. */
@@ -187,23 +189,25 @@ export function revealDelta(
   insets: MapInsets,
   margin = REVEAL_MARGIN,
 ): { x: number; y: number } {
-  const axis = (lo: number, hi: number, visible: number) => {
+  // The visible span on one axis runs from `start` to `end`.
+  const axis = (lo: number, hi: number, start: number, end: number) => {
+    const visible = Math.max(0, end - start);
     const m = Math.min(margin, visible / 2);
     // Too big for the visible part (with its margins): center it there.
-    if (hi - lo > visible - 2 * m) return (lo + hi) / 2 - visible / 2;
-    if (lo < m) return lo - m;
-    if (hi > visible - m) return hi - (visible - m);
+    if (hi - lo > visible - 2 * m) return (lo + hi) / 2 - (start + end) / 2;
+    if (lo < start + m) return lo - (start + m);
+    if (hi > end - m) return hi - (end - m);
     return 0;
   };
   return {
-    x: axis(box.left, box.right, Math.max(0, size.width - insets.right)),
-    y: axis(box.top, box.bottom, Math.max(0, size.height - insets.bottom)),
+    x: axis(box.left, box.right, 0, size.width - insets.right),
+    y: axis(box.top, box.bottom, insets.top ?? 0, size.height - insets.bottom),
   };
 }
 
 /** Pixels around pins when fitting the map to them, kept clear of the cards. */
 export function fitPadding(insets: MapInsets, base = 48) {
-  return { top: base, left: base, right: base + insets.right, bottom: base + insets.bottom };
+  return { top: base + (insets.top ?? 0), left: base, right: base + insets.right, bottom: base + insets.bottom };
 }
 
 /**
@@ -214,6 +218,8 @@ export function fitPadding(insets: MapInsets, base = 48) {
 export function insetsFromCards(
   pane: { left: number; top: number; right: number; bottom: number; width: number; height: number },
   cards: { left: number; top: number; width: number; height: number }[],
+  /** Cards along the top (the listing preview, UI12): they cover the map down to their bottom. */
+  topCards: { top: number; height: number }[] = [],
 ): MapInsets {
   let right = 0;
   let bottom = 0;
@@ -224,7 +230,45 @@ export function insetsFromCards(
     if (fullWidth) bottom = Math.max(bottom, pane.bottom - c.top);
     else right = Math.max(right, pane.right - c.left);
   }
-  return { right: Math.max(0, Math.round(right)), bottom: Math.max(0, Math.round(bottom)) };
+  const top = Math.max(0, ...topCards.filter((c) => c.height > 0).map((c) => c.top + c.height - pane.top));
+  const insets: MapInsets = { right: Math.max(0, Math.round(right)), bottom: Math.max(0, Math.round(bottom)) };
+  if (top > 0) insets.top = Math.round(top);
+  return insets;
+}
+
+/** Where the listing preview card sits at the top of the map (UI12), relative to the map pane. */
+export interface PreviewPlacement {
+  top: number;
+  left: number;
+  right: number;
+}
+
+/**
+ * Places the listing preview card along the top of the map (UI12): right of the map's own controls
+ * (`left`), and left of anything along the top right (the Destinations button, the cards). When
+ * that leaves less than `minWidth`, it drops below the short things in its way (e.g. the button)
+ * instead. Rects are in page pixels; the result is in pixels from the pane's edges.
+ */
+export function previewPlacement(
+  pane: { left: number; top: number; right: number; width: number; height: number },
+  obstacles: { left: number; top: number; right: number; bottom: number; width: number }[],
+  { left = 56, gap = 12, minWidth = 280, cardHeight = 64 } = {},
+): PreviewPlacement {
+  const shown = obstacles.filter((o) => o.width > 0 && o.width < pane.width * 0.9);
+  const inBand = (top: number) =>
+    shown.filter((o) => o.top - pane.top < top + cardHeight && o.bottom - pane.top > top);
+  const rightAt = (top: number) => Math.max(gap, ...inBand(top).map((o) => pane.right - o.left + gap));
+  let top = gap;
+  let right = rightAt(top);
+  if (pane.width - left - right < minWidth) {
+    // Below the short things in the way (not the full-height cards, which it stays beside).
+    const short = inBand(top).filter((o) => o.bottom - pane.top < pane.height / 2);
+    if (short.length > 0) {
+      top = Math.max(...short.map((o) => o.bottom - pane.top)) + gap / 1.5;
+      right = rightAt(top);
+    }
+  }
+  return { top: Math.round(top), left, right: Math.round(right) };
 }
 
 export interface LocationPickerProps {

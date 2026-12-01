@@ -6,6 +6,7 @@ import {
   NO_INSETS,
   pinLabel,
   pointBox,
+  previewPlacement,
   revealDelta,
 } from "@/components/map/types";
 
@@ -73,5 +74,58 @@ describe("UI9: the map pans into the part the cards leave visible", () => {
     it("ignores a card over the whole pane (details full screen) and hidden ones", () => {
       expect(insetsFromCards(pane, [card(400, 100, 1000, 800), card(0, 0, 0, 0)])).toEqual(NO_INSETS);
     });
+  });
+});
+
+describe("UI12: the listing preview card along the top of the map", () => {
+  const pane = { left: 400, top: 100, right: 1260, width: 860, height: 640 };
+  const rect = (left: number, top: number, width: number, height: number) => ({
+    left,
+    top,
+    right: left + width,
+    bottom: top + height,
+    width,
+  });
+  const button = rect(1120, 112, 128, 38); // Destinations, top right
+
+  it("sits at the top, right of the map controls and left of the Destinations button", () => {
+    expect(previewPlacement(pane, [button])).toEqual({ top: 12, left: 56, right: 152 });
+  });
+
+  it("with details open, drops below the button and stays left of the details card", () => {
+    const details = rect(868, 112, 380, 616);
+    const movedButton = rect(728, 112, 128, 38);
+    expect(previewPlacement(pane, [movedButton, details])).toEqual({ top: 58, left: 56, right: 404 });
+  });
+
+  it("beside the destinations card when it's open (and the button is gone)", () => {
+    const destinations = rect(888, 112, 360, 400);
+    expect(previewPlacement(pane, [destinations])).toEqual({ top: 12, left: 56, right: 384 });
+  });
+
+  it("on a narrow phone map, below the button, full width; a bottom sheet doesn't matter", () => {
+    const phone = { left: 0, top: 300, right: 412, width: 412, height: 500 };
+    const phoneButton = rect(272, 312, 128, 38);
+    const sheet = rect(0, 500, 412, 300);
+    expect(previewPlacement(phone, [phoneButton, sheet])).toEqual({ top: 58, left: 56, right: 12 });
+  });
+});
+
+describe("UI12: the preview card covers the top of the map", () => {
+  const size = { width: 1000, height: 600 };
+
+  it("brings a pin out from under the preview card", () => {
+    // Card down to 82px: a pin at 60 must end 48px below it, at 130.
+    expect(revealDelta(pointBox({ x: 500, y: 60 }), size, { right: 0, bottom: 0, top: 82 })).toEqual({ x: 0, y: -70 });
+  });
+
+  it("centers a selected pin below it, and fits pins below it", () => {
+    expect(centerForVisibleArea({ x: 100, y: 100 }, { right: 0, bottom: 0, top: 80 })).toEqual({ x: 100, y: 60 });
+    expect(fitPadding({ right: 0, bottom: 0, top: 80 }).top).toBe(128);
+  });
+
+  it("measures the preview card as a top inset", () => {
+    const pane = { left: 0, top: 100, right: 1000, bottom: 700, width: 1000, height: 600 };
+    expect(insetsFromCards(pane, [], [{ top: 112, height: 70 }])).toEqual({ right: 0, bottom: 0, top: 82 });
   });
 });

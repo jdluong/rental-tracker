@@ -443,3 +443,28 @@ test("UI9: with details open, destinations float to its left; the selected pin s
     })
     .toBe("clear");
 });
+
+test("UI12: the listing preview card sits along the top of the map, clear of the controls and cards", async ({
+  page,
+}) => {
+  await collectionWithMap(page);
+  const map = page.getByTestId("map-pane");
+  const card = page.getByTestId("preview-card");
+  await expect(card).toBeVisible();
+  const clearOf = async (others: import("@playwright/test").Locator[]) => {
+    const c = (await card.boundingBox())!;
+    const m = (await map.boundingBox())!;
+    if (c.y > m.y + 80) return "not at the top";
+    if (c.x < m.x || c.x + c.width > m.x + m.width) return "outside the map";
+    for (const o of others) if (overlaps(c, (await o.boundingBox())!)) return `over ${await o.textContent()}`;
+    return "clear";
+  };
+  const controls = [page.getByRole("button", { name: "Zoom in" }), page.getByRole("button", { name: "Zoom out" })];
+  await expect
+    .poll(() => clearOf([...controls, page.getByRole("button", { name: "Destinations", exact: true })]))
+    .toBe("clear");
+
+  // With the destinations card open, it stays clear of that too.
+  await openDestinations(page);
+  await expect.poll(() => clearOf([...controls, panel(page)])).toBe("clear");
+});
