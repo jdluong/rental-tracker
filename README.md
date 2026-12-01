@@ -68,6 +68,6 @@ npm run test:e2e   # builds, then drives the app in Chromium (desktop and phone 
    keeping the app private.
 3. Google (see the spec's Setup section): `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY` (Maps JavaScript +
    Places API (New), restricted to your domains), `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`, and for P1
-   commute times `GOOGLE_MAPS_SERVER_KEY` (Routes API only, sensitive). Redeploy after changing a
+   destinations and travel times `GOOGLE_MAPS_SERVER_KEY` (Routes API and Places API (New), sensitive). Redeploy after changing a
    `NEXT_PUBLIC_` value: they're built into the app.
 4. Optional: `npm run db:seed` with `DATABASE_URL` set, to add the example collection.
