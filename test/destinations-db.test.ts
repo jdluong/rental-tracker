@@ -19,11 +19,12 @@ const place = (over: Record<string, unknown> = {}) =>
     lat: 37.79,
     lng: -122.39,
     category: "grocery_store",
+    placeId: "ChIJgrocery",
     ...over,
   });
 
 describe("D1/D4: destinations", () => {
-  it("D4: saves a place as a concrete destination with its address, location and category", async () => {
+  it("D4/D15: saves a place as a concrete destination with its address, location, category and Google place id", async () => {
     const saved = await repo.createDestination(db, place());
     expect(await repo.listDestinations(db)).toEqual([
       {
@@ -34,6 +35,7 @@ describe("D1/D4: destinations", () => {
         lat: 37.79,
         lng: -122.39,
         category: "grocery_store",
+        placeId: "ChIJgrocery",
       },
     ]);
   });
@@ -48,6 +50,12 @@ describe("D1/D4: destinations", () => {
     await repo.createDestination(db, place({ category: "" }));
     const [d] = await repo.listDestinations(db);
     expect(d.category).toBeNull();
+  });
+
+  it("D15: an OpenStreetMap place has no Google place id", async () => {
+    await repo.createDestination(db, place({ placeId: null }));
+    const [d] = await repo.listDestinations(db);
+    expect(d.placeId).toBeNull();
   });
 
   it("D10: renames a destination and leaves the others alone", async () => {

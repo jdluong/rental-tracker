@@ -13,8 +13,17 @@ const grocery: PlaceResult = {
   lat: 37.79,
   lng: -122.39,
   category: "grocery_store",
+  googlePlaceId: "ChIJgrocery",
 };
-const gymPlace: PlaceResult = { id: "p2", name: "Gym", address: "1 Fit St", lat: 37.7, lng: -122.4, category: "gym" };
+const gymPlace: PlaceResult = {
+  id: "p2",
+  name: "Gym",
+  address: "1 Fit St",
+  lat: 37.7,
+  lng: -122.4,
+  category: "gym",
+  googlePlaceId: "ChIJgym",
+};
 
 const actions = vi.hoisted(() => ({
   setListingUnavailableAction: vi.fn(async () => {}),
@@ -58,6 +67,7 @@ const gym: Destination = {
   lat: 37.7,
   lng: -122.4,
   category: "gym",
+  placeId: "ChIJgym",
 };
 const work: Destination = {
   id: "d-work",
@@ -67,6 +77,7 @@ const work: Destination = {
   lat: 37.78,
   lng: -122.4,
   category: null,
+  placeId: null,
 };
 const oak = listing({ address: "9 Oak Ave", lat: 37.761, lng: -122.43 });
 const noPin = listing({ address: "77 Elm St", lat: null, lng: null });
@@ -193,6 +204,7 @@ describe("D11: add a destination by place search", () => {
       lat: 37.79,
       lng: -122.39,
       category: "grocery_store",
+      googlePlaceId: "ChIJgrocery",
     });
     expect(within(panel).queryByRole("searchbox", { name: "Search places" })).not.toBeInTheDocument();
   });
@@ -331,10 +343,32 @@ describe("D14: show a destination on the map", () => {
         labels={labels}
         listings={[oak, noPin]}
         initialListingId={null}
-        destinations={[work, { ...grocery, id: "d-new", kind: "concrete" }]}
+        destinations={[work, { ...grocery, id: "d-new", kind: "concrete", placeId: grocery.googlePlaceId }]}
       />,
     );
     expect(marker("Destination: Corner Grocery")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Corner Grocery/ })).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+describe("D15: open a destination in Google Maps", () => {
+  it("each saved destination links to its exact place in Google Maps, in a new tab", async () => {
+    const user = userEvent.setup();
+    renderView();
+    const panel = await openPanel(user);
+    const link = within(panel).getByRole("link", { name: "Open Gym in Google Maps" });
+    const url = new URL(link.getAttribute("href")!);
+    expect(url.origin + url.pathname).toBe("https://www.google.com/maps/search/");
+    expect(url.searchParams.get("query_place_id")).toBe("ChIJgym");
+    expect(link).toHaveAttribute("target", "_blank");
+  });
+
+  it("without a Google place id, it searches Google Maps for the name and address", async () => {
+    const user = userEvent.setup();
+    renderView();
+    const panel = await openPanel(user);
+    const url = new URL(within(panel).getByRole("link", { name: "Open Work in Google Maps" }).getAttribute("href")!);
+    expect(url.searchParams.get("query")).toBe("Work, 500 Office Rd");
+    expect(url.searchParams.has("query_place_id")).toBe(false);
   });
 });

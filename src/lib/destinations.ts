@@ -14,6 +14,8 @@ export interface Destination {
   lng: number | null;
   /** The place type the search gave it, e.g. "grocery_store". */
   category: string | null;
+  /** Google's place id, when it was found through Google (D15). */
+  placeId: string | null;
 }
 
 /** A place search result, ready to save as a concrete destination (D4). */
@@ -25,6 +27,8 @@ export interface PlaceResult {
   lat: number;
   lng: number;
   category: string | null;
+  /** Google's place id; null for OpenStreetMap results. */
+  googlePlaceId: string | null;
 }
 
 export interface Bounds {
@@ -54,6 +58,12 @@ export const newDestinationSchema = z.object({
     .max(60)
     .nullish()
     .transform((c) => c || null),
+  placeId: z
+    .string()
+    .trim()
+    .max(300)
+    .nullish()
+    .transform((p) => p || null),
 });
 export type NewDestination = z.output<typeof newDestinationSchema>;
 
@@ -81,6 +91,19 @@ export function categoryText(category: string | null): string {
 export function isSaved(place: Pick<PlaceResult, "name" | "address">, saved: Destination[]): boolean {
   const norm = (s: string | null) => (s ?? "").trim().toLowerCase();
   return saved.some((d) => norm(d.name) === norm(place.name) && norm(d.address) === norm(place.address));
+}
+
+/**
+ * A Google Maps link for a destination (D15). Maps URLs are plain links: no API key, no charge.
+ * With a place id it opens that exact place; otherwise Google searches for the name and address.
+ */
+export function googleMapsUrl(d: Pick<Destination, "name" | "address" | "lat" | "lng" | "placeId">): string {
+  const url = new URL("https://www.google.com/maps/search/");
+  url.searchParams.set("api", "1");
+  const query = d.address ? (d.address.startsWith(d.name) ? d.address : `${d.name}, ${d.address}`) : null;
+  url.searchParams.set("query", query ?? (d.lat !== null && d.lng !== null ? `${d.lat},${d.lng}` : d.name));
+  if (d.placeId) url.searchParams.set("query_place_id", d.placeId);
+  return url.toString();
 }
 
 // ---------- search bias ----------
@@ -164,6 +187,7 @@ export function parseTextSearchResponse(json: unknown): PlaceResult[] {
         lat: p.location.latitude,
         lng: p.location.longitude,
         category: p.primaryType ?? null,
+        googlePlaceId: p.id,
       },
     ];
   });
@@ -211,5 +235,6 @@ export function parseNominatimResponse(json: unknown): PlaceResult[] {
     lat: p.lat,
     lng: p.lon,
     category: p.type && p.type !== "yes" ? p.type : null,
+    googlePlaceId: null,
   }));
 }

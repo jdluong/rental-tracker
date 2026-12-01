@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   categoryText,
+  googleMapsUrl,
   isSaved,
   LISTING_BIAS_RADIUS_M,
   nominatimViewbox,
@@ -86,6 +87,7 @@ describe("D4: place results", () => {
         lat: 37.79,
         lng: -122.39,
         category: "grocery_store",
+        googlePlaceId: "p1",
       },
     ]);
   });
@@ -101,7 +103,15 @@ describe("D4: place results", () => {
         { place_id: 7, name: "", display_name: "10 Market St, San Francisco", lat: "37.79", lon: "-122.39", type: "house" },
       ]),
     ).toEqual([
-      { id: "7", name: "10 Market St", address: "10 Market St, San Francisco", lat: 37.79, lng: -122.39, category: "house" },
+      {
+        id: "7",
+        name: "10 Market St",
+        address: "10 Market St, San Francisco",
+        lat: 37.79,
+        lng: -122.39,
+        category: "house",
+        googlePlaceId: null,
+      },
     ]);
   });
 
@@ -112,7 +122,7 @@ describe("D4: place results", () => {
 
   it("recognizes a result already saved, by name and address", () => {
     const saved: Destination[] = [
-      { id: "d1", name: "Gym", kind: "concrete", address: "1 Fit St", lat: 1, lng: 1, category: null },
+      { id: "d1", name: "Gym", kind: "concrete", address: "1 Fit St", lat: 1, lng: 1, category: null, placeId: null },
     ];
     expect(isSaved({ name: "gym ", address: "1 fit st" }, saved)).toBe(true);
     expect(isSaved({ name: "Gym", address: "2 Fit St" }, saved)).toBe(false);
@@ -167,5 +177,26 @@ describe("D11: place search on the server", () => {
     const fetch = stubFetch([]);
     expect(await searchPlaces(" g ", null)).toEqual([]);
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("D15: Google Maps links", () => {
+  const base = { name: "Corner Grocery", address: "10 Market St, San Francisco, CA", lat: 37.79, lng: -122.39 };
+  const params = (u: string) => new URL(u).searchParams;
+
+  it("opens the exact place when the place id is known", () => {
+    const p = params(googleMapsUrl({ ...base, placeId: "ChIJabc" }));
+    expect(p.get("api")).toBe("1");
+    expect(p.get("query_place_id")).toBe("ChIJabc");
+    expect(p.get("query")).toBe("Corner Grocery, 10 Market St, San Francisco, CA");
+  });
+
+  it("doesn't repeat a name the address already starts with", () => {
+    const p = params(googleMapsUrl({ ...base, name: "10 Market St", placeId: null }));
+    expect(p.get("query")).toBe("10 Market St, San Francisco, CA");
+  });
+
+  it("falls back to the location when there's no address", () => {
+    expect(params(googleMapsUrl({ ...base, address: null, placeId: null })).get("query")).toBe("37.79,-122.39");
   });
 });

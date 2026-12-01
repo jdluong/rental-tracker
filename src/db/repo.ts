@@ -668,6 +668,7 @@ type DestinationRow = {
   lat: number | null;
   lng: number | null;
   category: string | null;
+  place_id: string | null;
 };
 
 const toDestination = (r: DestinationRow): Destination => ({
@@ -678,12 +679,13 @@ const toDestination = (r: DestinationRow): Destination => ({
   lat: r.lat === null ? null : Number(r.lat),
   lng: r.lng === null ? null : Number(r.lng),
   category: r.category,
+  placeId: r.place_id,
 });
 
 /** Every destination, by name. */
 export async function listDestinations(db: Queryable): Promise<Destination[]> {
   const rows = await db.query<DestinationRow>(
-    "select id, name, kind, address, lat, lng, category from destinations order by lower(name), created_at",
+    "select id, name, kind, address, lat, lng, category, place_id from destinations order by lower(name), created_at",
   );
   return rows.map(toDestination);
 }
@@ -691,10 +693,10 @@ export async function listDestinations(db: Queryable): Promise<Destination[]> {
 /** Saves a concrete destination (D4): a named place or address. */
 export async function createDestination(db: Queryable, d: NewDestination): Promise<Destination> {
   const [row] = await db.query<DestinationRow>(
-    `insert into destinations (name, kind, address, lat, lng, category)
-     values ($1, 'concrete', $2, $3, $4, $5)
-     returning id, name, kind, address, lat, lng, category`,
-    [d.name, d.address, d.lat, d.lng, d.category],
+    `insert into destinations (name, kind, address, lat, lng, category, place_id)
+     values ($1, 'concrete', $2, $3, $4, $5, $6)
+     returning id, name, kind, address, lat, lng, category, place_id`,
+    [d.name, d.address, d.lat, d.lng, d.category, d.placeId],
   );
   return toDestination(row);
 }

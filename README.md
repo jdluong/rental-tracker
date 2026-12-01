@@ -19,7 +19,7 @@ Requirement status is tracked in the spec, where each P0 item has an ID and a ma
 
 | Status | P1 requirements |
 | --- | --- |
-| ✅ Done | D1 one shared list of destinations · D4 concrete destinations (a named place or address) · D14 press a destination or search result to see it on the map |
+| ✅ Done | D1 one shared list of destinations · D4 concrete destinations (a named place or address) · D14 press a destination or search result to see it on the map · D15 open a destination in Google Maps |
 | ◐ Partly | D10 destinations panel on the map (no travel times yet) · D11 add a destination by place search (no Route or "Filter saved…" yet) |
 
 C2 (add a listing to another collection) moved to the backlog.

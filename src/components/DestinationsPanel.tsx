@@ -7,7 +7,7 @@ import {
   renameDestinationAction,
   searchPlacesAction,
 } from "@/app/actions";
-import { categoryText, isSaved, type Destination, type PlaceResult, type SearchBias } from "@/lib/destinations";
+import { categoryText, googleMapsUrl, isSaved, type Destination, type PlaceResult, type SearchBias } from "@/lib/destinations";
 import { buttonClass, inputClass } from "./ui";
 
 /** How long typing pauses before a search runs. Each Google search is billed. */
@@ -189,6 +189,7 @@ function AddDestination({
         lat: place.lat,
         lng: place.lng,
         category: place.category,
+        googlePlaceId: place.googlePlaceId,
       });
       if ("error" in result) setError(result.error);
       else
@@ -358,6 +359,17 @@ function DestinationRow({
         <span className="block truncate text-sm font-medium text-slate-900">{d.name}</span>
         {details && <span className="block truncate text-xs text-slate-600">{details}</span>}
       </button>
+      {/* D15: a plain Maps link (no API key, no charge); on a phone it opens the Google Maps app. */}
+      <a
+        href={googleMapsUrl(d)}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={`${buttonClass.ghost} px-2 py-1 text-xs`}
+        aria-label={`Open ${d.name} in Google Maps`}
+        title="Open in Google Maps"
+      >
+        Maps ↗
+      </a>
       <button
         type="button"
         className={`${buttonClass.ghost} px-2 py-1 text-xs`}

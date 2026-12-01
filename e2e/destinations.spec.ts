@@ -31,7 +31,7 @@ async function addDestination(page: Page, name: string) {
   await expect(saved(page).getByText(name, { exact: true })).toBeVisible();
 }
 
-test("D10/D11/D4: open the panel from the map, find a place and add it", async ({ page }) => {
+test("D10/D11/D4/D15: open the panel from the map, find a place and add it", async ({ page }) => {
   await collectionWithMap(page);
   await openDestinations(page);
 
@@ -53,6 +53,13 @@ test("D10/D11/D4: open the panel from the map, find a place and add it", async (
   await expect(panel(page).getByRole("button", { name: "+ Add destination" })).toBeFocused();
   const entry = saved(page).getByRole("listitem").filter({ has: page.getByText(name, { exact: true }) });
   await expect(entry).toContainText("10 Example St, Testville, CA");
+
+  // D15: it links to that exact place in Google Maps (the stand-in's place id), in a new tab.
+  const maps = entry.getByRole("link", { name: `Open ${name} in Google Maps` });
+  await expect(maps).toHaveAttribute("target", "_blank");
+  const href = new URL((await maps.getAttribute("href"))!);
+  expect(href.hostname).toBe("www.google.com");
+  expect(href.searchParams.get("query_place_id")).toBe(`fake-0-${name}`);
 
   // Close and reopen: still there.
   await panel(page).getByRole("button", { name: "Close destinations" }).click();

@@ -153,4 +153,12 @@ export const migrations: { id: string; sql: string }[] = [
       );
     `,
   },
+  {
+    // D15: Google's place id, so "Open in Google Maps" opens the exact place. Google allows storing
+    // place ids indefinitely. Empty for places found through OpenStreetMap.
+    id: "006_destination_place_id",
+    sql: /* sql */ `
+      alter table destinations add column place_id text;
+    `,
+  },
 ];

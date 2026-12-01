@@ -300,9 +300,9 @@ export async function searchPlacesAction(query: string, bias: SearchBias | null)
 
 /** Saves a search result as a concrete destination (D4). Returns its id, or why it failed. */
 export async function addDestinationAction(
-  place: Pick<PlaceResult, "name" | "address" | "lat" | "lng" | "category">,
+  place: Pick<PlaceResult, "name" | "address" | "lat" | "lng" | "category" | "googlePlaceId">,
 ): Promise<{ id: string } | { error: string }> {
-  const input = newDestinationSchema.safeParse(place);
+  const input = newDestinationSchema.safeParse({ ...place, placeId: place.googlePlaceId });
   if (!input.success) return { error: input.error.issues[0].message };
   let id: string;
   try {
