@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { freshDb } from "./db";
+import { freshDatabaseUrl, freshDb } from "./db";
 import type { Db } from "@/db/client";
 import * as repo from "@/db/repo";
-import { migrate } from "@/db/client";
+import { migrate, openDb } from "@/db/client";
 import { migrations } from "@/db/migrations";
 import { newDestinationSchema } from "@/lib/destinations";
 import { listingFactsSchema } from "@/lib/listings";
@@ -85,6 +85,13 @@ describe("D12: route cache", () => {
     expect(await repo.getCachedRoutes(db, listingId, [{ destinationId: gymId, tripKey: DRIVE }])).toEqual([]);
   });
 
+  it("ignores a route once the listing's pin has moved even a meter", async () => {
+    await repo.saveRoute(db, route(gymId));
+    // About 1 m north: a deliberate move, so the route is calculated again.
+    await repo.updateListingInCollection(db, collectionId, listingId, facts({ lat: "37.76001" }), {}, [], null);
+    expect(await repo.getCachedRoutes(db, listingId, [{ destinationId: gymId, tripKey: DRIVE }])).toEqual([]);
+  });
+
   it("routes expire after 30 days, and expired ones can be cleared", async () => {
     await repo.saveRoute(db, route(gymId));
     await repo.saveRoute(db, route(workId));
@@ -113,6 +120,66 @@ describe("D12: route cache", () => {
   it("unknown ids find nothing rather than failing", async () => {
     expect(await repo.getCachedRoutes(db, "nope", [{ destinationId: gymId, tripKey: DRIVE }])).toEqual([]);
     expect(await repo.getCachedRoutes(db, listingId, [{ destinationId: "nope", tripKey: DRIVE }])).toEqual([]);
+  });
+});
+
+describe("D12: a saved route is found again after a reload", () => {
+  /**
+   * A database whose server prints floats with 15 significant digits (extra_float_digits = 0), as
+   * some hosts and poolers do. Coordinates that need 16-17 digits then come back slightly rounded.
+   */
+  async function fifteenDigitDb(): Promise<Db> {
+    const url = await freshDatabaseUrl();
+    if (!url) {
+      const lite = await freshDb(); // PGlite: one session
+      await lite.exec("set extra_float_digits = 0");
+      return lite;
+    }
+    const setup = await openDb({ url });
+    await setup.exec(
+      "do $$ begin execute format('alter database %I set extra_float_digits = 0', current_database()); end $$",
+    );
+    await setup.close();
+    return openDb({ url }); // new connections pick the setting up
+  }
+
+  it("even when its coordinates need more digits than the database prints", async () => {
+    const pg = await fifteenDigitDb();
+    try {
+      const [{ efd }] = await pg.query<{ efd: string }>("select current_setting('extra_float_digits') as efd");
+      expect(efd).toBe("0");
+      const c = await repo.createCollection(pg, "LA search");
+      const l = await repo.createListingInCollection(
+        pg,
+        c,
+        facts({ lat: "34.018766199999996", lng: "-118.41544389999999" }),
+        {},
+        null,
+      );
+      // Google gives some places coordinates like these.
+      const d = await repo.createDestination(pg, {
+        ...place("Syndy House"),
+        lat: 34.020218299999996,
+        lng: -118.39829079999998,
+      });
+      // What Calculate does: read both locations, call Google, save the route with them.
+      const from = (await repo.getListingLocation(pg, l))!;
+      const [dest] = await repo.getDestinations(pg, [d.id]);
+      const key = { destinationId: d.id, tripKey: DRIVE };
+      await repo.saveRoute(pg, {
+        listingId: l,
+        ...key,
+        from,
+        to: { lat: dest.lat!, lng: dest.lng! },
+        durationS: 540,
+        distanceM: 3700,
+        polyline: "x",
+      });
+      // What a reload does: look the route up again.
+      expect(await repo.getCachedRoutes(pg, l, [key])).toEqual([expect.objectContaining({ durationS: 540 })]);
+    } finally {
+      await pg.close();
+    }
   });
 });
 

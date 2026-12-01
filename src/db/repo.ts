@@ -740,10 +740,19 @@ export async function getListingLocation(db: Queryable, listingId: string): Prom
 
 // ---------- route cache (D12) ----------
 // A cache only: nothing about routes is stored on listings. Rows last 30 days, and a row whose
-// listing or destination has moved since it was computed is ignored.
+// listing or destination has moved since it was computed (beyond a tiny tolerance) is ignored.
 
 /** How long a cached route stays valid. */
 export const ROUTE_TTL_DAYS = 30;
+
+/**
+ * How far (in degrees, per axis) a location may differ from the one a route was saved with and
+ * still count as the same: about 10 cm. Coordinates pass through JavaScript on their way into the
+ * cache, and a database that prints floats with 15 digits returns ones like 34.020218299999996 as
+ * 34.0202183, so exact equality would never match again. Rounding errs by under 1e-12 degrees; a
+ * pin moved on purpose moves by 1e-5 (about 1 m) or more.
+ */
+export const ROUTE_COORD_TOLERANCE_DEG = 1e-6;
 
 export interface CachedRouteKey {
   destinationId: string;
@@ -767,13 +776,21 @@ export async function getCachedRoutes(
   }>(
     `select rc.destination_id, rc.trip_key, rc.duration_s, rc.distance_m, rc.polyline
        from route_cache rc
-       join listings l on l.id = rc.listing_id and l.lat = rc.listing_lat and l.lng = rc.listing_lng
-       join destinations d on d.id = rc.destination_id and d.lat = rc.destination_lat and d.lng = rc.destination_lng
+       join listings l on l.id = rc.listing_id
+        and abs(l.lat - rc.listing_lat) < $5 and abs(l.lng - rc.listing_lng) < $5
+       join destinations d on d.id = rc.destination_id
+        and abs(d.lat - rc.destination_lat) < $5 and abs(d.lng - rc.destination_lng) < $5
        join unnest($2::uuid[], $3::text[]) as k(destination_id, trip_key)
          on k.destination_id = rc.destination_id and k.trip_key = rc.trip_key
       where rc.listing_id = $1
         and rc.computed_at > now() - make_interval(days => $4)`,
-    [listingId, valid.map((k) => k.destinationId), valid.map((k) => k.tripKey), ROUTE_TTL_DAYS],
+    [
+      listingId,
+      valid.map((k) => k.destinationId),
+      valid.map((k) => k.tripKey),
+      ROUTE_TTL_DAYS,
+      ROUTE_COORD_TOLERANCE_DEG,
+    ],
   );
   return rows.map((r) => ({
     destinationId: r.destination_id,
