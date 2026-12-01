@@ -1,14 +1,13 @@
 "use client";
 
-import { useEffect, useId, useOptimistic, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import {
   addDestinationAction,
   deleteDestinationAction,
   renameDestinationAction,
   searchPlacesAction,
-  setDestinationDirectionAction,
 } from "@/app/actions";
-import { distanceText, durationText, type Direction } from "@/lib/routes";
+import { distanceText, durationText } from "@/lib/routes";
 import { TripSettingsForm } from "./TripSettingsForm";
 import type { RouteState, TravelTimes } from "./useTravelTimes";
 import { categoryText, googleMapsUrl, isSaved, type Destination, type PlaceResult, type SearchBias } from "@/lib/destinations";
@@ -48,7 +47,8 @@ const resultKey = (id: string) => `r:${id}`;
  * sheet on a phone. "+ Add destination" opens add mode (D11): a place search, biased to the selected
  * listing or else the map's view, whose results open over the list and are added as concrete
  * destinations (D4). Pressing a saved destination or a search result shows it on the map (D14).
- * Travel times, trip settings and routes come in later slices.
+ * Trip settings (D7) sit at the top; each row has a checkbox (D9) and the travel time from the
+ * selected listing (D2), calculated only on request (D12).
  */
 export function DestinationsPanel({
   destinations,
@@ -324,10 +324,7 @@ function DestinationRow({
   travel: TravelTimes;
 }) {
   const [renaming, setRenaming] = useState(false);
-  // D7: the toggle shows the new direction at once; the saved one follows the refresh.
-  const [ownDirection, setOwnDirection] = useOptimistic(d.direction);
-  const direction: Direction = ownDirection ?? travel.settings.direction;
-  const time = travel.stateFor(d, direction);
+  const time = travel.stateFor(d);
   const [name, setName] = useState(d.name);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -375,18 +372,8 @@ function DestinationRow({
   }
 
   const located = d.lat !== null && d.lng !== null;
-  const toggleDirection = () => {
-    const next: Direction = direction === "to" ? "from" : "to";
-    // Matching the trip settings means following them, so a later change to those applies here too.
-    const own = next === travel.settings.direction ? null : next;
-    startTransition(async () => {
-      setOwnDirection(own);
-      const err = await setDestinationDirectionAction(d.id, own);
-      if (err) setError(err);
-    });
-  };
   return (
-    <li className={`flex flex-wrap items-center gap-0.5 pr-2 ${shown ? "bg-blue-50" : ""}`}>
+    <li className={`flex items-center gap-0.5 pr-2 ${shown ? "bg-blue-50" : ""}`}>
       {/* D9: only checked destinations get routes. */}
       <input
         type="checkbox"
@@ -409,15 +396,6 @@ function DestinationRow({
         <span className="block truncate text-sm font-medium text-slate-900">{d.name}</span>
         {details && <span className="block truncate text-xs text-slate-600">{details}</span>}
         {time && <TravelTime state={time} />}
-      </button>
-      <button
-        type="button"
-        className={`${iconButton} text-base font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900`}
-        aria-label={`Direction for ${d.name}: ${direction === "to" ? "from the listing" : "to the listing"}`}
-        title={direction === "to" ? `From the listing to ${d.name}` : `From ${d.name} to the listing`}
-        onClick={toggleDirection}
-      >
-        {direction === "to" ? "→" : "←"}
       </button>
       {/* D15: a plain Maps link (no API key, no charge); on a phone it opens the Google Maps app. */}
       <a
@@ -456,11 +434,7 @@ function DestinationRow({
       >
         <TrashIcon />
       </button>
-      {error && (
-        <p role="alert" className="basis-full px-4 pb-2 text-xs text-red-700">
-          {error}
-        </p>
-      )}
+
     </li>
   );
 }

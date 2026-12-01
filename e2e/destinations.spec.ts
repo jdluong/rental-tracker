@@ -219,22 +219,24 @@ test("D2/D9/D12: travel times are calculated on request, and cached ones come ba
   await expect(panel(page).getByRole("checkbox", { name: `Travel time to ${name}` })).not.toBeChecked();
 });
 
-test("D7: a destination's direction and the trip settings each give their own route", async ({ page }) => {
+test("D7: each trip setting gives its own route, and switching back reuses the cached one", async ({ page }) => {
   await collectionWithMap(page);
   await openDestinations(page);
   const name = uniqueName("Gym");
   await addDestination(page, name);
   await panel(page).getByRole("button", { name: "Calculate 1 route" }).click();
   await expect(destinationRow(page, name)).toContainText("12 min");
+  // The direction is a trip setting, not a per-destination toggle.
+  await expect(panel(page).getByRole("button", { name: /Direction/ })).toHaveCount(0);
 
   // From the destination back to the listing.
-  await panel(page).getByRole("button", { name: `Direction for ${name}: from the listing` }).click();
-  await expect(panel(page).getByRole("button", { name: `Direction for ${name}: to the listing` })).toHaveText("←");
+  await panel(page).getByRole("button", { name: /^Trip settings/ }).click();
+  await panel(page).getByRole("combobox", { name: "Direction" }).selectOption({ label: "Destination → listing" });
+  await expect(destinationRow(page, name)).toContainText("Not calculated yet");
   await panel(page).getByRole("button", { name: "Calculate 1 route" }).click();
   await expect(destinationRow(page, name)).toContainText("14 min");
 
   // Walking.
-  await panel(page).getByRole("button", { name: /^Trip settings/ }).click();
   await panel(page).getByRole("radio", { name: "Walk" }).check();
   await expect(panel(page).getByRole("button", { name: /^Trip settings/ })).toContainText("Walk");
   await panel(page).getByRole("button", { name: "Calculate 1 route" }).click();
@@ -270,7 +272,57 @@ test("D3: routes show on the map, faint, with the pressed destination's highligh
   await expect(secondLine).toHaveAttribute("aria-current", "true");
   await expect(firstLine).not.toHaveAttribute("aria-current", "true");
 
+  // Each route shows its travel time.
+  await expect(map.getByRole("img", { name: `12 min to ${first}` })).toHaveText("12 min");
+
   // Routes belong to the panel: closing it takes them off the map.
   await panel(page).getByRole("button", { name: "Close destinations" }).click();
   await expect(map.getByRole("img", { name: /^Route to/ })).toHaveCount(0);
+});
+
+test.describe("D3: hovering routes", () => {
+  // Wide enough that both routes' time labels sit clear of the panel.
+  test.use({ viewport: { width: 1600, height: 900 } });
+
+  test("D3: pointing at a route or its travel time highlights the route", async ({ page, isMobile }) => {
+    test.skip(isMobile, "phones have no pointer to hover with");
+    await collectionWithMap(page);
+    await openDestinations(page);
+    const first = uniqueName("Bank");
+    await addDestination(page, first);
+    // The second search result sits further away, so the two routes don't overlap.
+    const query = uniqueName("Deli");
+    const second = `${query} Annex`;
+    await panel(page).getByRole("button", { name: "+ Add destination" }).click();
+    await panel(page).getByRole("searchbox", { name: "Search places" }).fill(query);
+    await panel(page)
+      .getByRole("list", { name: "Search results" })
+      .getByRole("listitem")
+      .filter({ has: page.getByText(second, { exact: true }) })
+      .getByRole("button", { name: "Add" })
+      .click();
+    await expect(saved(page).getByText(second, { exact: true })).toBeVisible();
+    await panel(page).getByRole("button", { name: "Calculate 2 routes" }).click();
+
+    const map = page.getByTestId("map-pane");
+    const firstLine = map.getByRole("img", { name: `Route to ${first}` });
+    const secondLine = map.getByRole("img", { name: `Route to ${second}` });
+    await expect(secondLine).toHaveCount(1);
+
+    // The time label is part of its route: pointing at it highlights the route.
+    await map.getByRole("img", { name: `12 min to ${first}` }).hover();
+    await expect(firstLine).toHaveAttribute("aria-current", "true");
+    await expect(secondLine).not.toHaveAttribute("aria-current", "true");
+
+    // Moving off it lets go.
+    await panel(page).getByRole("heading", { name: "Destinations" }).hover();
+    await expect(firstLine).not.toHaveAttribute("aria-current", "true");
+
+    // Pointing at the line itself. Its time label sits on its middle, so tell the line directly.
+    await secondLine.dispatchEvent("mouseover");
+    await expect(secondLine).toHaveAttribute("aria-current", "true");
+    await expect(firstLine).not.toHaveAttribute("aria-current", "true");
+    await secondLine.dispatchEvent("mouseout");
+    await expect(secondLine).not.toHaveAttribute("aria-current", "true");
+  });
 });

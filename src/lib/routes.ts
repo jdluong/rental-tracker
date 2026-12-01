@@ -21,7 +21,7 @@ export interface TripSettings {
   day: TripDay;
   /** "HH:MM", 24-hour, in the browser's time zone. */
   time: string;
-  /** The default direction; each destination can override it. */
+  /** Which way every route goes. */
   direction: Direction;
 }
 
@@ -78,11 +78,17 @@ export function validTimeZone(tz: unknown): string {
  * answer. The time is the setting (e.g. weekday 09:00), not a date, so a cached route stays valid
  * day to day. Walking ignores the time and tolls, so those leave the key.
  */
-export function tripKey(s: TripSettings, direction: Direction, timeZone: string): string {
-  if (s.mode === "walk") return ["walk", direction].join("|");
-  return [s.mode, s.mode === "drive" && s.avoidTolls ? "notolls" : "tolls", s.timing, s.day, s.time, timeZone, direction].join(
-    "|",
-  );
+export function tripKey(s: TripSettings, timeZone: string): string {
+  if (s.mode === "walk") return ["walk", s.direction].join("|");
+  return [
+    s.mode,
+    s.mode === "drive" && s.avoidTolls ? "notolls" : "tolls",
+    s.timing,
+    s.day,
+    s.time,
+    timeZone,
+    s.direction,
+  ].join("|");
 }
 
 const DAY_TEXT: Record<TripDay, string> = { weekday: "a weekday", saturday: "Saturday", sunday: "Sunday" };

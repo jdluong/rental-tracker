@@ -1,5 +1,4 @@
 import { z } from "zod";
-import type { Direction } from "./routes";
 
 /**
  * Destinations (D1–D13): places the two users go often, shared by both and by every collection.
@@ -17,8 +16,6 @@ export interface Destination {
   category: string | null;
   /** Google's place id, when it was found through Google (D15). */
   placeId: string | null;
-  /** D7: this destination's own direction, overriding the trip settings'; null follows them. */
-  direction: Direction | null;
 }
 
 /** A place search result, ready to save as a concrete destination (D4). */

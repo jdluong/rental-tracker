@@ -13,7 +13,7 @@ import { labelDefsSchema, newLabelId, type LabelDef, type LabelInput } from "@/l
 import type { CollectionListing, ListingFacts, PropertyType } from "@/lib/listings";
 import type { PhotoUpload } from "@/lib/photos";
 import type { Destination, NewDestination } from "@/lib/destinations";
-import type { Direction, RouteResult } from "@/lib/routes";
+import type { RouteResult } from "@/lib/routes";
 
 export interface CollectionSummary {
   id: string;
@@ -670,7 +670,6 @@ type DestinationRow = {
   lng: number | null;
   category: string | null;
   place_id: string | null;
-  direction: Direction | null;
 };
 
 const toDestination = (r: DestinationRow): Destination => ({
@@ -682,13 +681,12 @@ const toDestination = (r: DestinationRow): Destination => ({
   lng: r.lng === null ? null : Number(r.lng),
   category: r.category,
   placeId: r.place_id,
-  direction: r.direction,
 });
 
 /** Every destination, by name. */
 export async function listDestinations(db: Queryable): Promise<Destination[]> {
   const rows = await db.query<DestinationRow>(
-    "select id, name, kind, address, lat, lng, category, place_id, direction from destinations order by lower(name), created_at",
+    "select id, name, kind, address, lat, lng, category, place_id from destinations order by lower(name), created_at",
   );
   return rows.map(toDestination);
 }
@@ -698,7 +696,7 @@ export async function createDestination(db: Queryable, d: NewDestination): Promi
   const [row] = await db.query<DestinationRow>(
     `insert into destinations (name, kind, address, lat, lng, category, place_id)
      values ($1, 'concrete', $2, $3, $4, $5, $6)
-     returning id, name, kind, address, lat, lng, category, place_id, direction`,
+     returning id, name, kind, address, lat, lng, category, place_id`,
     [d.name, d.address, d.lat, d.lng, d.category, d.placeId],
   );
   return toDestination(row);
@@ -718,22 +716,12 @@ export async function deleteDestination(db: Queryable, id: string): Promise<void
   await db.query("delete from destinations where id = $1", [id]);
 }
 
-/** D7: a destination's own direction, or null to follow the trip settings. */
-export async function setDestinationDirection(db: Queryable, id: string, direction: Direction | null): Promise<void> {
-  if (!isUuid(id)) throw new NotFoundError("Destination not found");
-  const rows = await db.query(
-    "update destinations set direction = $2, updated_at = now() where id = $1 returning id",
-    [id, direction],
-  );
-  if (rows.length === 0) throw new NotFoundError("Destination not found");
-}
-
 /** Located destinations by id; ids that don't exist (or have no location) are left out. */
 export async function getDestinations(db: Queryable, ids: string[]): Promise<Destination[]> {
   const valid = ids.filter(isUuid);
   if (valid.length === 0) return [];
   const rows = await db.query<DestinationRow>(
-    `select id, name, kind, address, lat, lng, category, place_id, direction
+    `select id, name, kind, address, lat, lng, category, place_id
        from destinations where id = any($1::uuid[]) and lat is not null`,
     [valid],
   );

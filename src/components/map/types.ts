@@ -36,6 +36,8 @@ export interface MapRoute {
   /** "to": from the listing to the destination; "from": the other way. */
   direction: "to" | "from";
   path: LatLng[];
+  /** The travel time, shown on the route, e.g. "12 min". */
+  label: string;
   /** The route of the destination pressed in the panel, drawn bold above the others. */
   highlighted: boolean;
 }
@@ -45,16 +47,50 @@ export function routeLineName(r: Pick<MapRoute, "title" | "direction">): string 
   return `Route ${r.direction === "to" ? "to" : "from"} ${r.title}`;
 }
 
+/** The route's time label's accessible name, e.g. "12 min to Gym". */
+export function routeLabelName(r: Pick<MapRoute, "title" | "direction" | "label">): string {
+  return `${r.label} ${r.direction === "to" ? "to" : "from"} ${r.title}`;
+}
+
+/**
+ * A route is highlighted when its destination is pressed in the panel or the pointer is over it
+ * (its line or its time label).
+ */
+export function isRouteHighlighted(r: Pick<MapRoute, "id" | "highlighted">, hoveredId: string | null): boolean {
+  return r.highlighted || r.id === hoveredId;
+}
+
+/** The time label on a route, shared by both map providers. Centered on its point. */
+export function routeLabelClassName(highlighted: boolean): string {
+  return [
+    "inline-block -translate-x-1/2 -translate-y-1/2 cursor-default select-none whitespace-nowrap rounded-full border px-1.5 py-px text-[11px] font-semibold shadow",
+    highlighted ? "border-blue-700 bg-blue-700 text-white" : "border-blue-300 bg-white text-blue-800",
+  ].join(" ");
+}
+
+/** The point halfway along a path, by distance, where its time label sits. */
+export function pathMidpoint(path: LatLng[]): LatLng {
+  if (path.length === 0) throw new Error("Empty path");
+  if (path.length === 1) return path[0];
+  // Short distances: degrees of longitude shrink with latitude.
+  const k = Math.cos((path[0].lat * Math.PI) / 180);
+  const seg = path.slice(1).map((p, i) => Math.hypot(p.lat - path[i].lat, (p.lng - path[i].lng) * k));
+  let left = seg.reduce((a, b) => a + b, 0) / 2;
+  for (let i = 0; i < seg.length; i++) {
+    if (left <= seg[i] && seg[i] > 0) {
+      const t = left / seg[i];
+      return { lat: path[i].lat + (path[i + 1].lat - path[i].lat) * t, lng: path[i].lng + (path[i + 1].lng - path[i].lng) * t };
+    }
+    left -= seg[i];
+  }
+  return path[path.length - 1];
+}
+
 /** Route line styling shared by both map providers: faint, or bold when highlighted. */
 export function routeLineStyle(highlighted: boolean) {
   return highlighted
     ? { color: "#1d4ed8", weight: 6, opacity: 0.95, zIndex: 20 }
     : { color: "#2563eb", weight: 4, opacity: 0.35, zIndex: 10 };
-}
-
-/** Highlighted routes last, so they're drawn on top. */
-export function routesInDrawOrder<T extends Pick<MapRoute, "highlighted">>(routes: T[]): T[] {
-  return [...routes.filter((r) => !r.highlighted), ...routes.filter((r) => r.highlighted)];
 }
 
 /** Pixels of the map hidden behind an overlay (e.g. the destinations panel) on each side. */

@@ -18,6 +18,7 @@ import { ListingsMap, pinLabel, type MapPoint } from "./map";
 import type { DestinationMarker, MapInsets, MapRoute } from "./map/types";
 import { useTravelTimes, type RouteOrigin } from "./useTravelTimes";
 import { decodePolyline } from "@/lib/polyline";
+import { durationText } from "@/lib/routes";
 import { ButtonLink, buttonClass } from "./ui";
 
 type MobileView = "list" | "map";
@@ -176,6 +177,7 @@ export function CollectionView({
         title: r.destinationName,
         direction: r.direction,
         path: decodePolyline(r.route.polyline),
+        label: durationText(r.route.durationS),
         highlighted: highlightedKey === savedKey(r.destinationId),
       })),
     [travel.routes, highlightedKey],

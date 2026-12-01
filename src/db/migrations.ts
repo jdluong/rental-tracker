@@ -186,4 +186,12 @@ export const migrations: { id: string; sql: string }[] = [
       );
     `,
   },
+  {
+    // D7: the per-destination direction override was dropped; every route follows the trip
+    // settings' direction. Cached routes keep working: their key already names the direction.
+    id: "008_drop_destination_direction",
+    sql: /* sql */ `
+      alter table destinations drop column direction;
+    `,
+  },
 ];

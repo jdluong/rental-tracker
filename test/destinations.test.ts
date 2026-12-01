@@ -131,7 +131,6 @@ describe("D4: place results", () => {
         lng: 1,
         category: null,
         placeId: null,
-        direction: null,
       },
     ];
     expect(isSaved({ name: "gym ", address: "1 fit st" }, saved)).toBe(true);

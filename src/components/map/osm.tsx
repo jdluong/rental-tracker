@@ -18,9 +18,12 @@ import {
   destinationMarkerName,
   pinClassName,
   pinText,
+  isRouteHighlighted,
+  pathMidpoint,
+  routeLabelClassName,
+  routeLabelName,
   routeLineName,
   routeLineStyle,
-  routesInDrawOrder,
   type DestinationMarker,
   type LatLng,
   type MapPoint,
@@ -192,25 +195,63 @@ export function OsmListingsMap({
     };
   }, [map, destination]);
 
-  // Route lines (D3), under the pins: faint, with the highlighted one bold and on top. Each is
-  // named after its destination, so people using a screen reader (and tests) can find it.
+  // Route lines (D3), under the pins: faint, with the highlighted one bold and on top. Pointing at
+  // a route, or at its time label, highlights it too. Each line is named after its destination, so
+  // people using a screen reader (and tests) can find it.
   useEffect(() => {
     if (!map || !routes?.length) return;
-    const layer = L.layerGroup().addTo(map);
-    for (const r of routesInDrawOrder(routes)) {
-      if (r.path.length < 2) continue;
-      const style = routeLineStyle(r.highlighted);
-      const line = L.polyline(
-        r.path.map((p) => [p.lat, p.lng] as [number, number]),
-        { color: style.color, weight: style.weight, opacity: style.opacity, interactive: false },
-      ).addTo(layer);
-      const el = line.getElement();
-      el?.setAttribute("role", "img");
-      el?.setAttribute("aria-label", routeLineName(r));
-      if (r.highlighted) el?.setAttribute("aria-current", "true");
+    // Wide invisible lines first, so a route is easy to point at; the visible lines go above them.
+    const hits = L.layerGroup().addTo(map);
+    const lines = L.layerGroup().addTo(map);
+    const labels = L.layerGroup().addTo(map);
+    let hovered: string | null = null;
+    const drawn = routes
+      .filter((r) => r.path.length >= 2)
+      .map((r) => {
+        const path = r.path.map((p) => [p.lat, p.lng] as [number, number]);
+        const hit = L.polyline(path, { opacity: 0, weight: 18, bubblingMouseEvents: false }).addTo(hits);
+        const line = L.polyline(path, { bubblingMouseEvents: false }).addTo(lines);
+        const el = line.getElement();
+        el?.setAttribute("role", "img");
+        el?.setAttribute("aria-label", routeLineName(r));
+        const label = L.marker(pathMidpoint(r.path), {
+          icon: L.divIcon({
+            className: "",
+            html: `<span role="img" aria-label="${escapeHtml(routeLabelName(r))}">${escapeHtml(r.label)}</span>`,
+            iconSize: [0, 0],
+          }),
+          keyboard: false,
+          zIndexOffset: 500,
+        }).addTo(labels);
+        const text = label.getElement()?.querySelector("span") ?? null;
+        return { r, hit, line, el, text };
+      });
+    const restyle = () => {
+      for (const d of drawn) {
+        const on = isRouteHighlighted(d.r, hovered);
+        const style = routeLineStyle(on);
+        d.line.setStyle({ color: style.color, weight: style.weight, opacity: style.opacity });
+        if (on) {
+          d.line.bringToFront();
+          d.el?.setAttribute("aria-current", "true");
+        } else d.el?.removeAttribute("aria-current");
+        if (d.text) d.text.className = routeLabelClassName(on);
+      }
+    };
+    const hover = (id: string | null) => () => {
+      hovered = id;
+      restyle();
+    };
+    for (const d of drawn) {
+      for (const layer of [d.hit, d.line]) layer.on("mouseover", hover(d.r.id)).on("mouseout", hover(null));
+      d.text?.addEventListener("mouseenter", hover(d.r.id));
+      d.text?.addEventListener("mouseleave", hover(null));
     }
+    restyle();
     return () => {
-      layer.remove();
+      hits.remove();
+      lines.remove();
+      labels.remove();
     };
   }, [map, routes]);
 

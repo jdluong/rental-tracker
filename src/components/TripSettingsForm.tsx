@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import { tripSummary, type TravelMode, type TripSettings } from "@/lib/routes";
+import { ChevronDownIcon } from "./icons";
 
 const selectClass =
   "rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900";
@@ -33,14 +34,12 @@ export function TripSettingsForm({
         type="button"
         aria-expanded={open}
         aria-controls={id}
-        className="flex w-full items-baseline gap-2 rounded-lg px-1 py-1 text-left text-sm hover:bg-slate-50"
+        className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-2 py-1.5 text-left text-sm hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
         onClick={() => setOpen((o) => !o)}
       >
         <span className="shrink-0 font-medium text-slate-900">Trip settings</span>
         <span className="min-w-0 flex-1 truncate text-slate-600">{tripSummary(s)}</span>
-        <span aria-hidden="true" className="text-slate-500">
-          {open ? "▴" : "▾"}
-        </span>
+        <ChevronDownIcon className={`h-5 w-5 shrink-0 text-slate-600 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
         <div id={id} className="mt-2 space-y-2 px-1 text-sm">

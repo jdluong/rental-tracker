@@ -18,12 +18,10 @@ import {
 } from "@/lib/destinations";
 import { searchPlaces } from "@/lib/place-search";
 import {
-  directionSchema,
   nextTripTime,
   tripKey,
   tripSettingsSchema,
   validTimeZone,
-  type Direction,
   type RouteResult,
 } from "@/lib/routes";
 import { computeRoute, NoRoutesKeyError } from "@/lib/route-service";
@@ -340,18 +338,6 @@ export async function deleteDestinationAction(id: string) {
   refresh();
 }
 
-/** D7: a destination's own direction, or null to follow the trip settings. */
-export async function setDestinationDirectionAction(id: string, direction: Direction | null): Promise<string | undefined> {
-  const input = directionSchema.nullable().safeParse(direction);
-  if (!input.success) return "Unknown direction";
-  try {
-    await repo.setDestinationDirection(await getDb(), id, input.data);
-  } catch (e) {
-    return message(e);
-  }
-  refresh();
-}
-
 // ---------- travel times and routes (D2, D3, D7, D9, D12) ----------
 
 const routeRequestSchema = z.object({
@@ -359,8 +345,8 @@ const routeRequestSchema = z.object({
   settings: tripSettingsSchema,
   /** The browser's time zone: trip times (e.g. 9:00 AM) are its local times. */
   timeZone: z.string().max(100),
-  /** The checked destinations (D9), each with the direction to route in. */
-  destinations: z.array(z.object({ id: z.string().max(100), direction: directionSchema })).max(50),
+  /** The checked destinations (D9). */
+  destinationIds: z.array(z.string().max(100)).max(50),
 });
 export type RouteRequest = z.input<typeof routeRequestSchema>;
 
@@ -381,11 +367,8 @@ function parseRouteRequest(req: RouteRequest) {
   const input = routeRequestSchema.safeParse(req);
   if (!input.success) return null;
   const tz = validTimeZone(input.data.timeZone);
-  const keys = input.data.destinations.map((d) => ({
-    destinationId: d.id,
-    direction: d.direction,
-    tripKey: tripKey(input.data.settings, d.direction, tz),
-  }));
+  const trip = tripKey(input.data.settings, tz);
+  const keys = [...new Set(input.data.destinationIds)].map((id) => ({ destinationId: id, tripKey: trip }));
   return { ...input.data, timeZone: tz, keys };
 }
 
@@ -423,7 +406,7 @@ export async function calculateRoutesAction(req: RouteRequest): Promise<RoutesRe
       const d = destinations.get(k.destinationId)!;
       const place = { lat: d.lat!, lng: d.lng! };
       const route =
-        k.direction === "to"
+        r.settings.direction === "to"
           ? await computeRoute(from, place, r.settings, when)
           : await computeRoute(place, from, r.settings, when);
       if (route) await repo.saveRoute(db, { listingId: r.listingId, ...k, from, to: place, ...route });

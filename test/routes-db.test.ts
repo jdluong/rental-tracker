@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { freshDb } from "./db";
 import type { Db } from "@/db/client";
 import * as repo from "@/db/repo";
+import { migrate } from "@/db/client";
+import { migrations } from "@/db/migrations";
 import { newDestinationSchema } from "@/lib/destinations";
 import { listingFactsSchema } from "@/lib/listings";
 
@@ -114,22 +116,26 @@ describe("D12: route cache", () => {
   });
 });
 
-describe("D7: a destination's own direction", () => {
-  it("is stored per destination; none follows the trip settings", async () => {
-    await repo.setDestinationDirection(db, gymId, "from");
-    let list = await repo.listDestinations(db);
-    expect(list.map((d) => [d.name, d.direction])).toEqual([
-      ["Gym", "from"],
-      ["Work", null],
-    ]);
-    await repo.setDestinationDirection(db, gymId, null);
-    list = await repo.listDestinations(db);
-    expect(list.find((d) => d.id === gymId)?.direction).toBeNull();
-  });
-
-  it("the database refuses an unknown direction, and a missing destination fails", async () => {
-    await expect(repo.setDestinationDirection(db, gymId, "up" as "to")).rejects.toThrow();
-    await expect(repo.setDestinationDirection(db, crypto.randomUUID(), "to")).rejects.toThrow("Destination not found");
+describe("D7: no per-destination direction", () => {
+  it("the migration drops the override and keeps the destination and its cached routes", async () => {
+    const old = await freshDb({ skipMigrations: true });
+    try {
+      const upTo = migrations.findIndex((m) => m.id === "008_drop_destination_direction");
+      await migrate(old, migrations.slice(0, upTo));
+      const c = await repo.createCollection(old, "SF search");
+      const l = await repo.createListingInCollection(old, c, facts(), {}, null);
+      // As production may hold it: a destination with a direction override, and a cached route.
+      const [{ id }] = await old.query<{ id: string }>(
+        `insert into destinations (name, address, lat, lng, direction)
+         values ('Gym', '1 Fit St', 37.78, -122.41, 'from') returning id`,
+      );
+      await repo.saveRoute(old, { ...route(id), listingId: l, to: { lat: 37.78, lng: -122.41 } });
+      await migrate(old);
+      expect((await repo.listDestinations(old)).map((d) => [d.name, "direction" in d])).toEqual([["Gym", false]]);
+      expect(await repo.getCachedRoutes(old, l, [{ destinationId: id, tripKey: DRIVE }])).toHaveLength(1);
+    } finally {
+      await old.close();
+    }
   });
 });
 

@@ -48,10 +48,8 @@ export interface TravelTimes {
   origin: RouteOrigin | null;
   /** The listing is selected but has no location. */
   originUnlocated: boolean;
-  /** The direction a destination routes in: its own, else the trip settings'. */
-  directionFor: (d: Pick<Destination, "direction">) => Direction;
   /** Null when the destination isn't checked or no listing is selected. */
-  stateFor: (d: Destination, direction?: Direction) => RouteState | null;
+  stateFor: (d: Destination) => RouteState | null;
   /** Checked destinations with no route yet for this listing and these settings (D12). */
   toCalculate: number;
   calculate: () => void;
@@ -89,10 +87,6 @@ export function useTravelTimes({
   const [error, setError] = useState<string | null>(null);
   const looked = useRef(new Set<string>());
 
-  const directionFor = useCallback(
-    (d: Pick<Destination, "direction">) => d.direction ?? settings.direction,
-    [settings.direction],
-  );
   const keyFor = useCallback(
     (o: RouteOrigin, destinationId: string, trip: string) => `${o.id}@${o.lat},${o.lng}|${destinationId}|${trip}`,
     [],
@@ -101,14 +95,11 @@ export function useTravelTimes({
   // The checked, located destinations to show times for, each with its cache key.
   const targets = useMemo(() => {
     if (!active || !origin) return [];
+    const trip = tripKey(settings, timeZone);
     return destinations
       .filter((d) => checkedSet.has(d.id) && located(d))
-      .map((d) => {
-        const direction = directionFor(d);
-        const trip = tripKey(settings, direction, timeZone);
-        return { d, direction, trip, key: keyFor(origin, d.id, trip) };
-      });
-  }, [active, origin, destinations, checkedSet, directionFor, settings, timeZone, keyFor]);
+      .map((d) => ({ d, direction: settings.direction, trip, key: keyFor(origin, d.id, trip) }));
+  }, [active, origin, destinations, checkedSet, settings, timeZone, keyFor]);
 
   // D12: load cached routes in the background, never calling Google.
   useEffect(() => {
@@ -120,7 +111,7 @@ export function useTravelTimes({
       listingId: origin.id,
       settings,
       timeZone,
-      destinations: fresh.map((t) => ({ id: t.d.id, direction: t.direction })),
+      destinationIds: fresh.map((t) => t.d.id),
     };
     void getCachedRoutesAction(request)
       .catch((): RoutesResult => ({ error: "Couldn't load travel times." }))
@@ -154,7 +145,7 @@ export function useTravelTimes({
       listingId: origin.id,
       settings,
       timeZone,
-      destinations: batch.map((t) => ({ id: t.d.id, direction: t.direction })),
+      destinationIds: batch.map((t) => t.d.id),
     })
       .catch((): RoutesResult => ({ error: "Couldn't calculate routes. Try again in a moment." }))
       .then((res) => {
@@ -174,9 +165,9 @@ export function useTravelTimes({
       });
   };
 
-  const stateFor = (d: Destination, direction = directionFor(d)): RouteState | null => {
+  const stateFor = (d: Destination): RouteState | null => {
     if (!active || !origin || !checkedSet.has(d.id) || !located(d)) return null;
-    return states[keyFor(origin, d.id, tripKey(settings, direction, timeZone))] ?? { status: "loading" };
+    return states[keyFor(origin, d.id, tripKey(settings, timeZone))] ?? { status: "loading" };
   };
 
   const routes: ShownRoute[] = useMemo(
@@ -198,7 +189,6 @@ export function useTravelTimes({
       setCheckedList((prev) => (on ? [...new Set([...prev, id])] : prev.filter((x) => x !== id))),
     origin,
     originUnlocated,
-    directionFor,
     stateFor,
     toCalculate,
     calculate,

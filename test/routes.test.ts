@@ -14,7 +14,7 @@ import {
   type TripSettings,
 } from "@/lib/routes";
 import { decodePolyline, encodePolyline } from "@/lib/polyline";
-import { routeLineName, routesInDrawOrder } from "@/components/map/types";
+import { isRouteHighlighted, pathMidpoint, routeLabelName, routeLineName } from "@/components/map/types";
 
 const trip = (over: Partial<TripSettings> = {}): TripSettings => ({ ...DEFAULT_TRIP, ...over });
 const LA = "America/Los_Angeles";
@@ -56,8 +56,7 @@ describe("D9: checked destinations", () => {
 });
 
 describe("D12: route cache keys", () => {
-  const key = (over: Partial<TripSettings> = {}, direction: "to" | "from" = "to", tz = LA) =>
-    tripKey(trip(over), direction, tz);
+  const key = (over: Partial<TripSettings> = {}, tz = LA) => tripKey(trip(over), tz);
 
   it("differ by everything that changes the route", () => {
     const keys = [
@@ -67,18 +66,16 @@ describe("D12: route cache keys", () => {
       key({ timing: "arrive" }),
       key({ day: "saturday" }),
       key({ time: "08:30" }),
-      key({}, "from"),
-      key({}, "to", "America/New_York"),
+      key({ direction: "from" }),
+      key({}, "America/New_York"),
     ];
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it("ignore what doesn't change the route: the default direction, tolls off the road, time on foot", () => {
-    // Only the direction used counts, not where it came from.
-    expect(key({ direction: "from" }, "to")).toBe(key({}, "to"));
+  it("ignore what doesn't change the route: tolls off the road, the time on foot", () => {
     expect(key({ mode: "transit", avoidTolls: true })).toBe(key({ mode: "transit", avoidTolls: false }));
     expect(key({ mode: "walk", time: "07:00", day: "sunday" })).toBe(key({ mode: "walk" }));
-    expect(key({ mode: "walk" }, "from")).not.toBe(key({ mode: "walk" }, "to"));
+    expect(key({ mode: "walk", direction: "from" })).not.toBe(key({ mode: "walk" }));
   });
 
   it("an unknown time zone falls back to UTC", () => {
@@ -196,14 +193,30 @@ describe("D3: route lines", () => {
     expect(decodePolyline("")).toEqual([]);
   });
 
-  it("each line is named after its destination and direction; the highlighted one is drawn last", () => {
+  it("each line and its time label are named after the destination and direction", () => {
     expect(routeLineName({ title: "Gym", direction: "to" })).toBe("Route to Gym");
     expect(routeLineName({ title: "Gym", direction: "from" })).toBe("Route from Gym");
-    const order = routesInDrawOrder([
-      { id: "a", highlighted: true },
-      { id: "b", highlighted: false },
-      { id: "c", highlighted: false },
-    ]);
-    expect(order.map((r) => r.id)).toEqual(["b", "c", "a"]);
+    expect(routeLabelName({ title: "Gym", direction: "to", label: "12 min" })).toBe("12 min to Gym");
+    expect(routeLabelName({ title: "Gym", direction: "from", label: "1 h 5 min" })).toBe("1 h 5 min from Gym");
+  });
+
+  it("a route is highlighted when pressed in the panel or pointed at", () => {
+    expect(isRouteHighlighted({ id: "a", highlighted: false }, null)).toBe(false);
+    expect(isRouteHighlighted({ id: "a", highlighted: false }, "a")).toBe(true);
+    expect(isRouteHighlighted({ id: "a", highlighted: false }, "b")).toBe(false);
+    expect(isRouteHighlighted({ id: "a", highlighted: true }, "b")).toBe(true);
+  });
+
+  it("the time label sits halfway along the route, by distance", () => {
+    expect(pathMidpoint([{ lat: 0, lng: 0 }, { lat: 0, lng: 2 }])).toEqual({ lat: 0, lng: 1 });
+    // A short first leg and a long second one: halfway is on the second leg.
+    expect(
+      pathMidpoint([
+        { lat: 0, lng: 0 },
+        { lat: 0, lng: 1 },
+        { lat: 0, lng: 5 },
+      ]),
+    ).toEqual({ lat: 0, lng: 2.5 });
+    expect(pathMidpoint([{ lat: 1, lng: 1 }])).toEqual({ lat: 1, lng: 1 });
   });
 });

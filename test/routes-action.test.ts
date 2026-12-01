@@ -13,7 +13,7 @@ vi.mock(import("@/db/client"), async (importOriginal) => ({
   getDb: async () => state.db,
 }));
 vi.mock("next/cache", () => ({ refresh: () => {} }));
-const { calculateRoutesAction, getCachedRoutesAction, setDestinationDirectionAction } = await import("@/app/actions");
+const { calculateRoutesAction, getCachedRoutesAction } = await import("@/app/actions");
 
 type RouteCall = { url: string; body: { origin: unknown; destination: unknown; travelMode: string } };
 let calls: RouteCall[];
@@ -70,19 +70,16 @@ afterEach(async () => {
   await state.db.close();
 });
 
-const request = (destinations: { id: string; direction: "to" | "from" }[], settings = DEFAULT_TRIP) => ({
+const request = (destinationIds: string[], settings = DEFAULT_TRIP) => ({
   listingId,
   settings,
   timeZone: "America/Los_Angeles",
-  destinations,
+  destinationIds,
 });
 
 describe("D12: calculate routes on request", () => {
   it("calculates each checked destination once, then serves it from the cache", async () => {
-    const req = request([
-      { id: gymId, direction: "to" },
-      { id: workId, direction: "to" },
-    ]);
+    const req = request([gymId, workId]);
     expect(await getCachedRoutesAction(req)).toEqual({ routes: [] });
 
     const first = await calculateRoutesAction(req);
@@ -101,28 +98,25 @@ describe("D12: calculate routes on request", () => {
     expect("routes" in cached && cached.routes.map((r) => r.destinationId).sort()).toEqual([gymId, workId].sort());
   });
 
-  it("D7: routes the direction asked for, from the destination to the listing", async () => {
-    await calculateRoutesAction(request([{ id: gymId, direction: "from" }]));
+  it("D7: routes the trip's direction, e.g. from the destination to the listing", async () => {
+    await calculateRoutesAction(request([gymId], { ...DEFAULT_TRIP, direction: "from" }));
     expect(calls[0].body.origin).toEqual(at(37.78, -122.41));
     expect(calls[0].body.destination).toEqual(at(37.76, -122.43));
     // The other direction is another route.
-    await calculateRoutesAction(request([{ id: gymId, direction: "to" }]));
+    await calculateRoutesAction(request([gymId]));
     expect(calls).toHaveLength(2);
     expect(calls[1].body.origin).toEqual(at(37.76, -122.43));
   });
 
   it("D7: other trip settings are another route", async () => {
-    await calculateRoutesAction(request([{ id: gymId, direction: "to" }]));
-    await calculateRoutesAction(request([{ id: gymId, direction: "to" }], { ...DEFAULT_TRIP, mode: "walk" }));
+    await calculateRoutesAction(request([gymId]));
+    await calculateRoutesAction(request([gymId], { ...DEFAULT_TRIP, mode: "walk" }));
     expect(calls.map((c) => c.body.travelMode)).toEqual(["DRIVE", "WALK"]);
   });
 
   it("says which destinations have no route, and doesn't cache them", async () => {
     const req = request(
-      [
-        { id: gymId, direction: "to" },
-        { id: workId, direction: "to" },
-      ],
+      [gymId, workId],
       { ...DEFAULT_TRIP, mode: "transit" },
     );
     const result = await calculateRoutesAction(req);
@@ -135,10 +129,7 @@ describe("D12: calculate routes on request", () => {
     vi.mocked(fetch).mockImplementationOnce(async () => new Response("quota", { status: 429 }));
     vi.spyOn(console, "error").mockImplementation(() => {});
     const result = await calculateRoutesAction(
-      request([
-        { id: gymId, direction: "to" },
-        { id: workId, direction: "to" },
-      ]),
+      request([gymId, workId]),
     );
     expect("routes" in result && result.failed?.length).toBe(1);
     expect("routes" in result && result.routes).toHaveLength(1);
@@ -146,32 +137,23 @@ describe("D12: calculate routes on request", () => {
 
   it("without a Google server key it says so and calls nothing", async () => {
     vi.stubEnv("GOOGLE_MAPS_SERVER_KEY", "");
-    const result = await calculateRoutesAction(request([{ id: gymId, direction: "to" }]));
+    const result = await calculateRoutesAction(request([gymId]));
     expect(result).toEqual({ error: expect.stringContaining("GOOGLE_MAPS_SERVER_KEY") });
     expect(calls).toHaveLength(0);
   });
 
   it("a listing without a location has no routes", async () => {
     await state.db.query("update listings set lat = null, lng = null where id = $1", [listingId]);
-    const result = await calculateRoutesAction(request([{ id: gymId, direction: "to" }]));
+    const result = await calculateRoutesAction(request([gymId]));
     expect(result).toEqual({ error: "This listing has no location on the map." });
     expect(calls).toHaveLength(0);
   });
 
   it("rejects invalid trip settings", async () => {
     const result = await calculateRoutesAction(
-      request([{ id: gymId, direction: "to" }], { ...DEFAULT_TRIP, time: "9 o'clock" }),
+      request([gymId], { ...DEFAULT_TRIP, time: "9 o'clock" }),
     );
     expect(result).toEqual({ error: "Invalid route request" });
     expect(calls).toHaveLength(0);
-  });
-});
-
-describe("D7: set a destination's direction", () => {
-  it("saves it, and rejects an unknown one", async () => {
-    expect(await setDestinationDirectionAction(gymId, "from")).toBeUndefined();
-    expect((await repo.getDestinations(state.db, [gymId]))[0].direction).toBe("from");
-    expect(await setDestinationDirectionAction(gymId, "up" as "to")).toBe("Unknown direction");
-    expect((await repo.getDestinations(state.db, [gymId]))[0].direction).toBe("from");
   });
 });

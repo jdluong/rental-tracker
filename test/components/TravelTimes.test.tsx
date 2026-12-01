@@ -58,7 +58,6 @@ const dest = (id: string, name: string, over: Partial<Destination> = {}): Destin
   lng: -122.41,
   category: null,
   placeId: null,
-  direction: null,
   ...over,
 });
 const gym = dest("d-gym", "Gym");
@@ -69,11 +68,10 @@ const noPin = listing({ address: "77 Nowhere Ln", lat: null, lng: null });
 
 /** A route as the server answers it, for the destination and trip key it was asked about. */
 const answer = (req: RouteRequest, id: string, minutes: number) => {
-  const d = req.destinations.find((x) => x.id === id)!;
   return {
     destinationId: id,
     // The hook matches answers by trip key; the server builds it the same way.
-    tripKey: tripKeyFor(req, d.direction),
+    tripKey: tripKeyFor(req),
     durationS: minutes * 60,
     distanceM: 8369,
     polyline: encodePolyline([
@@ -82,16 +80,16 @@ const answer = (req: RouteRequest, id: string, minutes: number) => {
     ]),
   };
 };
-let tripKeyFor: (req: RouteRequest, direction: "to" | "from") => string;
+let tripKeyFor: (req: RouteRequest) => string;
 
 beforeEach(async () => {
   window.localStorage.clear();
   vi.clearAllMocks();
   const { tripKey, validTimeZone } = await import("@/lib/routes");
-  tripKeyFor = (req, direction) => tripKey(req.settings, direction, validTimeZone(req.timeZone));
+  tripKeyFor = (req) => tripKey(req.settings, validTimeZone(req.timeZone));
   actions.getCachedRoutesAction.mockImplementation(async () => ({ routes: [] }));
   actions.calculateRoutesAction.mockImplementation(async (req) => ({
-    routes: req.destinations.map((d) => answer(req, d.id, 12)),
+    routes: req.destinationIds.map((id) => answer(req, id, 12)),
   }));
 });
 
@@ -140,7 +138,7 @@ describe("D2/D10: travel times in the panel", () => {
 
   it("D12: cached routes load on their own; the rest wait for Calculate", async () => {
     actions.getCachedRoutesAction.mockImplementation(async (req) => ({
-      routes: req.destinations.filter((d) => d.id === "d-gym").map((d) => answer(req, d.id, 12)),
+      routes: req.destinationIds.filter((id) => id === "d-gym").map((id) => answer(req, id, 12)),
     }));
     const { user } = await setup();
     expect(await panel().findByText("12 min · 5.2 mi")).toBeInTheDocument();
@@ -151,7 +149,7 @@ describe("D2/D10: travel times in the panel", () => {
     await user.click(panel().getByRole("button", { name: "Calculate 1 route" }));
     // Only the missing one is calculated.
     expect(actions.calculateRoutesAction).toHaveBeenCalledTimes(1);
-    expect(actions.calculateRoutesAction.mock.calls[0][0].destinations).toEqual([{ id: "d-work", direction: "to" }]);
+    expect(actions.calculateRoutesAction.mock.calls[0][0].destinationIds).toEqual(["d-work"]);
     expect(await within(row("Work")).findByText("12 min · 5.2 mi")).toBeInTheDocument();
     expect(panel().getByRole("button", { name: "Calculate routes" })).toBeDisabled();
   });
@@ -179,7 +177,7 @@ describe("D2/D10: travel times in the panel", () => {
     actions.calculateRoutesAction.mockImplementation(
       (req) =>
         new Promise((resolve) => {
-          finish = () => resolve({ routes: req.destinations.map((d) => answer(req, d.id, 12)) });
+          finish = () => resolve({ routes: req.destinationIds.map((id) => answer(req, id, 12)) });
         }),
     );
     const { user } = await setup({ check: ["d-gym"] });
@@ -198,8 +196,8 @@ describe("D2/D10: travel times in the panel", () => {
   it("says when there's no route, and when calculating fails", async () => {
     actions.calculateRoutesAction.mockImplementationOnce(async (req) => ({
       routes: [],
-      none: [{ destinationId: "d-gym", tripKey: tripKeyFor(req, "to") }],
-      failed: [{ destinationId: "d-work", tripKey: tripKeyFor(req, "to") }],
+      none: [{ destinationId: "d-gym", tripKey: tripKeyFor(req) }],
+      failed: [{ destinationId: "d-work", tripKey: tripKeyFor(req) }],
     }));
     const { user } = await setup();
     await user.click(await panel().findByRole("button", { name: "Calculate 2 routes" }));
@@ -285,32 +283,15 @@ describe("D7: trip settings and direction", () => {
     expect(panel().queryByRole("checkbox", { name: "Avoid tolls" })).not.toBeInTheDocument();
   });
 
-  it("each destination can go the other way; going back to the trip's direction follows it again", async () => {
-    const { user, rerender } = await setup({ check: ["d-gym"] });
-    const toggle = panel().getByRole("button", { name: /^Direction for Gym/ });
-    expect(toggle).toHaveAccessibleName("Direction for Gym: from the listing");
-    await user.click(toggle);
-    expect(actions.setDestinationDirectionAction).toHaveBeenLastCalledWith("d-gym", "from");
-    // The server's refresh brings the saved direction.
-    const reverse = { ...gym, direction: "from" as const };
-    rerender(
-      <CollectionView
-        collectionId={COLLECTION_ID}
-        fields={fields}
-        labels={labels}
-        listings={[oak, elm, noPin]}
-        initialListingId={null}
-        destinations={[reverse, work]}
-      />,
-    );
-    expect(panel().getByRole("button", { name: /^Direction for Gym/ })).toHaveAccessibleName(
-      "Direction for Gym: to the listing",
-    );
-    await user.click(await panel().findByRole("button", { name: "Calculate 1 route" }));
-    expect(actions.calculateRoutesAction.mock.calls[0][0].destinations).toEqual([{ id: "d-gym", direction: "from" }]);
-
-    await user.click(panel().getByRole("button", { name: /^Direction for Gym/ }));
-    expect(actions.setDestinationDirectionAction).toHaveBeenLastCalledWith("d-gym", null);
+  it("the trip's direction applies to every destination; rows have no direction toggle of their own", async () => {
+    const { user } = await setup();
+    expect(panel().queryByRole("button", { name: /Direction/ })).not.toBeInTheDocument();
+    await user.click(panel().getByRole("button", { name: /^Trip settings/ }));
+    await user.selectOptions(panel().getByRole("combobox", { name: "Direction" }), "Destination → listing");
+    await user.click(await panel().findByRole("button", { name: "Calculate 2 routes" }));
+    expect(actions.calculateRoutesAction.mock.calls[0][0].settings.direction).toBe("from");
+    expect(await screen.findByRole("img", { name: "Route from Gym" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Route from Work" })).toBeInTheDocument();
   });
 });
 
@@ -321,7 +302,10 @@ describe("D3: routes on the map", () => {
     const { user } = await setup();
     expect(line("Route to Gym")).not.toBeInTheDocument();
     await user.click(await panel().findByRole("button", { name: "Calculate 2 routes" }));
-    expect(await screen.findByRole("img", { name: "Route to Gym" })).toHaveTextContent("37.761,-122.43 37.78,-122.41");
+    // Each route carries its travel time.
+    expect(await screen.findByRole("img", { name: "Route to Gym" })).toHaveTextContent(
+      "37.761,-122.43 37.78,-122.41 · 12 min",
+    );
     expect(line("Route to Work")).toBeInTheDocument();
     expect(line("Route to Gym")).not.toHaveAttribute("aria-current");
 

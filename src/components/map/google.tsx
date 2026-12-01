@@ -10,7 +10,10 @@ import {
   destinationMarkerName,
   pinClassName,
   pinText,
-  routesInDrawOrder,
+  isRouteHighlighted,
+  pathMidpoint,
+  routeLabelClassName,
+  routeLabelName,
   routeLineStyle,
   type DestinationMarker,
   type MapRoute,
@@ -86,26 +89,70 @@ function FocusDestination({ destination }: { destination: DestinationMarker | nu
   return null;
 }
 
-/** Route lines (D3): faint, with the highlighted one bold and on top. */
+/**
+ * Route lines (D3): faint, with the highlighted one bold and on top. Pointing at a route, or at its
+ * time label, highlights it too.
+ */
 function RouteLines({ routes }: { routes: MapRoute[] | undefined }) {
   const map = useMap();
   useEffect(() => {
     if (!map || !routes?.length) return;
-    const lines = routesInDrawOrder(routes)
+    let hovered: string | null = null;
+    const drawn = routes
       .filter((r) => r.path.length >= 2)
       .map((r) => {
-        const style = routeLineStyle(r.highlighted);
-        return new google.maps.Polyline({
+        // A wide invisible line under the visible one, so the route is easy to point at.
+        const hit = new google.maps.Polyline({ map, path: r.path, strokeOpacity: 0, strokeWeight: 18, zIndex: 5 });
+        const line = new google.maps.Polyline({ map, path: r.path });
+        const text = document.createElement("span");
+        text.textContent = r.label;
+        text.setAttribute("role", "img");
+        text.setAttribute("aria-label", routeLabelName(r));
+        const label = new google.maps.marker.AdvancedMarkerElement({
           map,
-          path: r.path,
-          clickable: false,
+          position: pathMidpoint(r.path),
+          content: text,
+          zIndex: 500,
+          gmpClickable: true,
+        });
+        return { r, hit, line, text, label };
+      });
+    const restyle = () => {
+      for (const d of drawn) {
+        const on = isRouteHighlighted(d.r, hovered);
+        const style = routeLineStyle(on);
+        d.line.setOptions({
           strokeColor: style.color,
           strokeOpacity: style.opacity,
           strokeWeight: style.weight,
           zIndex: style.zIndex,
         });
-      });
-    return () => lines.forEach((l) => l.setMap(null));
+        d.text.className = routeLabelClassName(on);
+      }
+    };
+    const hover = (id: string | null) => () => {
+      hovered = id;
+      restyle();
+    };
+    const listeners = drawn.flatMap((d) => [
+      d.hit.addListener("mouseover", hover(d.r.id)),
+      d.hit.addListener("mouseout", hover(null)),
+      d.line.addListener("mouseover", hover(d.r.id)),
+      d.line.addListener("mouseout", hover(null)),
+    ]);
+    for (const d of drawn) {
+      d.text.addEventListener("mouseenter", hover(d.r.id));
+      d.text.addEventListener("mouseleave", hover(null));
+    }
+    restyle();
+    return () => {
+      listeners.forEach((l) => l.remove());
+      for (const d of drawn) {
+        d.hit.setMap(null);
+        d.line.setMap(null);
+        d.label.map = null;
+      }
+    };
   }, [map, routes]);
   return null;
 }
