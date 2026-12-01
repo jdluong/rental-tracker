@@ -14,7 +14,7 @@ import {
   type TripSettings,
 } from "@/lib/routes";
 import { decodePolyline, encodePolyline } from "@/lib/polyline";
-import { isRouteHighlighted, pathMidpoint, routeLabelName, routeLineName, routeLineStyle } from "@/components/map/types";
+import { isRouteHighlighted, routeLabelName, routeLineName, routeLineStyle } from "@/components/map/types";
 
 const trip = (over: Partial<TripSettings> = {}): TripSettings => ({ ...DEFAULT_TRIP, ...over });
 const LA = "America/Los_Angeles";
@@ -215,18 +215,5 @@ describe("D3: route lines", () => {
     expect(isRouteHighlighted({ id: "a", highlighted: false }, "a")).toBe(true);
     expect(isRouteHighlighted({ id: "a", highlighted: false }, "b")).toBe(false);
     expect(isRouteHighlighted({ id: "a", highlighted: true }, "b")).toBe(true);
-  });
-
-  it("the time label sits halfway along the route, by distance", () => {
-    expect(pathMidpoint([{ lat: 0, lng: 0 }, { lat: 0, lng: 2 }])).toEqual({ lat: 0, lng: 1 });
-    // A short first leg and a long second one: halfway is on the second leg.
-    expect(
-      pathMidpoint([
-        { lat: 0, lng: 0 },
-        { lat: 0, lng: 1 },
-        { lat: 0, lng: 5 },
-      ]),
-    ).toEqual({ lat: 0, lng: 2.5 });
-    expect(pathMidpoint([{ lat: 1, lng: 1 }])).toEqual({ lat: 1, lng: 1 });
   });
 });

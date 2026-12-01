@@ -25,7 +25,6 @@ import {
   pinClassName,
   pinText,
   isRouteHighlighted,
-  pathMidpoint,
   routeLabelClassName,
   routeLabelName,
   routeLineName,
@@ -104,6 +103,12 @@ function useLatest<T>(value: T) {
 }
 
 /** A destination pin (D14): a button named after the destination, like listing pins. */
+/**
+ * Destination pins are centered on their point and about 24px tall, so a route's time label starts
+ * 15px below the point: just under the pin, centered on it.
+ */
+const LABEL_UNDER_PIN = "-translate-x-1/2 translate-y-[15px]";
+
 function destinationIcon(d: DestinationPin) {
   return L.divIcon({
     className: "",
@@ -295,7 +300,7 @@ export function OsmListingsMap({
         const el = line.getElement();
         el?.setAttribute("role", "img");
         el?.setAttribute("aria-label", routeLineName(r));
-        const label = L.marker(pathMidpoint(r.path), {
+        const label = L.marker(r.end, {
           icon: L.divIcon({
             className: "",
             html: `<span role="img" aria-label="${escapeHtml(routeLabelName(r))}">${escapeHtml(r.label)}</span>`,
@@ -316,7 +321,7 @@ export function OsmListingsMap({
           d.line.bringToFront();
           d.el?.setAttribute("aria-current", "true");
         } else d.el?.removeAttribute("aria-current");
-        if (d.text) d.text.className = routeLabelClassName(on);
+        if (d.text) d.text.className = `${routeLabelClassName(on)} ${LABEL_UNDER_PIN}`;
       }
     };
     const hover = (id: string | null) => () => {

@@ -52,7 +52,9 @@ export interface MapRoute {
   /** "to": from the listing to the destination; "from": the other way. */
   direction: "to" | "from";
   path: LatLng[];
-  /** The travel time, shown on the route, e.g. "12 min". */
+  /** Where the destination's pin is: the travel time label sits right under it. */
+  end: LatLng;
+  /** The travel time, shown under the destination's pin, e.g. "12 min". */
   label: string;
   /** The route of the destination pressed in the panel, drawn bold above the others. */
   highlighted: boolean;
@@ -76,30 +78,15 @@ export function isRouteHighlighted(r: Pick<MapRoute, "id" | "highlighted">, hove
   return r.highlighted || r.id === hoveredId;
 }
 
-/** The time label on a route, shared by both map providers. Centered on its point. */
+/**
+ * The travel time label, shared by both map providers. Each provider places it right under the
+ * destination's pin (their pins are anchored differently), so it reads as that destination's time.
+ */
 export function routeLabelClassName(highlighted: boolean): string {
   return [
-    "inline-block -translate-x-1/2 -translate-y-1/2 cursor-default select-none whitespace-nowrap rounded-full border px-[7.5px] py-[1.5px] text-xs leading-tight font-semibold shadow",
+    "inline-block cursor-default select-none whitespace-nowrap rounded-full border px-[7.5px] py-[1.5px] text-xs leading-tight font-semibold shadow",
     highlighted ? "border-blue-700 bg-blue-700 text-white" : "border-blue-400 bg-white text-blue-800",
   ].join(" ");
-}
-
-/** The point halfway along a path, by distance, where its time label sits. */
-export function pathMidpoint(path: LatLng[]): LatLng {
-  if (path.length === 0) throw new Error("Empty path");
-  if (path.length === 1) return path[0];
-  // Short distances: degrees of longitude shrink with latitude.
-  const k = Math.cos((path[0].lat * Math.PI) / 180);
-  const seg = path.slice(1).map((p, i) => Math.hypot(p.lat - path[i].lat, (p.lng - path[i].lng) * k));
-  let left = seg.reduce((a, b) => a + b, 0) / 2;
-  for (let i = 0; i < seg.length; i++) {
-    if (left <= seg[i] && seg[i] > 0) {
-      const t = left / seg[i];
-      return { lat: path[i].lat + (path[i + 1].lat - path[i].lat) * t, lng: path[i].lng + (path[i + 1].lng - path[i].lng) * t };
-    }
-    left -= seg[i];
-  }
-  return path[path.length - 1];
 }
 
 /** Route line styling shared by both map providers: faint, or bold when highlighted. */

@@ -116,7 +116,7 @@ export function FakeListingsMap({
           aria-label={routeLineName(r)}
           aria-current={r.highlighted ? "true" : undefined}
         >
-          {r.path.map((p) => `${p.lat},${p.lng}`).join(" ")} · {r.label}
+          {r.path.map((p) => `${p.lat},${p.lng}`).join(" ")} · {r.label} under the pin at {`${r.end.lat},${r.end.lng}`}
         </span>
       ))}
       <button type="button" onClick={() => onViewChange?.(PANNED_VIEW)}>

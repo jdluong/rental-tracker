@@ -416,8 +416,21 @@ test("D3: routes show on the map, faint, with the pressed destination's highligh
   await expect(secondLine).toHaveAttribute("aria-current", "true");
   await expect(firstLine).not.toHaveAttribute("aria-current", "true");
 
-  // Each route shows its travel time.
+  // Each route shows its travel time right under its destination's pin, so it reads as that
+  // destination's time.
   await expect(map.getByRole("img", { name: `12 min to ${first}` })).toHaveText("12 min");
+  // Both measured at the same moment: the map may still be panning to the pressed pin.
+  const timeLabel = map.getByRole("img", { name: `12 min to ${second}` });
+  const pinOf = map.getByRole("button", { name: `Destination: ${second}` });
+  await expect
+    .poll(async () => {
+      const [label, pin] = await Promise.all([timeLabel.boundingBox(), pinOf.boundingBox()]);
+      if (!label || !pin) return "not drawn";
+      const gap = label.y - (pin.y + pin.height);
+      const offCenter = Math.abs(label.x + label.width / 2 - (pin.x + pin.width / 2));
+      return gap >= -1 && gap < 8 && offCenter < 2 ? "under the pin" : `gap ${gap}, off center ${offCenter}`;
+    })
+    .toBe("under the pin");
 
   // Routes belong to the panel: closing it takes them off the map.
   await panel(page).getByRole("button", { name: "Close destinations" }).click();

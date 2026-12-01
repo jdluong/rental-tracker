@@ -313,11 +313,12 @@ describe("D3: routes on the map", () => {
     const { user } = await setup();
     expect(line("Route to Gym")).not.toBeInTheDocument();
     await user.click(await panel().findByRole("button", { name: "Calculate 2 routes" }));
-    // Each route carries its travel time.
+    // Each route's travel time sits under its destination's pin.
     expect(await screen.findByRole("img", { name: "Route to Gym" })).toHaveTextContent(
-      "37.761,-122.43 37.78,-122.41 · 12 min",
+      "37.761,-122.43 37.78,-122.41 · 12 min under the pin at 37.78,-122.41",
     );
-    expect(line("Route to Work")).toBeInTheDocument();
+    // Work's (stand-in) route ends elsewhere, but its time still goes under Work's own pin.
+    expect(line("Route to Work")).toHaveTextContent("12 min under the pin at 37.8,-122.41");
     expect(line("Route to Gym")).not.toHaveAttribute("aria-current");
 
     await user.click(row("Gym"));

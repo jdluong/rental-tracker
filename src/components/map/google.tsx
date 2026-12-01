@@ -18,7 +18,6 @@ import {
   pinClassName,
   pinText,
   isRouteHighlighted,
-  pathMidpoint,
   routeLabelClassName,
   routeLabelName,
   routeLineStyle,
@@ -173,6 +172,12 @@ function Reveal({ target, insets }: { target: ListingsMapProps["reveal"]; insets
  * Route lines (D3): faint, with the highlighted one bold and on top. Pointing at a route, or at its
  * time label, highlights it too.
  */
+/**
+ * Google anchors marker content at its bottom center, so a destination's pin sits just above its
+ * point. A route's time label is moved down by its own height (plus a small gap) to sit right under it.
+ */
+const LABEL_UNDER_PIN = "translate-y-[calc(100%+3px)]";
+
 function RouteLines({ routes }: { routes: MapRoute[] | undefined }) {
   const map = useMap();
   useEffect(() => {
@@ -190,7 +195,7 @@ function RouteLines({ routes }: { routes: MapRoute[] | undefined }) {
         text.setAttribute("aria-label", routeLabelName(r));
         const label = new google.maps.marker.AdvancedMarkerElement({
           map,
-          position: pathMidpoint(r.path),
+          position: r.end,
           content: text,
           zIndex: 500,
           gmpClickable: true,
@@ -207,7 +212,7 @@ function RouteLines({ routes }: { routes: MapRoute[] | undefined }) {
           strokeWeight: style.weight,
           zIndex: style.zIndex,
         });
-        d.text.className = routeLabelClassName(on);
+        d.text.className = `${routeLabelClassName(on)} ${LABEL_UNDER_PIN}`;
       }
     };
     const hover = (id: string | null) => () => {

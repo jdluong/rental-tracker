@@ -196,25 +196,35 @@ export function CollectionView({
   const quickRoute = quick?.status === "done" && quick.route?.polyline ? quick.route : null;
   const quickDirection = travel.settings.direction;
   const routeLines: MapRoute[] = useMemo(() => {
-    const lines: MapRoute[] = travel.routes.map((r) => ({
-      id: r.destinationId,
-      title: r.destinationName,
-      direction: r.direction,
-      path: decodePolyline(r.route.polyline),
-      label: durationText(r.route.durationS),
-      highlighted: highlightedKey === savedKey(r.destinationId) || hoveredRouteId === r.destinationId,
-    }));
+    const at = new Map(destinations.map((d) => [d.id, d]));
+    const lines: MapRoute[] = travel.routes.flatMap((r) => {
+      const d = at.get(r.destinationId);
+      if (!d || d.lat === null || d.lng === null) return [];
+      return [
+        {
+          id: r.destinationId,
+          title: r.destinationName,
+          direction: r.direction,
+          path: decodePolyline(r.route.polyline),
+          // The time label sits under the destination's pin, not along the line.
+          end: { lat: d.lat, lng: d.lng },
+          label: durationText(r.route.durationS),
+          highlighted: highlightedKey === savedKey(r.destinationId) || hoveredRouteId === r.destinationId,
+        },
+      ];
+    });
     if (quickRoute && highlighted)
       lines.push({
         id: highlighted.key,
         title: highlighted.title,
         direction: quickDirection,
         path: decodePolyline(quickRoute.polyline),
+        end: { lat: highlighted.lat, lng: highlighted.lng },
         label: durationText(quickRoute.durationS),
         highlighted: true,
       });
     return lines;
-  }, [travel.routes, highlightedKey, hoveredRouteId, quickRoute, quickDirection, highlighted]);
+  }, [travel.routes, destinations, highlightedKey, hoveredRouteId, quickRoute, quickDirection, highlighted]);
 
   // UI9: the floating cards (destinations, and details on desktop) cover part of the map; pins pan
   // into the part they leave visible.
