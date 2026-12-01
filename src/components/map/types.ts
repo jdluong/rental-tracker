@@ -134,9 +134,9 @@ export function destinationMarkerName(d: Pick<DestinationPin, "title" | "preview
   return `${d.preview ? "Search result" : "Destination"}: ${d.title}`;
 }
 
-/** The pin's name text: cut off with an ellipsis past about 8rem, unless highlighted. */
+/** The pin's name text: cut off with an ellipsis past about 6.8rem, unless highlighted. */
 export function destinationNameClassName(highlighted: boolean): string {
-  return highlighted ? "inline-block align-bottom" : "inline-block max-w-[8rem] truncate align-bottom";
+  return highlighted ? "inline-block align-bottom" : "inline-block max-w-[6.8rem] truncate align-bottom";
 }
 
 /**

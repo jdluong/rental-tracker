@@ -165,7 +165,8 @@ test("D14: saved destinations have pins; pressing one highlights it, brought int
   await expect(pin(`Destination: ${short}`)).toHaveCount(1);
   await expect(longPin).toHaveAttribute("aria-pressed", "false");
   const compact = (await longPin.boundingBox())!.width;
-  expect(compact).toBeLessThan(200);
+  // The name is cut off past 6.8rem (about 13–15 characters): the whole pin stays under 150px.
+  expect(compact).toBeLessThan(150);
 
   // Pressing its row highlights it with its full name, in view and clear of the panel.
   await saved(page).getByRole("button", { name: new RegExp(`^${long}`) }).click();
