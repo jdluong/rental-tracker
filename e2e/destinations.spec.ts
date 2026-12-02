@@ -689,7 +689,7 @@ test("UI15: on a phone the sheet peeks with its controls on one row, expands to 
   await expect.poll(atPeek).toBe(true);
 });
 
-test("UI17: the Destinations button sits at the bottom left on a phone, the top right on desktop", async ({
+test("UI18: the Destinations button sits at the bottom left on a phone, the top right on desktop", async ({
   page,
   isMobile,
 }) => {
