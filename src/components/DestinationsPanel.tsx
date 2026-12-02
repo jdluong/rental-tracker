@@ -85,8 +85,8 @@ export function DestinationsPanel({
   const [adding, setAdding] = useState(false);
   const addButton = useRef<HTMLButtonElement>(null);
   const wasAdding = useRef(false);
-  // UI15: on a phone the sheet opens at "peek" height (the controls and about one row: 30% of the
-  // map, at least 12rem), leaving most of the map in view, and expands to half the map from its
+  // UI15: on a phone the sheet opens at "peek" height (the controls and about one row: a quarter of
+  // the screen, at least 11rem), leaving most of the map in view, and expands to half the map from its
   // handle. Searching to add a destination makes it tall (85%), since the keyboard covers the bottom
   // of the screen; leaving add mode returns it to peek or half, whichever it was.
   const [expanded, setExpanded] = useState(false);
@@ -119,7 +119,7 @@ export function DestinationsPanel({
       // Phone: a bottom sheet, at peek or expanded height (UI15). Desktop (UI9): top-aligned and only
       // as tall as its content, up to 70% of the map, scrolling inside past that.
       className={`absolute inset-x-0 bottom-0 z-[1050] flex flex-col rounded-t-2xl border-t border-slate-200 bg-white shadow-2xl transition-[max-height] md:inset-x-auto md:top-3 md:right-3 md:bottom-auto md:max-h-[70%] md:w-[360px] md:rounded-xl md:border ${
-        adding ? "max-h-[85%]" : expanded ? "max-h-[50%]" : "max-h-[max(30%,12rem)]"
+        adding ? "max-h-[85%]" : expanded ? "max-h-[50%]" : "max-h-[max(25dvh,11rem)]"
       }`}
     >
       {/* UI15: the sheet's handle (phone only): tap, or swipe up or down, to expand or collapse. */}

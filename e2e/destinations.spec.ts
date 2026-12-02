@@ -586,6 +586,8 @@ test("UI12: the listing preview card sits at the top of the map (left on desktop
     if (c.y > m.y + 80) return "not at the top";
     if (isMobile) {
       if (Math.abs(c.x + c.width / 2 - (m.x + m.width / 2)) > 2) return "not centered";
+      // A phone's card is about 20% smaller than desktop's (at most 19rem wide, about 52px tall).
+      if (c.width > 305 || c.height > 58) return `too big: ${c.width}×${c.height}`;
     } else if (c.x > m.x + 80) return "not at the left";
     if (c.x < m.x || c.x + c.width > m.x + m.width) return "outside the map";
     for (const o of others) if (overlaps(c, (await o.boundingBox())!)) return `over ${await o.textContent()}`;
@@ -652,10 +654,10 @@ test("UI15: on a phone the sheet peeks with its controls on one row, expands to 
     sheet: (await panel(page).boundingBox())!.height,
     map: (await page.getByTestId("map-pane").boundingBox())!.height,
   });
-  // Peek: the controls and about a row, 30% of the map (at least 12rem = 192px).
+  // Peek: the controls and about a row, a quarter of the screen (at least 11rem = 176px).
   const atPeek = async () => {
     const h = await heights();
-    return h.sheet <= Math.max(h.map * 0.3, 192) + 1;
+    return h.sheet <= Math.max(page.viewportSize()!.height * 0.25, 176) + 1;
   };
   const share = async () => {
     const h = await heights();
@@ -685,4 +687,23 @@ test("UI15: on a phone the sheet peeks with its controls on one row, expands to 
   await expect.poll(share).toBeGreaterThan(0.8);
   await panel(page).getByRole("button", { name: "Cancel" }).click();
   await expect.poll(atPeek).toBe(true);
+});
+
+test("UI17: the Destinations button sits at the bottom left on a phone, the top right on desktop", async ({
+  page,
+  isMobile,
+}) => {
+  await collectionWithMap(page);
+  const m = (await page.getByTestId("map-pane").boundingBox())!;
+  const b = (await page.getByRole("button", { name: "Destinations", exact: true }).boundingBox())!;
+  if (isMobile) {
+    expect(b.x - m.x).toBeLessThan(30);
+    // Near the bottom, but high enough to clear Google's logo in that corner.
+    const gap = m.y + m.height - (b.y + b.height);
+    expect(gap).toBeGreaterThanOrEqual(36);
+    expect(gap).toBeLessThan(80);
+  } else {
+    expect(m.x + m.width - (b.x + b.width)).toBeLessThan(30);
+    expect(b.y - m.y).toBeLessThan(30);
+  }
 });

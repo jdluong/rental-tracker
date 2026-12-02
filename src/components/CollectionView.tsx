@@ -455,7 +455,9 @@ export function CollectionView({
               <button
                 ref={destinationsButtonRef}
                 type="button"
-                className={`${buttonClass.destinations} absolute top-3 right-3 z-[1040] shadow`}
+                // Phone: bottom left, above Google's logo (which must stay visible), leaving the top
+                // to the preview card. Desktop: top right.
+                className={`${buttonClass.destinations} absolute bottom-10 left-3 z-[1040] shadow md:top-3 md:right-3 md:bottom-auto md:left-auto`}
                 aria-expanded={false}
                 onClick={() => setDestinationsOpen(true)}
               >
@@ -471,20 +473,27 @@ export function CollectionView({
                 className="pointer-events-none absolute z-[1000] flex justify-center md:justify-start"
                 style={{ top: preview.top, left: preview.left, right: preview.right }}
               >
+                {/* A phone gets a card about 20% smaller: tighter padding, text a size down, narrower. */}
                 <div
                   ref={previewRef}
-                  className="pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-lg"
+                  className="pointer-events-auto flex w-full max-w-[19rem] items-center gap-2 rounded-xl border border-slate-200 bg-white p-2 shadow-lg md:max-w-sm md:gap-3 md:p-3"
                   data-testid="preview-card"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium text-slate-900">{listingDisplayTitle(selected)}</p>
-                    {selected.unavailable && <p className="text-xs font-medium text-slate-500">No longer available</p>}
-                    <p className="truncate text-sm text-slate-600">
+                    <p className="truncate text-sm font-medium text-slate-900 md:text-base">{listingDisplayTitle(selected)}</p>
+                    {selected.unavailable && (
+                      <p className="text-[0.625rem] font-medium text-slate-500 md:text-xs">No longer available</p>
+                    )}
+                    <p className="truncate text-xs text-slate-600 md:text-sm">
                       {[priceText(selected.price), factsSummary(selected)].filter(Boolean).join(" · ") ||
                         selected.address}
                     </p>
                   </div>
-                  <button type="button" className={buttonClass.primary} onClick={() => setDetailOpen(true)}>
+                  <button
+                    type="button"
+                    className={`${buttonClass.primary} max-md:px-2.5 max-md:py-1.5 max-md:text-xs`}
+                    onClick={() => setDetailOpen(true)}
+                  >
                     Details
                   </button>
                 </div>
