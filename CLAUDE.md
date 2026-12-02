@@ -16,7 +16,15 @@ and PRs, and when one changes, update its status mark (✅ ◐ ⬜) in the spec 
   Postgres. Pass `--trace off`.
 - `npm run shot:phone -- [path] [out.png]` — screenshot a page of the running app as it looks on the
   owner's iPhone 17 Pro in Safari, framed with its status bar and toolbar (`e2e/iphone-safari.ts`).
-  Show phone layout changes this way before testing and pushing them.
+
+## When to show screenshots first
+
+- **Purely visual changes** (sizes, spacing, positions, colors, what shows on phone vs desktop): show
+  framed screenshots (`npm run shot:phone`, plus desktop if it changes) and wait for the owner's
+  approval before writing tests, committing and pushing.
+- **Everything else** (features, behavior, bug fixes, data): test, commit and push without asking.
+- A change that is both: screenshot the visual part and wait.
+- The owner's words in a request override this: "show me first" or "just push" win.
 
 ## Conventions
 
