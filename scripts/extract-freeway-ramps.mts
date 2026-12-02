@@ -43,7 +43,9 @@ const result: FreewayRamps = fresh
   : JSON.parse(readFileSync(out, "utf8"));
 result.generatedAt = new Date().toISOString();
 const empty: string[] = [];
-for (const f of FREEWAYS) {
+// Freeway numbers given on the command line limit the run to those: npm run freeways:extract -- 405 5
+const only = process.argv.slice(2).filter((a) => /^\d+$/.test(a));
+for (const f of FREEWAYS.filter((x) => only.length === 0 || only.includes(x.number))) {
   for (const direction of f.directions) {
     const name = `${f.number} ${direction}`;
     if (result.freeways[f.number]?.[direction]) {
