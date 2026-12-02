@@ -14,6 +14,9 @@ and PRs, and when one changes, update its status mark (✅ ◐ ⬜) in the spec 
   in-memory PGlite and on a throwaway real Postgres; jsdom)
 - `npm run test:e2e` — production build + Playwright (desktop + phone) on a throwaway real
   Postgres. Pass `--trace off`.
+- `npm run shot:phone -- [path] [out.png]` — screenshot a page of the running app as it looks on the
+  owner's iPhone 17 Pro in Safari, framed with its status bar and toolbar (`e2e/iphone-safari.ts`).
+  Show phone layout changes this way before testing and pushing them.
 
 ## Conventions
 

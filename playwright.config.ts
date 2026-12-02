@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { iphoneSafari } from "./e2e/iphone-safari";
 
 const PORT = Number(process.env.E2E_PORT ?? 3100);
 
@@ -19,7 +20,8 @@ export default defineConfig({
   },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } } },
-    { name: "phone", use: { ...devices["Pixel 7"] } },
+    // The phone the app is used on: an iPhone 17 Pro, with the page area Safari leaves it.
+    { name: "phone", use: { ...devices["Desktop Chrome"], ...iphoneSafari } },
   ],
   webServer: {
     // A fresh real Postgres for every run, reached through postgres.js as in production (see

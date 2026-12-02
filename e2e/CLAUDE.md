@@ -15,7 +15,9 @@ The root CLAUDE.md rules apply; this adds how-to.
   where a pin lands or what its price label says; two pins placed the same way overlap.
 - **Photos**: upload with `getByLabel("Upload photo").setInputFiles(PHOTO_FIXTURE)`, paste with
   `pasteImage(page)`, and check a photo really loaded with `expectImageLoaded(img)`.
-- **Phones** (every test also runs on a phone size): details open full screen and list/map are tabs.
+- **Phones** (every test also runs on a phone size: the owner's iPhone 17 Pro, with the 402×714 page
+  area Safari leaves between its status bar and floating toolbar, see `iphone-safari.ts`): details
+  open full screen and list/map are tabs.
   Close details or switch tabs (`closeDetails`, `showList`, `showMap`) the way a person would.
 - `npm run test:e2e` builds without a Google key, so tests never call paid APIs, and runs the app
   on a fresh, throwaway real Postgres (`e2e/server.mts`), through the same driver as production.
