@@ -58,6 +58,8 @@ vi.mock("@/components/map", async () => ({
 
 beforeEach(() => {
   window.localStorage.clear();
+  // Both saved destinations checked (D9), so they have pins on the map (D14).
+  window.localStorage.setItem("rental-tracker:destinations:checked", JSON.stringify(["d-gym", "d-work"]));
   vi.clearAllMocks();
   actions.searchPlacesAction.mockImplementation(async () => ({ places: [grocery, gymPlace] }));
 });
@@ -387,7 +389,7 @@ describe("D14: destinations on the map", () => {
   const pins = () => screen.queryAllByTestId("destination-pin");
   const revealRequest = () => screen.queryByRole("status");
 
-  it("while the panel is open, every saved destination has a pin named after it; closing hides them", async () => {
+  it("while the panel is open, every checked destination has a pin named after it; closing hides them", async () => {
     const user = userEvent.setup();
     renderView();
     expect(pins()).toHaveLength(0);
@@ -396,6 +398,31 @@ describe("D14: destinations on the map", () => {
     expect(pin("Destination: Gym")).toHaveAttribute("aria-pressed", "false");
     await user.click(within(panel).getByRole("button", { name: "Close destinations" }));
     expect(pins()).toHaveLength(0);
+  });
+
+  it("D9: only checked destinations have pins; checking or unchecking one adds or removes its pin", async () => {
+    window.localStorage.setItem("rental-tracker:destinations:checked", JSON.stringify(["d-work"]));
+    const user = userEvent.setup();
+    renderView();
+    const panel = await openPanel(user);
+    expect(pins().map((p) => p.getAttribute("aria-label"))).toEqual(["Destination: Work"]);
+    await user.click(within(panel).getByRole("checkbox", { name: "Travel time to Gym" }));
+    expect(pins().map((p) => p.getAttribute("aria-label"))).toEqual(["Destination: Gym", "Destination: Work"]);
+    await user.click(within(panel).getByRole("checkbox", { name: "Travel time to Work" }));
+    expect(pins().map((p) => p.getAttribute("aria-label"))).toEqual(["Destination: Gym"]);
+  });
+
+  it("D9: pressing an unchecked destination still shows its pin, until another is pressed", async () => {
+    window.localStorage.setItem("rental-tracker:destinations:checked", JSON.stringify(["d-work"]));
+    const user = userEvent.setup();
+    renderView();
+    const panel = await openPanel(user);
+    expect(pin("Destination: Gym")).not.toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: /^Gym/ }));
+    expect(pin("Destination: Gym")).toHaveAttribute("aria-pressed", "true");
+    await user.click(within(panel).getByRole("button", { name: /^Work/ }));
+    expect(pin("Destination: Gym")).not.toBeInTheDocument();
+    expect(pin("Destination: Work")).toHaveAttribute("aria-pressed", "true");
   });
 
   it("pressing a saved destination highlights its pin with its full name and asks to bring it into view", async () => {

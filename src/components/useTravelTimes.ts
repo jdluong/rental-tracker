@@ -61,6 +61,8 @@ export interface TravelTimes {
   settings: TripSettings;
   setSettings: (s: TripSettings) => void;
   isChecked: (destinationId: string) => boolean;
+  /** The checked destinations' ids (D9); a new set only when the checks change. */
+  checkedIds: ReadonlySet<string>;
   setChecked: (destinationId: string, on: boolean) => void;
   /** The listing times are for; null when none is selected or it has no location. */
   origin: RouteOrigin | null;
@@ -226,6 +228,7 @@ export function useTravelTimes({
     settings,
     setSettings,
     isChecked: (id) => checkedSet.has(id),
+    checkedIds: checkedSet,
     setChecked: (id, on) =>
       setCheckedList((prev) => (on ? [...new Set([...prev, id])] : prev.filter((x) => x !== id))),
     origin,

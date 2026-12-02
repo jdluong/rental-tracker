@@ -138,27 +138,6 @@ export function CollectionView({
   const shownStillExists =
     shownPlace !== null && (shownPlace.preview || destinations.some((d) => savedKey(d.id) === shownPlace.key));
   const highlighted = destinationsOpen && shownPlace && shownStillExists ? shownPlace : null;
-  // D14: while the panel is open, every saved destination has a pin, plus a pressed search result.
-  const destinationPins: DestinationPin[] = useMemo(() => {
-    if (!destinationsOpen) return [];
-    const pins: DestinationPin[] = destinations.flatMap((d) =>
-      d.lat !== null && d.lng !== null
-        ? [
-            {
-              key: savedKey(d.id),
-              lat: d.lat,
-              lng: d.lng,
-              title: d.name,
-              preview: false,
-              highlighted: highlighted?.key === savedKey(d.id),
-            },
-          ]
-        : [],
-    );
-    if (highlighted?.preview)
-      pins.push({ key: highlighted.key, lat: highlighted.lat, lng: highlighted.lng, title: highlighted.title, preview: true, highlighted: true });
-    return pins;
-  }, [destinationsOpen, destinations, highlighted]);
   const reveal = highlighted
     ? { lat: highlighted.lat, lng: highlighted.lng, nonce: highlighted.nonce, key: highlighted.key }
     : null;
@@ -187,6 +166,29 @@ export function CollectionView({
     originUnlocated: selected !== null && origin === null,
     active: destinationsOpen,
   });
+  const checkedIds = travel.checkedIds;
+  // D14/D9: while the panel is open, every checked destination has a pin, plus the one pressed in the
+  // panel (checked or not) or a pressed search result.
+  const destinationPins: DestinationPin[] = useMemo(() => {
+    if (!destinationsOpen) return [];
+    const pins: DestinationPin[] = destinations.flatMap((d) =>
+      d.lat !== null && d.lng !== null && (checkedIds.has(d.id) || highlighted?.key === savedKey(d.id))
+        ? [
+            {
+              key: savedKey(d.id),
+              lat: d.lat,
+              lng: d.lng,
+              title: d.name,
+              preview: false,
+              highlighted: highlighted?.key === savedKey(d.id),
+            },
+          ]
+        : [],
+    );
+    if (highlighted?.preview)
+      pins.push({ key: highlighted.key, lat: highlighted.lat, lng: highlighted.lng, title: highlighted.title, preview: true, highlighted: true });
+    return pins;
+  }, [destinationsOpen, destinations, highlighted, checkedIds]);
   // D3: each checked route drawn faintly; the destination pressed in the panel highlighted, and the
   // one whose row the mouse is over (UI13).
   const highlightedKey = highlighted?.key ?? null;

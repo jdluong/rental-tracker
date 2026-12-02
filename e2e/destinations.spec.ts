@@ -320,14 +320,18 @@ test("D2/D9/D12: travel times are calculated on request, and cached ones come ba
   await expect(destinationRow(page, name)).toContainText("12 min · 5.2 mi");
   await expect(panel(page).getByRole("button", { name: "Calculate routes" })).toBeDisabled();
 
-  // Unchecked: no time, and the choice is remembered.
+  // Unchecked: no time and no pin on the map, and the choice is remembered.
+  const pinOnMap = page.getByTestId("map-pane").getByRole("button", { name: `Destination: ${name}` });
+  await expect(pinOnMap).toHaveCount(1);
   await panel(page).getByRole("checkbox", { name: `Travel time to ${name}` }).uncheck();
   await expect(destinationRow(page, name)).not.toContainText("min");
+  await expect(pinOnMap).toHaveCount(0);
   await page.reload();
   await closeDetails(page);
   await showMap(page);
   await openDestinations(page);
   await expect(panel(page).getByRole("checkbox", { name: `Travel time to ${name}` })).not.toBeChecked();
+  await expect(pinOnMap).toHaveCount(0);
 });
 
 test("D7: each trip setting gives its own route, and switching back reuses the cached one", async ({ page }) => {
