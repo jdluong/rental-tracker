@@ -127,7 +127,7 @@ export function FillFromText({
 /** Marks an input whose value came from pasted text, until it's edited. Point the input's aria-describedby at `id`. */
 export function FromTextMark({ id }: { id: string }) {
   return (
-    <span id={id} className="ml-2 rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-800">
+    <span id={id} className="ml-2 shrink-0 whitespace-nowrap rounded-full bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-800">
       From text
     </span>
   );
