@@ -33,7 +33,7 @@ async function addDestination(page: Page, name: string) {
     .getByRole("list", { name: "Search results" })
     .getByRole("listitem")
     .filter({ has: page.getByText(name, { exact: true }) });
-  await result.getByRole("button", { name: "Add" }).click();
+  await result.getByRole("button", { name: "Add", exact: true }).click();
   await expect(saved(page).getByText(name, { exact: true })).toBeVisible();
 }
 
@@ -52,7 +52,7 @@ test("D10/D11/D4/D15: open the panel from the map, find a place and add it", asy
   await expect(results.getByText(`${name} Annex`, { exact: true })).toBeVisible();
   const row = results.getByRole("listitem").filter({ has: page.getByText(name, { exact: true }) });
   await expect(row).toContainText("Grocery store");
-  await row.getByRole("button", { name: "Add" }).click();
+  await row.getByRole("button", { name: "Add", exact: true }).click();
 
   // Adding leaves add mode and the place is in the list, with its address.
   await expect(search).toBeHidden();
@@ -96,7 +96,7 @@ test("D11: the saved list stays usable in add mode; it says when nothing is foun
     .getByRole("listitem")
     .filter({ has: page.getByText(name, { exact: true }) });
   await expect(again).toContainText("Saved");
-  await expect(again.getByRole("button", { name: "Add" })).toHaveCount(0);
+  await expect(again.getByRole("button", { name: "Add", exact: true })).toHaveCount(0);
 
   await panel(page).getByRole("button", { name: "Cancel" }).click();
   await expect(panel(page).getByRole("searchbox", { name: "Search places" })).toBeHidden();
@@ -244,7 +244,7 @@ test("D13: destinations on the home page: add, filter, rename and delete, shared
     .filter({ has: page.getByText(name, { exact: true }) });
   // No listing is selected on the home page: Add, but no Route.
   await expect(result.getByRole("button", { name: "Route" })).toHaveCount(0);
-  await result.getByRole("button", { name: "Add" }).click();
+  await result.getByRole("button", { name: "Add", exact: true }).click();
   await expect(homeSaved.getByText(name, { exact: true })).toBeVisible();
   // No travel times on the home page.
   await expect(home.getByRole("checkbox")).toHaveCount(0);
@@ -257,7 +257,7 @@ test("D13: destinations on the home page: add, filter, rename and delete, shared
     .getByRole("list", { name: "Search results" })
     .getByRole("listitem")
     .filter({ has: page.getByText(other, { exact: true }) })
-    .getByRole("button", { name: "Add" })
+    .getByRole("button", { name: "Add", exact: true })
     .click();
   await expect(homeSaved.getByText(other, { exact: true })).toBeVisible();
   const filter = home.getByRole("searchbox", { name: "Filter saved destinations" });
@@ -389,7 +389,7 @@ test("D8: Route draws a search result's route on the map, and adding it keeps th
   await expect(map.getByRole("img", { name: `Route to ${checked}` })).not.toHaveAttribute("aria-current", "true");
 
   // Added, it keeps its route: nothing to calculate.
-  await result.getByRole("button", { name: "Add" }).click();
+  await result.getByRole("button", { name: "Add", exact: true }).click();
   await expect(destinationRow(page, name)).toContainText("12 min · 5.2 mi");
   await expect(panel(page).getByRole("button", { name: "Calculate routes" })).toBeDisabled();
   await expect(map.getByRole("button", { name: `Destination: ${name}` })).toHaveAttribute("aria-pressed", "true");
@@ -460,7 +460,7 @@ test.describe("D3: hovering routes", () => {
       .getByRole("list", { name: "Search results" })
       .getByRole("listitem")
       .filter({ has: page.getByText(second, { exact: true }) })
-      .getByRole("button", { name: "Add" })
+      .getByRole("button", { name: "Add", exact: true })
       .click();
     await expect(saved(page).getByText(second, { exact: true })).toBeVisible();
     await panel(page).getByRole("button", { name: "Calculate 2 routes" }).click();
