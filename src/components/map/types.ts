@@ -282,20 +282,31 @@ export function pinText(p: Pick<MapPoint, "label" | "favorite">): string {
   return p.favorite ? `♥ ${p.label}` : p.label;
 }
 
-/** Pin styling shared by both map providers. A hovered pin (UI11) grows and gets a dark outline. */
+/**
+ * Pin styling shared by both map providers (UI17): a white speech bubble with a white outline and
+ * a shadow, so it stands out from the map's own labels. Its tail's tip, 6px below the
+ * bubble, marks the listing's place; the bottom margin makes room for it, so a provider that
+ * anchors content at its bottom center puts the tip on the point. A hovered pin (UI11) grows from
+ * the tip and gets a dark outline.
+ */
 export function pinClassName(selected: boolean, muted = false, favorite = false, hovered = false): string {
   return [
-    "pointer-events-auto select-none whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold shadow",
-    "transition-transform",
+    "pointer-events-auto relative mb-1.5 inline-block select-none whitespace-nowrap rounded-full border-2 px-[9px] py-[3px] text-sm leading-[18px] font-semibold",
+    "shadow-[0_2px_6px_rgba(0,0,0,0.35),0_0_0_1px_rgba(0,0,0,0.12)] transition-transform origin-[50%_calc(100%+6px)]",
+    // The tail: a square turned 45°, in the bubble's fill, with the bubble's outline on its two lower sides.
+    "after:absolute after:-bottom-1.5 after:left-1/2 after:size-[9px] after:-translate-x-1/2 after:rotate-45 after:rounded-br-[2px] after:border-0 after:border-r-2 after:border-b-2 after:border-inherit after:bg-inherit after:content-['']",
     selected
-      ? "z-10 scale-110 border-slate-900 bg-slate-900 text-white"
+      ? "z-10 scale-110 border-white bg-slate-900 text-white"
       : favorite
-        ? "border-rose-400 bg-rose-50 text-rose-800 hover:border-rose-600"
-        : "border-slate-300 bg-white text-slate-900 hover:border-slate-500",
+        ? "border-white bg-rose-50 text-rose-800 hover:border-rose-600"
+        : "border-white bg-white text-slate-900 hover:border-slate-500",
     hovered && !selected ? "z-10 scale-125 border-slate-900 ring-2 ring-slate-900 shadow-lg" : "",
     muted && !selected && !hovered ? "line-through opacity-50" : muted && !selected ? "line-through" : "",
   ].join(" ");
 }
+
+/** Moves a pin drawn at its point so its tail's tip, not its middle, sits on the point (UI17). */
+export const PIN_ON_POINT = "-translate-x-1/2 -translate-y-[calc(100%+6px)]";
 
 /** Whether a listing pin is drawn highlighted for hover (UI11): not when it's already selected. */
 export const isPinHovered = (id: string, hoveredId: string | null | undefined, selectedId: string | null) =>

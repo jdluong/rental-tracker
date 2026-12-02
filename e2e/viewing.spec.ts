@@ -138,3 +138,24 @@ test("UI11: on desktop, hovering a list row highlights its pin without opening a
   await listRow(page, b).hover();
   await expect.poll(width).toBeLessThan(normal * 1.05);
 });
+
+test("UI17: a listing pin is a bigger speech bubble whose tail points at its place", async ({ page }) => {
+  await createCollection(page);
+  const address = uniqueName("1 Bubble St");
+  await addListing(page, { address, pin: true });
+  await closeDetails(page);
+  await showMap(page);
+  const pin = mapPin(page, address);
+  await expect(pin).toHaveAttribute("aria-pressed", "true");
+  // Tapping the empty map, away from the pin, clears the selection.
+  const map = page.getByTestId("map-pane");
+  const mapBox = (await map.boundingBox())!;
+  await map.click({ position: { x: 20, y: mapBox.height / 2 } });
+  await expect(pin).toHaveAttribute("aria-pressed", "false");
+  // 15% bigger than the old 22px-tall pin.
+  const box = (await pin.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(25);
+  // The tail hangs below the bubble and is part of the pin: tapping its tip selects the listing.
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height + 3);
+  await expect(pin).toHaveAttribute("aria-pressed", "true");
+});

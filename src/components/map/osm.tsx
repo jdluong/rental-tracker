@@ -23,6 +23,7 @@ import {
   destinationNameClassName,
   isPinHovered,
   pinClassName,
+  PIN_ON_POINT,
   pinText,
   isRouteHighlighted,
   routeLabelClassName,
@@ -49,7 +50,7 @@ function pinIcon(p: MapPoint, selected: boolean) {
   const tooltip = [title, favorite && "favorite", muted && "no longer available"].filter(Boolean).join(" · ");
   return L.divIcon({
     className: "",
-    html: `<span role="button" tabindex="0" aria-label="${escapeHtml(title)}" title="${escapeHtml(tooltip)}" aria-pressed="${selected}" class="${pinClassName(selected, muted, favorite)} inline-block -translate-x-1/2 -translate-y-1/2" data-testid="map-pin" data-pin-id="${escapeHtml(id)}">${escapeHtml(pinText(p))}</span>`,
+    html: `<span role="button" tabindex="0" aria-label="${escapeHtml(title)}" title="${escapeHtml(tooltip)}" aria-pressed="${selected}" class="${pinClassName(selected, muted, favorite)} ${PIN_ON_POINT}" data-testid="map-pin" data-pin-id="${escapeHtml(id)}">${escapeHtml(pinText(p))}</span>`,
     iconSize: [0, 0],
   });
 }
@@ -204,7 +205,7 @@ export function OsmListingsMap({
     if (!m?.el || !isPinHovered(m.p.id, hoveredId, selectedId)) return;
     const { el, marker, p } = m;
     const base = el.className;
-    el.className = `${pinClassName(false, p.muted, p.favorite, true)} inline-block -translate-x-1/2 -translate-y-1/2`;
+    el.className = `${pinClassName(false, p.muted, p.favorite, true)} ${PIN_ON_POINT}`;
     marker.setZIndexOffset(1500);
     return () => {
       el.className = base;
