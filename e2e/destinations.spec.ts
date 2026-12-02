@@ -572,8 +572,9 @@ test("UI9: with the details column open, the destinations card stays on the map;
     .toBe("clear");
 });
 
-test("UI12: the listing preview card sits in the map's top-left corner, clear of the controls and cards", async ({
+test("UI12: the listing preview card sits at the top of the map (left on desktop, centered on a phone), clear of the controls and cards", async ({
   page,
+  isMobile,
 }) => {
   await collectionWithMap(page);
   const map = page.getByTestId("map-pane");
@@ -583,7 +584,9 @@ test("UI12: the listing preview card sits in the map's top-left corner, clear of
     const c = (await card.boundingBox())!;
     const m = (await map.boundingBox())!;
     if (c.y > m.y + 80) return "not at the top";
-    if (c.x > m.x + 80) return "not at the left";
+    if (isMobile) {
+      if (Math.abs(c.x + c.width / 2 - (m.x + m.width / 2)) > 2) return "not centered";
+    } else if (c.x > m.x + 80) return "not at the left";
     if (c.x < m.x || c.x + c.width > m.x + m.width) return "outside the map";
     for (const o of others) if (overlaps(c, (await o.boundingBox())!)) return `over ${await o.textContent()}`;
     return "clear";

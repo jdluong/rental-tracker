@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type DependencyList, type RefObject } from "react";
+import { MAP_PROVIDER } from "@/lib/config";
 import { insetsFromCards, NO_INSETS, previewPlacement, type MapInsets, type PreviewPlacement } from "./map/types";
 
 /**
@@ -68,6 +69,12 @@ export function usePreviewPlacement(
       const next = previewPlacement(
         pane.getBoundingClientRect(),
         els.map((el) => el.getBoundingClientRect()),
+        {
+          // OpenStreetMap's zoom buttons sit at the top left; Google's map has none there.
+          left: MAP_PROVIDER === "osm" ? 56 : 12,
+          // A phone centers the card at the top; desktop keeps it in the top-left corner.
+          center: typeof window.matchMedia === "function" && !window.matchMedia("(min-width: 768px)").matches,
+        },
       );
       setPlacement((prev) =>
         prev.top === next.top && prev.left === next.left && prev.right === next.right ? prev : next,

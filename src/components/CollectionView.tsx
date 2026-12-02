@@ -464,10 +464,11 @@ export function CollectionView({
             )}
 
             {selected && !detailOpen && (
-              // UI12: in the map's top-left corner, right of its zoom controls and clear of the
-              // Destinations button and the destinations card. Hidden while details are open.
+              // UI12: in the map's top-left corner on desktop, centered at the top on a phone; clear
+              // of the map's zoom controls, the Destinations button and the destinations card.
+              // Hidden while details are open.
               <div
-                className="pointer-events-none absolute z-[1000] flex justify-start"
+                className="pointer-events-none absolute z-[1000] flex justify-center md:justify-start"
                 style={{ top: preview.top, left: preview.left, right: preview.right }}
               >
                 <div

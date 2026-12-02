@@ -235,12 +235,13 @@ export interface PreviewPlacement {
  * controls (`left`), and left of anything along the top right (the Destinations button, the
  * destinations card). When that leaves less than `minWidth`, it drops below the short things in its
  * way (e.g. the button) instead. Rects are in page pixels; the result is in pixels from the pane's
- * edges. The card sits at the left of this room.
+ * edges. The card sits at the left of this room on desktop; on a phone (`center`) the room is made
+ * the same on both sides and the card is centered at the top.
  */
 export function previewPlacement(
   pane: { left: number; top: number; right: number; width: number; height: number },
   obstacles: { left: number; top: number; right: number; bottom: number; width: number }[],
-  { left = 56, gap = 12, minWidth = 280, cardHeight = 64 } = {},
+  { left = 56, gap = 12, minWidth = 280, cardHeight = 64, center = false } = {},
 ): PreviewPlacement {
   const shown = obstacles.filter((o) => o.width > 0 && o.width < pane.width * 0.9);
   const inBand = (top: number) =>
@@ -255,6 +256,11 @@ export function previewPlacement(
       top = Math.max(...short.map((o) => o.bottom - pane.top)) + gap / 1.5;
       right = rightAt(top);
     }
+  }
+  // Centered (a phone): the same room on both sides, so the card sits in the middle.
+  if (center) {
+    const side = Math.round(Math.max(left, right));
+    return { top: Math.round(top), left: side, right: side };
   }
   return { top: Math.round(top), left, right: Math.round(right) };
 }

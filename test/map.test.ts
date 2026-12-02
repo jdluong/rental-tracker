@@ -129,3 +129,31 @@ describe("UI12: the preview card covers the top of the map", () => {
     expect(insetsFromCards(pane, [], [{ top: 112, height: 70 }])).toEqual({ right: 0, bottom: 0, top: 82 });
   });
 });
+
+describe("UI12: a phone centers the preview card at the top", () => {
+  const phone = { left: 0, top: 300, right: 412, width: 412, height: 500 };
+  const rect = (left: number, top: number, width: number, height: number) => ({
+    left,
+    top,
+    right: left + width,
+    bottom: top + height,
+    width,
+  });
+
+  it("the same room on both sides: clear of OpenStreetMap's zoom buttons on the left", () => {
+    expect(previewPlacement(phone, [rect(0, 500, 412, 300)], { left: 56, center: true })).toEqual({
+      top: 12,
+      left: 56,
+      right: 56,
+    });
+  });
+
+  it("with Google's map (no controls at the top left), nearly full width", () => {
+    expect(previewPlacement(phone, [], { left: 12, center: true })).toEqual({ top: 12, left: 12, right: 12 });
+  });
+
+  it("below the Destinations button, still centered", () => {
+    const button = rect(272, 312, 128, 38);
+    expect(previewPlacement(phone, [button], { left: 56, center: true })).toEqual({ top: 58, left: 56, right: 56 });
+  });
+});
