@@ -626,7 +626,7 @@ test("UI14: on a phone, the whole sheet scrolls as one, so the list isn't squeez
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 
-test("UI15: on a phone the sheet peeks with its controls on one row, and expands from its handle", async ({
+test("UI15: on a phone the sheet peeks with its controls on one row, expands to half the map, and grows for search", async ({
   page,
   isMobile,
 }) => {
@@ -645,28 +645,41 @@ test("UI15: on a phone the sheet peeks with its controls on one row, and expands
     return;
   }
 
-  const share = async () => (await panel(page).boundingBox())!.height / (await page.getByTestId("map-pane").boundingBox())!.height;
-  // Peek: most of the map stays in view.
-  await expect.poll(share).toBeLessThanOrEqual(0.51);
+  const heights = async () => ({
+    sheet: (await panel(page).boundingBox())!.height,
+    map: (await page.getByTestId("map-pane").boundingBox())!.height,
+  });
+  // Peek: the controls and about a row, 30% of the map (at least 12rem = 192px).
+  const atPeek = async () => {
+    const h = await heights();
+    return h.sheet <= Math.max(h.map * 0.3, 192) + 1;
+  };
+  const share = async () => {
+    const h = await heights();
+    return h.sheet / h.map;
+  };
+  await expect.poll(atPeek).toBe(true);
   // One row: the trip summary, Calculate and + Add side by side.
   const boxes = await Promise.all([trip, calculate, add].map(async (l) => (await l.boundingBox())!));
   const middles = boxes.map((b) => b.y + b.height / 2);
   expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(12);
 
-  // Peek leaves out the empty filter field, to show more rows; expanded shows it.
+  // Peek leaves out the empty filter field, to show more rows; expanded (half the map) shows it.
   const filter = panel(page).getByRole("searchbox", { name: "Filter saved destinations" });
-  await addDestination(page, uniqueName("Gym"));
+  for (const n of ["Gym", "Work", "Park"]) await addDestination(page, uniqueName(n));
+  await expect.poll(atPeek).toBe(true);
   await expect(filter).toBeHidden();
   await handle.click();
   await expect(handle).toHaveAccessibleName("Collapse destinations");
-  await expect.poll(share).toBeGreaterThan(0.8);
+  await expect.poll(share).toBeGreaterThan(0.45);
+  await expect.poll(share).toBeLessThanOrEqual(0.51);
   await expect(filter).toBeVisible();
   await handle.click();
-  await expect.poll(share).toBeLessThanOrEqual(0.51);
+  await expect.poll(atPeek).toBe(true);
 
-  // Adding expands it for the search and keyboard; Cancel brings it back.
+  // Searching to add one makes it tall, for the results and the keyboard; Cancel brings it back.
   await add.click();
   await expect.poll(share).toBeGreaterThan(0.8);
   await panel(page).getByRole("button", { name: "Cancel" }).click();
-  await expect.poll(share).toBeLessThanOrEqual(0.51);
+  await expect.poll(atPeek).toBe(true);
 });

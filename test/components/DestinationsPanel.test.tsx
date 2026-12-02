@@ -142,20 +142,13 @@ describe("UI15: the phone sheet opens at peek height and expands", () => {
     expect(handle(panel)).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("adding a destination expands it, and leaving add mode returns it to peek", async () => {
+  it("searching to add a destination leaves the peek or expanded choice as it was", async () => {
     const user = userEvent.setup();
     renderView();
     const panel = await openPanel(user);
     await user.click(within(panel).getByRole("button", { name: "+ Add destination" }));
-    expect(handle(panel)).toHaveAttribute("aria-expanded", "true");
     await user.click(within(panel).getByRole("button", { name: "Cancel" }));
     expect(handle(panel)).toHaveAttribute("aria-expanded", "false");
-  });
-
-  it("an already expanded sheet stays expanded after adding", async () => {
-    const user = userEvent.setup();
-    renderView();
-    const panel = await openPanel(user);
     await user.click(handle(panel));
     await user.click(within(panel).getByRole("button", { name: "+ Add destination" }));
     await user.click(within(panel).getByRole("button", { name: "Cancel" }));

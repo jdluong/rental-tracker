@@ -85,15 +85,12 @@ export function DestinationsPanel({
   const [adding, setAdding] = useState(false);
   const addButton = useRef<HTMLButtonElement>(null);
   const wasAdding = useRef(false);
-  // UI15: on a phone the sheet opens at "peek" height, leaving most of the map in view, and expands
-  // for adding and editing. Adding a destination expands it, and leaving add mode returns it.
+  // UI15: on a phone the sheet opens at "peek" height (the controls and about one row: 30% of the
+  // map, at least 12rem), leaving most of the map in view, and expands to half the map from its
+  // handle. Searching to add a destination makes it tall (85%), since the keyboard covers the bottom
+  // of the screen; leaving add mode returns it to peek or half, whichever it was.
   const [expanded, setExpanded] = useState(false);
-  const expandedForAdding = useRef(false);
-  const startAdding = () => {
-    expandedForAdding.current = !expanded;
-    setExpanded(true);
-    setAdding(true);
-  };
+  const startAdding = () => setAdding(true);
   // A swipe up or down on the handle or title expands or collapses the sheet (touch and pen).
   const swipeStart = useRef<number | null>(null);
   const swipe = {
@@ -122,7 +119,7 @@ export function DestinationsPanel({
       // Phone: a bottom sheet, at peek or expanded height (UI15). Desktop (UI9): top-aligned and only
       // as tall as its content, up to 70% of the map, scrolling inside past that.
       className={`absolute inset-x-0 bottom-0 z-[1050] flex flex-col rounded-t-2xl border-t border-slate-200 bg-white shadow-2xl transition-[max-height] md:inset-x-auto md:top-3 md:right-3 md:bottom-auto md:max-h-[70%] md:w-[360px] md:rounded-xl md:border ${
-        expanded ? "max-h-[85%]" : "max-h-[50%]"
+        adding ? "max-h-[85%]" : expanded ? "max-h-[50%]" : "max-h-[max(30%,12rem)]"
       }`}
     >
       {/* UI15: the sheet's handle (phone only): tap, or swipe up or down, to expand or collapse. */}
@@ -185,8 +182,6 @@ export function DestinationsPanel({
               onHidePreview={onHidePreview}
               onDone={(added, shown) => {
                 setAdding(false);
-                if (expandedForAdding.current) setExpanded(false);
-                expandedForAdding.current = false;
                 // A destination added here is checked, ready for travel times (D9).
                 if (added) travel.setChecked(added, true);
                 if (shown) onShow(shown);
