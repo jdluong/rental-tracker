@@ -37,6 +37,9 @@ const actions = vi.hoisted(() => ({
   addDestinationAction: vi.fn<(place: unknown) => Promise<{ id: string } | { error: string }>>(async () => ({
     id: "d-new",
   })),
+  addFreewayDestinationAction: vi.fn<(input: unknown) => Promise<{ id: string } | { error: string }>>(async () => ({
+    id: "d-405",
+  })),
   renameDestinationAction: vi.fn<(id: string, name: string) => Promise<string | undefined>>(async () => undefined),
   deleteDestinationAction: vi.fn<(id: string) => Promise<void>>(async () => {}),
   getCachedRoutesAction: vi.fn(async () => ({ routes: [] })),
@@ -68,6 +71,7 @@ const gym: Destination = {
   id: "d-gym",
   name: "Gym",
   kind: "concrete",
+  freeway: null,
   address: "1 Fit St",
   lat: 37.7,
   lng: -122.4,
@@ -78,6 +82,7 @@ const work: Destination = {
   id: "d-work",
   name: "Work",
   kind: "concrete",
+  freeway: null,
   address: "500 Office Rd",
   lat: 37.78,
   lng: -122.4,
@@ -328,6 +333,80 @@ describe("D11: add a destination by place search", () => {
   });
 });
 
+describe("D6: add a freeway entrance from the add search", () => {
+  async function search(user: ReturnType<typeof userEvent.setup>, query: string, destinations = [work]) {
+    renderView(destinations);
+    const panel = await openPanel(user);
+    await user.click(within(panel).getByRole("button", { name: "+ Add destination" }));
+    await user.type(within(panel).getByRole("searchbox", { name: "Search places" }), query);
+    return panel;
+  }
+  const lists = (panel: HTMLElement) =>
+    within(panel)
+      .getAllByRole("list", { name: /^(Freeways|Search results)$/ })
+      .map((l) => l.getAttribute("aria-label"));
+
+  it("D6: a freeway and direction shows its row above the place results; Add saves it and leaves add mode", async () => {
+    const user = userEvent.setup();
+    const panel = await search(user, "405 N");
+    await within(panel).findByRole("list", { name: "Search results" });
+    expect(lists(panel)).toEqual(["Freeways", "Search results"]);
+    const freeways = within(panel).getByRole("list", { name: "Freeways" });
+    expect(freeways).toHaveTextContent("405 NI-405 North · nearest entrance per listing");
+    await user.click(within(freeways).getByRole("button", { name: "Add 405 N" }));
+    expect(actions.addFreewayDestinationAction).toHaveBeenCalledWith({
+      name: "405 N",
+      freeway: expect.objectContaining({ number: "405", networks: ["US:I"], direction: "N" }),
+    });
+    expect(actions.addDestinationAction).not.toHaveBeenCalled();
+    expect(within(panel).queryByRole("searchbox", { name: "Search places" })).not.toBeInTheDocument();
+  });
+
+  it("D6: a bare number (maybe an address) offers both directions below the place results", async () => {
+    const user = userEvent.setup();
+    const panel = await search(user, "405");
+    await within(panel).findByRole("list", { name: "Search results" });
+    expect(lists(panel)).toEqual(["Search results", "Freeways"]);
+    const freeways = within(panel).getByRole("list", { name: "Freeways" });
+    expect(within(freeways).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Add 405 N",
+      "Add 405 S",
+    ]);
+  });
+
+  it("D6: an address isn't taken for a freeway, and a freeway already saved isn't offered again", async () => {
+    const user = userEvent.setup();
+    const saved: Destination = {
+      ...work,
+      id: "d-405",
+      name: "My 405",
+      kind: "freeway",
+      freeway: { number: "405", networks: ["US:I"], direction: "N" },
+      lat: null,
+      lng: null,
+    };
+    const panel = await search(user, "405 Main St", [saved]);
+    await within(panel).findByRole("list", { name: "Search results" });
+    expect(within(panel).queryByRole("list", { name: "Freeways" })).not.toBeInTheDocument();
+    const box = within(panel).getByRole("searchbox", { name: "Search places" });
+    await user.clear(box);
+    await user.type(box, "405 N");
+    const freeways = await within(panel).findByRole("list", { name: "Freeways" });
+    expect(within(freeways).queryByRole("button", { name: "Add 405 N" })).not.toBeInTheDocument();
+    expect(freeways).toHaveTextContent("Saved");
+  });
+
+  it("D6: with no places found, the freeway row still shows, without a \"No places found\" message", async () => {
+    actions.searchPlacesAction.mockImplementation(async () => ({ places: [] }));
+    const user = userEvent.setup();
+    const panel = await search(user, "405 S");
+    expect(await within(panel).findByRole("button", { name: "Add 405 S" })).toBeInTheDocument();
+    await vi.waitFor(() => expect(actions.searchPlacesAction).toHaveBeenCalled());
+    await vi.waitFor(() => expect(within(panel).queryByText("Searching…")).not.toBeInTheDocument());
+    expect(within(panel).queryByText(/No places found/)).not.toBeInTheDocument();
+  });
+});
+
 describe("D11: filter saved destinations", () => {
   const savedNames = (panel: HTMLElement) =>
     within(within(panel).getByRole("list", { name: "Saved destinations" }))
@@ -501,7 +580,7 @@ describe("D14: destinations on the map", () => {
         labels={labels}
         listings={[oak, noPin]}
         initialListingId={null}
-        destinations={[work, { ...grocery, id: "d-new", kind: "concrete", placeId: grocery.googlePlaceId }]}
+        destinations={[work, { ...grocery, id: "d-new", kind: "concrete", freeway: null, placeId: grocery.googlePlaceId }]}
       />,
     );
     expect(pin("Destination: Corner Grocery")).toHaveAttribute("aria-pressed", "true");

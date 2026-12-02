@@ -12,6 +12,7 @@ import { PhotoError, readPhotoFromForm, type PhotoUpload } from "@/lib/photos";
 import {
   destinationNameSchema,
   newDestinationSchema,
+  newFreewayDestinationSchema,
   searchBiasSchema,
   type PlaceResult,
   type SearchBias,
@@ -25,6 +26,7 @@ import {
   type RouteResult,
 } from "@/lib/routes";
 import { computeRoute, NoRoutesKeyError } from "@/lib/route-service";
+import { findFreewayPoint } from "@/lib/freeway-service";
 
 // NOTE: these actions are callable by anyone who can reach the server.
 // Until sign-in ships (P0 #16), set APP_PASSWORD on any deployed instance (see src/proxy.ts).
@@ -329,6 +331,23 @@ export async function addDestinationAction(
   return { id };
 }
 
+/** D6: saves a freeway destination, e.g. "405 N". Returns its id, or why it failed. */
+export async function addFreewayDestinationAction(input: {
+  name: string;
+  freeway: { number: string; networks: string[]; direction: string };
+}): Promise<{ id: string } | { error: string }> {
+  const parsed = newFreewayDestinationSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  let id: string;
+  try {
+    id = (await repo.createFreewayDestination(await getDb(), parsed.data)).id;
+  } catch (e) {
+    return { error: message(e) };
+  }
+  refresh();
+  return { id };
+}
+
 export async function renameDestinationAction(id: string, name: string): Promise<string | undefined> {
   const input = destinationNameSchema.safeParse(name);
   if (!input.success) return input.error.issues[0].message;
@@ -365,6 +384,8 @@ export type RoutesResult =
       routes: RouteAnswer[];
       /** Destinations Google found no route to with these settings. */
       none?: { destinationId: string; tripKey: string }[];
+      /** Freeway destinations with no entrance (or exit) within reach of the listing (D6). */
+      noFreewayPoint?: { destinationId: string; tripKey: string }[];
       /** Destinations whose route request failed (try again). */
       failed?: { destinationId: string; tripKey: string }[];
     }
@@ -408,16 +429,27 @@ export async function calculateRoutesAction(req: RouteRequest): Promise<RoutesRe
   const missing = keys.filter((k) => !has.has(`${k.destinationId}|${k.tripKey}`));
   const when = nextTripTime(r.settings, r.timeZone);
 
+  // Each outcome: a route, null when Google found none, or "no-freeway-point" (D6).
   const outcomes = await Promise.allSettled(
-    missing.map(async (k) => {
+    missing.map(async (k): Promise<RouteResult | null | "no-freeway-point"> => {
       const d = destinations.get(k.destinationId)!;
-      const place = { lat: d.lat!, lng: d.lng! };
+      let place: { lat: number; lng: number } | null;
+      if (d.freeway) {
+        // D6: this listing's nearest entrance (to the freeway) or exit (from it), looked up once
+        // per listing and direction: other trip settings reuse it.
+        place =
+          (await repo.getCachedFreewayPoint(db, r.listingId, d.id, r.settings.direction)) ??
+          (await findFreewayPoint(d.freeway, from, r.settings.direction === "to" ? "entrance" : "exit"));
+        if (!place) return "no-freeway-point";
+      } else {
+        place = { lat: d.lat!, lng: d.lng! };
+      }
       const route =
         r.settings.direction === "to"
           ? await computeRoute(from, place, r.settings, when)
           : await computeRoute(place, from, r.settings, when);
       if (route) await repo.saveRoute(db, { listingId: r.listingId, ...k, from, to: place, ...route });
-      return route;
+      return route && { ...route, place };
     }),
   );
   if (outcomes.some((o) => o.status === "rejected" && o.reason instanceof NoRoutesKeyError)) {
@@ -425,17 +457,19 @@ export async function calculateRoutesAction(req: RouteRequest): Promise<RoutesRe
   }
   const routes: RouteAnswer[] = [...cached];
   const none: { destinationId: string; tripKey: string }[] = [];
+  const noFreewayPoint: { destinationId: string; tripKey: string }[] = [];
   const failed: { destinationId: string; tripKey: string }[] = [];
   outcomes.forEach((o, i) => {
     const { destinationId, tripKey } = missing[i];
     if (o.status === "rejected") {
       console.error("Route request failed:", o.reason);
       failed.push({ destinationId, tripKey });
-    } else if (o.value) routes.push({ destinationId, tripKey, ...o.value });
+    } else if (o.value === "no-freeway-point") noFreewayPoint.push({ destinationId, tripKey });
+    else if (o.value) routes.push({ destinationId, tripKey, ...o.value });
     else none.push({ destinationId, tripKey });
   });
   if (missing.length > 0) await repo.deleteExpiredRoutes(db).catch(() => {});
-  return { routes, none, failed };
+  return { routes, none, noFreewayPoint, failed };
 }
 
 const quickRouteRequestSchema = z.object({

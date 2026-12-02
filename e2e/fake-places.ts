@@ -8,6 +8,10 @@
 // points. Driving north takes 12 min and south 14 min, so a listing → destination route (places
 // sit north of the listing) reads "12 min" and the way back "14 min"; walking takes 40 min and
 // transit 25 min.
+//
+// Overpass (OpenStreetMap), POST /api/interpreter (D6): a freeway going north has an on-ramp that
+// joins it just north of the point asked about (so the drive there reads "12 min") and an off-ramp
+// leaving it just south. Going south (or east or west), there's no entrance anywhere near.
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { encodePolyline } from "../src/lib/polyline";
@@ -51,11 +55,32 @@ function near(body: Body): { latitude: number; longitude: number } {
   return { latitude: 37.77, longitude: -122.42 };
 }
 
+function fakeOverpass(raw: string) {
+  const query = new URLSearchParams(raw).get("data") ?? "";
+  const around = /around:\d+,(-?[\d.]+),(-?[\d.]+)/.exec(query);
+  if (!around || !query.includes('[direction="north"]')) return { elements: [] };
+  const [lat, lng] = [Number(around[1]), Number(around[2])];
+  return {
+    elements: [
+      { type: "node", id: 1 },
+      { type: "node", id: 2 },
+      // On-ramp: its last node (on the freeway) is the entrance.
+      { type: "way", id: 10, nodes: [5, 1], geometry: [{ lat: lat + 0.004, lon: lng }, { lat: lat + 0.006, lon: lng }] },
+      // Off-ramp: its first node is on the freeway.
+      { type: "way", id: 11, nodes: [2, 6], geometry: [{ lat: lat - 0.006, lon: lng }, { lat: lat - 0.004, lon: lng }] },
+    ],
+  };
+}
+
 export async function startFakePlaces(): Promise<{ url: string; close: () => void }> {
   const server = createServer((req, res) => {
     let raw = "";
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
+      if (req.method === "POST" && req.url === "/api/interpreter") {
+        res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(fakeOverpass(raw)));
+        return;
+      }
       if (req.method === "POST" && req.url === "/directions/v2:computeRoutes" && req.headers["x-goog-api-key"]) {
         res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(fakeRoute(JSON.parse(raw))));
         return;

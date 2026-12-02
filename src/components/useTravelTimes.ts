@@ -8,7 +8,7 @@ import {
   type QuickRouteResult,
   type RoutesResult,
 } from "@/app/actions";
-import type { Destination } from "@/lib/destinations";
+import { isRoutable, type Destination } from "@/lib/destinations";
 import {
   parseChecked,
   parseTripSettings,
@@ -26,7 +26,7 @@ export type RouteState =
   | { status: "uncalculated" }
   | { status: "calculating" }
   | { status: "done"; route: RouteResult }
-  | { status: "none" } // Google found no route
+  | { status: "none"; noFreewayPoint?: boolean } // Google found no route; D6: or no freeway entrance near
   | { status: "failed" }; // the request failed; Calculate tries again
 
 /** D8: a search result's quick route, in the trip's direction. */
@@ -55,6 +55,8 @@ export interface ShownRoute {
   destinationName: string;
   direction: Direction;
   route: RouteResult;
+  /** The destination's point: its place, or a freeway's entrance for this listing (D6). */
+  end: { lat: number; lng: number };
 }
 
 export interface TravelTimes {
@@ -70,6 +72,11 @@ export interface TravelTimes {
   originUnlocated: boolean;
   /** Null when the destination isn't checked or no listing is selected. */
   stateFor: (d: Destination) => RouteState | null;
+  /**
+   * Where a destination is on the map: its place, or for a freeway (D6) the entrance (or exit) the
+   * selected listing's route goes to, once calculated; null when not known.
+   */
+  pointFor: (d: Destination) => { lat: number; lng: number } | null;
   /** Checked destinations with no route yet for this listing and these settings (D12). */
   toCalculate: number;
   calculate: () => void;
@@ -81,7 +88,6 @@ export interface TravelTimes {
   quickRoute: (place: QuickPlace) => void;
 }
 
-const located = (d: Destination) => d.lat !== null && d.lng !== null;
 
 /**
  * Trip settings (D7) and checked destinations (D9), remembered on this device, and the travel
@@ -121,7 +127,7 @@ export function useTravelTimes({
     if (!active || !origin) return [];
     const trip = tripKey(settings, timeZone);
     return destinations
-      .filter((d) => checkedSet.has(d.id) && located(d))
+      .filter((d) => checkedSet.has(d.id) && isRoutable(d))
       .map((d) => ({ d, direction: settings.direction, trip, key: keyFor(origin, d.id, trip) }));
   }, [active, origin, destinations, checkedSet, settings, timeZone, keyFor]);
 
@@ -182,6 +188,8 @@ export function useTravelTimes({
             const route = "routes" in res ? res.routes.find(match) : undefined;
             if (route) next[t.key] = { status: "done", route };
             else if ("routes" in res && res.none?.some(match)) next[t.key] = { status: "none" };
+            else if ("routes" in res && res.noFreewayPoint?.some(match))
+              next[t.key] = { status: "none", noFreewayPoint: true };
             else next[t.key] = { status: "failed" };
           }
           return next;
@@ -209,16 +217,27 @@ export function useTravelTimes({
   };
 
   const stateFor = (d: Destination): RouteState | null => {
-    if (!active || !origin || !checkedSet.has(d.id) || !located(d)) return null;
+    if (!active || !origin || !checkedSet.has(d.id) || !isRoutable(d)) return null;
     return states[keyFor(origin, d.id, tripKey(settings, timeZone))] ?? { status: "loading" };
   };
+
+  const pointFor = useCallback(
+    (d: Destination) => {
+      if (d.lat !== null && d.lng !== null) return { lat: d.lat, lng: d.lng };
+      if (!active || !origin || !checkedSet.has(d.id)) return null;
+      const s = states[keyFor(origin, d.id, tripKey(settings, timeZone))];
+      return s?.status === "done" ? (s.route.place ?? null) : null;
+    },
+    [active, origin, checkedSet, states, settings, timeZone, keyFor],
+  );
 
   const routes: ShownRoute[] = useMemo(
     () =>
       targets.flatMap((t) => {
         const s = states[t.key];
-        return s?.status === "done" && s.route.polyline
-          ? [{ destinationId: t.d.id, destinationName: t.d.name, direction: t.direction, route: s.route }]
+        const end = t.d.lat !== null && t.d.lng !== null ? { lat: t.d.lat, lng: t.d.lng } : s?.status === "done" ? s.route.place : null;
+        return s?.status === "done" && s.route.polyline && end
+          ? [{ destinationId: t.d.id, destinationName: t.d.name, direction: t.direction, route: s.route, end }]
           : [];
       }),
     [targets, states],
@@ -234,6 +253,7 @@ export function useTravelTimes({
     origin,
     originUnlocated,
     stateFor,
+    pointFor,
     toCalculate,
     calculate,
     routes,

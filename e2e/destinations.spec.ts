@@ -707,3 +707,39 @@ test("UI18: the Destinations button sits at the bottom left on a phone, the top 
     expect(b.y - m.y).toBeLessThan(30);
   }
 });
+
+test("D6: add a freeway and direction; each listing routes to its own nearest entrance", async ({ page }, testInfo) => {
+  // Destinations are shared by every test, and a freeway can be saved once: each project uses its own.
+  const number = testInfo.project.name === "phone" ? "605" : "405";
+  await collectionWithMap(page);
+  await openDestinations(page);
+
+  async function addFreeway(query: string, name: string) {
+    await panel(page).getByRole("button", { name: "+ Add destination" }).click();
+    await panel(page).getByRole("searchbox", { name: "Search places" }).fill(query);
+    const freeways = panel(page).getByRole("list", { name: "Freeways" });
+    await expect(freeways).toContainText(`I-${number} ${name.endsWith("N") ? "North" : "South"}`);
+    // Saved by an earlier attempt of this test: it's offered as saved, not added twice.
+    const add = freeways.getByRole("button", { name: `Add ${name}` });
+    if (await add.isVisible()) await add.click();
+    else await panel(page).getByRole("button", { name: "Cancel" }).click();
+    await expect(saved(page).getByText(name, { exact: true })).toBeVisible();
+    await panel(page).getByRole("checkbox", { name: `Travel time to ${name}` }).check();
+  }
+
+  const north = `${number} N`;
+  await addFreeway(`I-${number} north`, north);
+  await expect(destinationRow(page, north)).toContainText(`I-${number} North · Freeway entrance`);
+  // No entrance known before calculating, so no pin yet.
+  const pin = page.getByTestId("map-pane").getByRole("button", { name: `Destination: ${north}` });
+  await expect(pin).toHaveCount(0);
+  await panel(page).getByRole("button", { name: "Calculate 1 route" }).click();
+  await expect(destinationRow(page, north)).toContainText("12 min");
+  await expect(pin).toHaveCount(1);
+
+  // The stand-in has no southbound entrance near any listing.
+  const south = `${number} S`;
+  await addFreeway(`${number} sb`, south);
+  await panel(page).getByRole("button", { name: "Calculate 1 route" }).click();
+  await expect(destinationRow(page, south)).toContainText(`No ${south} entrance within 5 km`);
+});

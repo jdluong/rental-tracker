@@ -12,7 +12,8 @@ import {
 import { labelDefsSchema, newLabelId, type LabelDef, type LabelInput } from "@/lib/labels";
 import type { CollectionListing, ListingFacts, PropertyType } from "@/lib/listings";
 import type { PhotoUpload } from "@/lib/photos";
-import type { Destination, NewDestination } from "@/lib/destinations";
+import type { Destination, NewDestination, NewFreewayDestination } from "@/lib/destinations";
+import { FREEWAY_CATEGORY, freewayLabel, freewayRefSchema } from "@/lib/freeways";
 import type { RouteResult } from "@/lib/routes";
 
 export interface CollectionSummary {
@@ -658,13 +659,16 @@ export async function getListingPhoto(
   return row ? { contentType: row.content_type, bytes: Buffer.from(row.data, "base64") } : null;
 }
 
+type LatLngPoint = { lat: number; lng: number };
+
 // ---------- destinations (D1, D4) ----------
 // One flat list, shared by both users and every collection.
 
 type DestinationRow = {
   id: string;
   name: string;
-  kind: "concrete" | "fuzzy";
+  kind: Destination["kind"];
+  freeway: unknown;
   address: string | null;
   lat: number | null;
   lng: number | null;
@@ -676,6 +680,7 @@ const toDestination = (r: DestinationRow): Destination => ({
   id: r.id,
   name: r.name,
   kind: r.kind,
+  freeway: r.freeway ? freewayRefSchema.parse(typeof r.freeway === "string" ? JSON.parse(r.freeway) : r.freeway) : null,
   address: r.address,
   lat: r.lat === null ? null : Number(r.lat),
   lng: r.lng === null ? null : Number(r.lng),
@@ -683,10 +688,12 @@ const toDestination = (r: DestinationRow): Destination => ({
   placeId: r.place_id,
 });
 
+const DESTINATION_COLUMNS = "id, name, kind, freeway, address, lat, lng, category, place_id";
+
 /** Every destination, by name. */
 export async function listDestinations(db: Queryable): Promise<Destination[]> {
   const rows = await db.query<DestinationRow>(
-    "select id, name, kind, address, lat, lng, category, place_id from destinations order by lower(name), created_at",
+    `select ${DESTINATION_COLUMNS} from destinations order by lower(name), created_at`,
   );
   return rows.map(toDestination);
 }
@@ -696,8 +703,19 @@ export async function createDestination(db: Queryable, d: NewDestination): Promi
   const [row] = await db.query<DestinationRow>(
     `insert into destinations (name, kind, address, lat, lng, category, place_id)
      values ($1, 'concrete', $2, $3, $4, $5, $6)
-     returning id, name, kind, address, lat, lng, category, place_id`,
+     returning ${DESTINATION_COLUMNS}`,
     [d.name, d.address, d.lat, d.lng, d.category, d.placeId],
+  );
+  return toDestination(row);
+}
+
+/** Saves a freeway destination (D6), e.g. "405 N": no location, its address spells out the freeway. */
+export async function createFreewayDestination(db: Queryable, d: NewFreewayDestination): Promise<Destination> {
+  const [row] = await db.query<DestinationRow>(
+    `insert into destinations (name, kind, freeway, address, category)
+     values ($1, 'freeway', $2::text::jsonb, $3, $4)
+     returning ${DESTINATION_COLUMNS}`,
+    [d.name, JSON.stringify(d.freeway), freewayLabel(d.freeway), FREEWAY_CATEGORY],
   );
   return toDestination(row);
 }
@@ -716,13 +734,13 @@ export async function deleteDestination(db: Queryable, id: string): Promise<void
   await db.query("delete from destinations where id = $1", [id]);
 }
 
-/** Located destinations by id; ids that don't exist (or have no location) are left out. */
+/** Routable destinations by id (located, or freeways: D6); others, and ids that don't exist, are left out. */
 export async function getDestinations(db: Queryable, ids: string[]): Promise<Destination[]> {
   const valid = ids.filter(isUuid);
   if (valid.length === 0) return [];
   const rows = await db.query<DestinationRow>(
-    `select id, name, kind, address, lat, lng, category, place_id
-       from destinations where id = any($1::uuid[]) and lat is not null`,
+    `select ${DESTINATION_COLUMNS}
+       from destinations where id = any($1::uuid[]) and (lat is not null or kind = 'freeway')`,
     [valid],
   );
   return rows.map(toDestination);
@@ -773,13 +791,18 @@ export async function getCachedRoutes(
     duration_s: number;
     distance_m: number;
     polyline: string;
+    destination_lat: number;
+    destination_lng: number;
+    kind: Destination["kind"];
   }>(
-    `select rc.destination_id, rc.trip_key, rc.duration_s, rc.distance_m, rc.polyline
+    `select rc.destination_id, rc.trip_key, rc.duration_s, rc.distance_m, rc.polyline,
+            rc.destination_lat, rc.destination_lng, d.kind
        from route_cache rc
        join listings l on l.id = rc.listing_id
         and abs(l.lat - rc.listing_lat) < $5 and abs(l.lng - rc.listing_lng) < $5
        join destinations d on d.id = rc.destination_id
-        and abs(d.lat - rc.destination_lat) < $5 and abs(d.lng - rc.destination_lng) < $5
+        and (d.kind = 'freeway'
+             or (abs(d.lat - rc.destination_lat) < $5 and abs(d.lng - rc.destination_lng) < $5))
        join unnest($2::uuid[], $3::text[]) as k(destination_id, trip_key)
          on k.destination_id = rc.destination_id and k.trip_key = rc.trip_key
       where rc.listing_id = $1
@@ -798,7 +821,35 @@ export async function getCachedRoutes(
     durationS: Number(r.duration_s),
     distanceM: Number(r.distance_m),
     polyline: r.polyline,
+    // D6: a freeway has no place of its own; the route went to this listing's entrance.
+    ...(r.kind === "freeway" ? { place: { lat: Number(r.destination_lat), lng: Number(r.destination_lng) } } : {}),
   }));
+}
+
+/**
+ * D6: the freeway point a listing was last routed to in this trip direction (any other settings),
+ * so changing the time or mode doesn't look it up again. Null when there's none (or the listing
+ * has moved since).
+ */
+export async function getCachedFreewayPoint(
+  db: Queryable,
+  listingId: string,
+  destinationId: string,
+  direction: "to" | "from",
+): Promise<LatLngPoint | null> {
+  if (!isUuid(listingId) || !isUuid(destinationId)) return null;
+  const [row] = await db.query<{ destination_lat: number; destination_lng: number }>(
+    `select rc.destination_lat, rc.destination_lng
+       from route_cache rc
+       join listings l on l.id = rc.listing_id
+        and abs(l.lat - rc.listing_lat) < $5 and abs(l.lng - rc.listing_lng) < $5
+      where rc.listing_id = $1 and rc.destination_id = $2 and rc.trip_key like $3
+        and rc.computed_at > now() - make_interval(days => $4)
+      order by rc.computed_at desc
+      limit 1`,
+    [listingId, destinationId, `%|${direction}`, ROUTE_TTL_DAYS, ROUTE_COORD_TOLERANCE_DEG],
+  );
+  return row ? { lat: Number(row.destination_lat), lng: Number(row.destination_lng) } : null;
 }
 
 /** Caches a computed route, replacing an older one for the same listing, destination and trip. */
@@ -848,7 +899,6 @@ export async function deleteExpiredRoutes(db: Queryable): Promise<void> {
 // Routes to a search result, which has no destination yet, keyed by the place's location. Adding
 // the place as a destination moves them to route_cache, so they don't need calculating again.
 
-type LatLngPoint = { lat: number; lng: number };
 
 /** The cached quick route from a listing (where it is now) to a place, for a trip, if any. */
 export async function getQuickRoute(

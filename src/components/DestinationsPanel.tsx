@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import {
   addDestinationAction,
+  addFreewayDestinationAction,
   deleteDestinationAction,
   renameDestinationAction,
   searchPlacesAction,
@@ -14,11 +15,14 @@ import {
   categoryText,
   filterDestinations,
   googleMapsUrl,
+  isFreewaySaved,
+  isRoutable,
   isSaved,
   type Destination,
   type PlaceResult,
   type SearchBias,
 } from "@/lib/destinations";
+import { FREEWAY_SEARCH_RADIUS_M, matchFreeways, type FreewayOption } from "@/lib/freeways";
 import { FunnelIcon, MapPinIcon, PencilIcon, TrashIcon } from "./icons";
 import { buttonClass, deleteIconClass, iconButtonClass as iconButton, inputClass } from "./ui";
 
@@ -325,8 +329,13 @@ export function AddDestination({
   }, [q]);
 
   const shown: SearchState = q.length < MIN_QUERY ? { status: "idle" } : search;
+  // D6: a freeway ("405 N") is recognized as it's typed, with no request: above the place results
+  // when the query clearly means a freeway, below them for a bare number (maybe an address).
+  const freeways = matchFreeways(q);
+  const freewaysFirst = freeways.length > 0 && freeways[0].strong;
+  const hasFreeways = freeways.length > 0;
   const hasResults = shown.status === "done" && shown.places.length > 0;
-  const hasMessage = shown.status !== "idle" && !hasResults;
+  const hasMessage = shown.status !== "idle" && !hasResults && !(hasFreeways && shown.status === "done");
 
   function add(place: PlaceResult) {
     setError(null);
@@ -350,6 +359,43 @@ export function AddDestination({
         );
     });
   }
+
+  function addFreeway(f: FreewayOption) {
+    setError(null);
+    startTransition(async () => {
+      const result = await addFreewayDestinationAction({ name: f.name, freeway: f });
+      if ("error" in result) setError(result.error);
+      else onDone(result.id);
+    });
+  }
+
+  const freewayList = hasFreeways && (
+    <ul aria-label="Freeways" className="divide-y divide-slate-200">
+      {freeways.map((f) => (
+        <li key={f.name} className="flex items-center gap-2 pr-2">
+          <div className="min-w-0 flex-1 px-3 py-2">
+            <span className="block truncate font-medium text-slate-900">{f.name}</span>
+            <span className="block truncate text-xs text-slate-600">
+              {f.label} · nearest entrance per listing
+            </span>
+          </div>
+          {isFreewaySaved(f, destinations) ? (
+            <span className="shrink-0 text-xs text-slate-500">Saved</span>
+          ) : (
+            <button
+              type="button"
+              className={`${buttonClass.primary} shrink-0`}
+              aria-label={`Add ${f.name}`}
+              disabled={pending}
+              onClick={() => addFreeway(f)}
+            >
+              Add
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
 
   return (
     <div className="relative">
@@ -381,18 +427,19 @@ export function AddDestination({
       <div
         aria-live="polite"
         className={
-          hasResults || hasMessage
+          hasResults || hasMessage || hasFreeways
             ? "absolute inset-x-0 top-full mt-2 max-h-[min(18rem,45vh)] overflow-y-auto rounded-lg border border-slate-300 bg-slate-100 text-sm shadow-xl"
             : "sr-only"
         }
       >
+        {freewaysFirst && freewayList}
         {shown.status === "searching" && <p className="px-3 py-2 text-slate-600">Searching…</p>}
         {shown.status === "error" && (
           <p role="alert" className="px-3 py-2 text-red-700">
             {shown.message}
           </p>
         )}
-        {shown.status === "done" && shown.places.length === 0 && (
+        {shown.status === "done" && shown.places.length === 0 && !hasFreeways && (
           <p className="px-3 py-2 text-slate-700">No places found for “{shown.query}”.</p>
         )}
         {hasResults && (
@@ -436,6 +483,7 @@ export function AddDestination({
             })}
           </ul>
         )}
+        {!freewaysFirst && freewayList}
       </div>
     </div>
   );
@@ -568,7 +616,8 @@ function DestinationRow({
     );
   }
 
-  const located = d.lat !== null && d.lng !== null;
+  // Where it is on the map: its place, or a freeway's entrance for the selected listing (D6).
+  const point = d.lat !== null && d.lng !== null ? { lat: d.lat, lng: d.lng } : (travel?.pointFor(d) ?? null);
   return (
     <li
       ref={rowRef}
@@ -585,7 +634,7 @@ function DestinationRow({
           className="ml-3 h-4 w-4 shrink-0"
           aria-label={`Travel time to ${d.name}`}
           checked={travel.isChecked(d.id)}
-          disabled={!located}
+          disabled={!isRoutable(d)}
           onChange={(e) => travel.setChecked(d.id, e.target.checked)}
         />
       )}
@@ -594,15 +643,14 @@ function DestinationRow({
           type="button"
           className="min-w-0 flex-1 py-2 pl-2 text-left hover:bg-slate-50 disabled:cursor-default"
           aria-pressed={shown}
-          disabled={!located}
+          disabled={!point}
           onClick={() => {
-            if (d.lat !== null && d.lng !== null)
-              onShow({ key: savedKey(d.id), title: d.name, lat: d.lat, lng: d.lng, preview: false });
+            if (point) onShow({ key: savedKey(d.id), title: d.name, ...point, preview: false });
           }}
         >
           <span className="block truncate text-sm font-medium text-slate-900">{d.name}</span>
           {details && <span className="block truncate text-xs text-slate-600">{details}</span>}
-          {time && <TravelTime state={time} />}
+          {time && <TravelTime state={time} destination={d} direction={travel?.settings.direction ?? "to"} />}
         </button>
       ) : (
         <div className="min-w-0 flex-1 py-2 pl-4">
@@ -653,12 +701,23 @@ function DestinationRow({
 }
 
 /** D2: one row's travel time for the selected listing. */
-function TravelTime({ state }: { state: RouteState }) {
+function TravelTime({
+  state,
+  destination,
+  direction,
+}: {
+  state: RouteState;
+  destination: Destination;
+  direction: "to" | "from";
+}) {
   const text = {
     loading: "Checking for a saved time…",
     uncalculated: "Not calculated yet",
     calculating: "Calculating…",
-    none: "No route found",
+    none:
+      state.status === "none" && state.noFreewayPoint
+        ? `No ${destination.name} ${direction === "to" ? "entrance" : "exit"} within ${FREEWAY_SEARCH_RADIUS_M / 1000} km`
+        : "No route found",
     failed: "Couldn't calculate",
     done: state.status === "done" ? `${durationText(state.route.durationS)} · ${distanceText(state.route.distanceM)}` : "",
   }[state.status];

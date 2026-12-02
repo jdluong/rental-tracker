@@ -31,6 +31,7 @@ describe("D1/D4: destinations", () => {
         id: saved.id,
         name: "Corner Grocery",
         kind: "concrete",
+        freeway: null,
         address: "10 Market St, San Francisco, CA",
         lat: 37.79,
         lng: -122.39,

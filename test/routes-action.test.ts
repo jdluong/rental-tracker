@@ -238,3 +238,79 @@ describe("D8: quick route on a search result", () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+describe("D6: calculating a freeway destination's route", () => {
+  const entrance = { lat: 37.77, lng: -122.42 };
+  const exitPoint = { lat: 37.75, lng: -122.42 };
+  let overpassCalls: string[];
+  let overpassAnswer: () => Response;
+  // A freeway (nodes 1, 2), an on-ramp ending on it and an off-ramp leaving it.
+  const ramps = {
+    elements: [
+      { type: "node", id: 1 },
+      { type: "node", id: 2 },
+      { type: "way", id: 10, nodes: [5, 1], geometry: [{ lat: 37.765, lon: -122.42 }, { lat: entrance.lat, lon: entrance.lng }] },
+      { type: "way", id: 11, nodes: [2, 6], geometry: [{ lat: exitPoint.lat, lon: exitPoint.lng }, { lat: 37.755, lon: -122.42 }] },
+    ],
+  };
+
+  beforeEach(() => {
+    overpassCalls = [];
+    overpassAnswer = () => new Response(JSON.stringify(ramps));
+    vi.stubEnv("OVERPASS_API_URL", "https://overpass.test/api/interpreter");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: { body: string | URLSearchParams }) => {
+        if (url.startsWith("https://overpass.test")) {
+          overpassCalls.push(new URLSearchParams(init.body as URLSearchParams).get("data") ?? "");
+          return overpassAnswer();
+        }
+        const body = JSON.parse(init.body as string);
+        calls.push({ url, body });
+        return new Response(
+          JSON.stringify({ routes: [{ duration: "420s", distanceMeters: 2100, polyline: { encodedPolyline: "_p~iF~ps|U" } }] }),
+        );
+      }),
+    );
+  });
+
+  const add405 = async () =>
+    (await repo.createFreewayDestination(state.db, { name: "405 N", freeway: { number: "405", networks: ["US:I"], direction: "N" } })).id;
+
+  it("D6: routes to the listing's nearest entrance, caches it, and reuses it for other trip settings", async () => {
+    const id = await add405();
+    const result = await calculateRoutesAction(request([id]));
+    expect(result).toMatchObject({ routes: [{ destinationId: id, durationS: 420, place: entrance }] });
+    expect(overpassCalls).toHaveLength(1);
+    expect(overpassCalls[0]).toContain('[ref="405"]');
+    expect(calls.at(-1)!.body.destination).toEqual(at(entrance.lat, entrance.lng));
+    // Cached, with its entrance.
+    expect(await getCachedRoutesAction(request([id]))).toMatchObject({ routes: [{ destinationId: id, place: entrance }] });
+    // Another departure time: Google again, but the same entrance without asking Overpass.
+    await calculateRoutesAction(request([id], { ...DEFAULT_TRIP, time: "17:30" }));
+    expect(overpassCalls).toHaveLength(1);
+    expect(calls.at(-1)!.body.destination).toEqual(at(entrance.lat, entrance.lng));
+  });
+
+  it("D6: from the destination to the listing, starts at the nearest exit off the freeway", async () => {
+    const id = await add405();
+    await calculateRoutesAction(request([id], { ...DEFAULT_TRIP, direction: "from" }));
+    expect(calls.at(-1)!.body.origin).toEqual(at(exitPoint.lat, exitPoint.lng));
+  });
+
+  it("D6: no entrance near the listing is reported as such, without asking Google", async () => {
+    overpassAnswer = () => new Response(JSON.stringify({ elements: [] }));
+    const id = await add405();
+    const result = await calculateRoutesAction(request([id]));
+    expect(result).toMatchObject({ routes: [], noFreewayPoint: [{ destinationId: id }] });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("D6: Overpass failing (it's often busy) tries once more, then reports the route as failed", async () => {
+    overpassAnswer = () => new Response("busy", { status: 504 });
+    const id = await add405();
+    const result = await calculateRoutesAction(request([id]));
+    expect(result).toMatchObject({ routes: [], failed: [{ destinationId: id }] });
+    expect(overpassCalls).toHaveLength(2);
+  });
+});

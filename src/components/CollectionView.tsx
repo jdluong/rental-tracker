@@ -149,8 +149,8 @@ export function CollectionView({
   /** A destination pin tapped on the map: select its row in the panel (no pan: it's in view). */
   const selectDestinationPin = (key: string) => {
     const d = destinations.find((x) => savedKey(x.id) === key);
-    if (d && d.lat !== null && d.lng !== null)
-      setShownPlace((prev) => ({ key, title: d.name, lat: d.lat!, lng: d.lng!, preview: false, nonce: prev?.nonce ?? 0 }));
+    const at = d ? pointFor(d) : null;
+    if (d && at) setShownPlace((prev) => ({ key, title: d.name, ...at, preview: false, nonce: prev?.nonce ?? 0 }));
   };
 
   // Travel times from the selected listing (D2, D7, D9, D12), while the panel is open.
@@ -172,28 +172,31 @@ export function CollectionView({
     active: destinationsOpen,
   });
   const checkedIds = travel.checkedIds;
+  const pointFor = travel.pointFor;
   // D14/D9: while the panel is open, every checked destination has a pin, plus the one pressed in the
   // panel (checked or not) or a pressed search result.
   const destinationPins: DestinationPin[] = useMemo(() => {
     if (!destinationsOpen) return [];
-    const pins: DestinationPin[] = destinations.flatMap((d) =>
-      d.lat !== null && d.lng !== null && (checkedIds.has(d.id) || highlighted?.key === savedKey(d.id))
+    // A freeway destination (D6) has a pin at the selected listing's entrance, once calculated.
+    const pins: DestinationPin[] = destinations.flatMap((d) => {
+      const at = pointFor(d);
+      return at && (checkedIds.has(d.id) || highlighted?.key === savedKey(d.id))
         ? [
             {
               key: savedKey(d.id),
-              lat: d.lat,
-              lng: d.lng,
+              lat: at.lat,
+              lng: at.lng,
               title: d.name,
               preview: false,
               highlighted: highlighted?.key === savedKey(d.id),
             },
           ]
-        : [],
-    );
+        : [];
+    });
     if (highlighted?.preview)
       pins.push({ key: highlighted.key, lat: highlighted.lat, lng: highlighted.lng, title: highlighted.title, preview: true, highlighted: true });
     return pins;
-  }, [destinationsOpen, destinations, highlighted, checkedIds]);
+  }, [destinationsOpen, destinations, highlighted, checkedIds, pointFor]);
   // D3: each checked route drawn faintly; the destination pressed in the panel highlighted, and the
   // one whose row the mouse is over (UI13).
   const highlightedKey = highlighted?.key ?? null;
@@ -203,10 +206,7 @@ export function CollectionView({
   const quickRoute = quick?.status === "done" && quick.route?.polyline ? quick.route : null;
   const quickDirection = travel.settings.direction;
   const routeLines: MapRoute[] = useMemo(() => {
-    const at = new Map(destinations.map((d) => [d.id, d]));
     const lines: MapRoute[] = travel.routes.flatMap((r) => {
-      const d = at.get(r.destinationId);
-      if (!d || d.lat === null || d.lng === null) return [];
       return [
         {
           id: r.destinationId,
@@ -214,7 +214,7 @@ export function CollectionView({
           direction: r.direction,
           path: decodePolyline(r.route.polyline),
           // The time label sits under the destination's pin, not along the line.
-          end: { lat: d.lat, lng: d.lng },
+          end: r.end,
           label: durationText(r.route.durationS),
           highlighted: highlightedKey === savedKey(r.destinationId) || hoveredRouteId === r.destinationId,
         },
@@ -231,7 +231,7 @@ export function CollectionView({
         highlighted: true,
       });
     return lines;
-  }, [travel.routes, destinations, highlightedKey, hoveredRouteId, quickRoute, quickDirection, highlighted]);
+  }, [travel.routes, highlightedKey, hoveredRouteId, quickRoute, quickDirection, highlighted]);
 
   // UI9: the floating cards (destinations, and details on desktop) cover part of the map; pins pan
   // into the part they leave visible.

@@ -54,6 +54,7 @@ const dest = (id: string, name: string, over: Partial<Destination> = {}): Destin
   id,
   name,
   kind: "concrete",
+  freeway: null,
   address: `${name} St`,
   lat: 37.78,
   lng: -122.41,
@@ -459,5 +460,50 @@ describe("D8: quick route on search results", () => {
     await user.click(screen.getByRole("button", { name: "5 Elm St" }));
     await user.click(result.getByRole("button", { name: "Route" }));
     expect(await result.findByText("Travel times need a Google server key.")).toBeInTheDocument();
+  });
+});
+
+describe("D6: freeway destinations", () => {
+  const freeway = dest("d-405", "405 N", {
+    kind: "freeway",
+    freeway: { number: "405", networks: ["US:I"], direction: "N" },
+    address: "I-405 North",
+    category: "freeway_entrance",
+    lat: null,
+    lng: null,
+  });
+  const entrance = { lat: 37.77, lng: -122.42 };
+
+  async function setupFreeway() {
+    window.localStorage.setItem("rental-tracker:destinations:checked", JSON.stringify(["d-405"]));
+    const user = userEvent.setup();
+    renderView([freeway]);
+    await user.click(screen.getByRole("button", { name: "9 Oak Ave" }));
+    await user.click(screen.getByRole("button", { name: "Destinations" }));
+    return user;
+  }
+
+  it("D6: is routed like any destination, with its pin at the selected listing's entrance once calculated", async () => {
+    actions.calculateRoutesAction.mockImplementation(async (req) => ({
+      routes: [{ ...answer(req, "d-405", 7), place: entrance }],
+    }));
+    const user = await setupFreeway();
+    expect(row("405 N")).toHaveTextContent("I-405 North · Freeway entrance");
+    // No entrance known yet: no pin.
+    expect(screen.queryByRole("button", { name: "Destination: 405 N" })).not.toBeInTheDocument();
+    await user.click(panel().getByRole("button", { name: "Calculate 1 route" }));
+    expect(await panel().findByText(/^7 min/)).toBeInTheDocument();
+    expect(actions.calculateRoutesAction).toHaveBeenCalledWith(expect.objectContaining({ destinationIds: ["d-405"] }));
+    expect(screen.getByRole("button", { name: "Destination: 405 N" })).toBeInTheDocument();
+  });
+
+  it("D6: says when there's no entrance near the listing", async () => {
+    actions.calculateRoutesAction.mockImplementation(async (req) => ({
+      routes: [],
+      noFreewayPoint: [{ destinationId: "d-405", tripKey: tripKeyFor(req) }],
+    }));
+    const user = await setupFreeway();
+    await user.click(panel().getByRole("button", { name: "Calculate 1 route" }));
+    expect(await panel().findByText("No 405 N entrance within 5 km")).toBeInTheDocument();
   });
 });

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { freewayLabel, freewayRefSchema, type FreewayRef } from "./freeways";
 
 /**
  * Destinations (D1–D13): places the two users go often, shared by both and by every collection.
@@ -7,7 +8,10 @@ import { z } from "zod";
 export interface Destination {
   id: string;
   name: string;
-  kind: "concrete" | "fuzzy";
+  /** Concrete: a fixed place (D4). Freeway: a different entrance per listing (D6), so no location. */
+  kind: "concrete" | "fuzzy" | "freeway";
+  /** A freeway destination's freeway and direction (D6). */
+  freeway: FreewayRef | null;
   address: string | null;
   lat: number | null;
   lng: number | null;
@@ -66,6 +70,25 @@ export const newDestinationSchema = z.object({
 });
 export type NewDestination = z.output<typeof newDestinationSchema>;
 
+/** A freeway destination (D6), e.g. "405 N": its address is the spelled-out freeway, "I-405 South". */
+export const newFreewayDestinationSchema = z.object({
+  name: destinationNameSchema,
+  freeway: freewayRefSchema,
+});
+export type NewFreewayDestination = z.output<typeof newFreewayDestinationSchema>;
+
+/**
+ * Whether routes can go to a destination: a fixed place, or a freeway, whose entrance is found per
+ * listing (D6).
+ */
+export const isRoutable = (d: Pick<Destination, "kind" | "lat" | "lng">) =>
+  d.kind === "freeway" || (d.lat !== null && d.lng !== null);
+
+/** Whether a freeway option is already saved, so it isn't offered twice (D6). */
+export function isFreewaySaved(f: Pick<FreewayRef, "number" | "direction">, saved: Destination[]): boolean {
+  return saved.some((d) => d.freeway?.number === f.number && d.freeway.direction === f.direction);
+}
+
 const latLngSchema = z.object({ lat: z.number().min(-90).max(90), lng: z.number().finite() });
 export const searchBiasSchema = z.union([
   z.object({ center: latLngSchema }),
@@ -109,9 +132,16 @@ export function filterDestinations(destinations: Destination[], query: string): 
  * A Google Maps link for a destination (D15). Maps URLs are plain links: no API key, no charge.
  * With a place id it opens that exact place; otherwise Google searches for the name and address.
  */
-export function googleMapsUrl(d: Pick<Destination, "name" | "address" | "lat" | "lng" | "placeId">): string {
+export function googleMapsUrl(
+  d: Pick<Destination, "name" | "address" | "lat" | "lng" | "placeId"> & { freeway?: FreewayRef | null },
+): string {
   const url = new URL("https://www.google.com/maps/search/");
   url.searchParams.set("api", "1");
+  // D6: a freeway has no one place; Google searches for it by name.
+  if (d.freeway) {
+    url.searchParams.set("query", freewayLabel(d.freeway));
+    return url.toString();
+  }
   const query = d.address ? (d.address.startsWith(d.name) ? d.address : `${d.name}, ${d.address}`) : null;
   url.searchParams.set("query", query ?? (d.lat !== null && d.lng !== null ? `${d.lat},${d.lng}` : d.name));
   if (d.placeId) url.searchParams.set("query_place_id", d.placeId);

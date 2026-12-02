@@ -215,4 +215,18 @@ export const migrations: { id: string; sql: string }[] = [
       create index quick_route_cache_place on quick_route_cache (place_lat, place_lng);
     `,
   },
+  {
+    // D6: freeway destinations ("405 N"). No fixed location: each listing routes to its own nearest
+    // entrance, found when routes are calculated. `freeway` holds what finding it needs (number,
+    // route networks, direction), as JSON, so other kinds of destination can follow.
+    id: "010_freeway_destinations",
+    sql: /* sql */ `
+      alter table destinations drop constraint destinations_kind_check;
+      alter table destinations add constraint destinations_kind_check
+        check (kind in ('concrete', 'fuzzy', 'freeway'));
+      alter table destinations add column freeway jsonb;
+      alter table destinations add constraint destinations_freeway_check
+        check ((kind = 'freeway') = (freeway is not null));
+    `,
+  },
 ];

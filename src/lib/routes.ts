@@ -175,6 +175,11 @@ export interface RouteResult {
   distanceM: number;
   /** Google's encoded polyline. */
   polyline: string;
+  /**
+   * The destination's end of the route, when a destination has no fixed place: a freeway
+   * destination's entrance (or exit) for this listing (D6).
+   */
+  place?: LatLngPoint;
 }
 
 /** The fields Compute Routes returns; Google bills by the fields asked for. */

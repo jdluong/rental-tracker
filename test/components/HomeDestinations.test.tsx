@@ -28,6 +28,7 @@ const dest = (id: string, name: string, over: Partial<Destination> = {}): Destin
   id,
   name,
   kind: "concrete",
+  freeway: null,
   address: `${name} St`,
   lat: 37.78,
   lng: -122.41,
