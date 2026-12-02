@@ -20,21 +20,27 @@ export type ListingFormResult =
     }
   | { ok: false; errors: string[]; raw: RawListingForm };
 
-/**
- * Reads and validates the listing form: built-in facts, the collection's custom fields, its labels
- * and notes.
- */
-export function parseListingForm(fd: FormData, fields: FieldDef[], labels: LabelDef[] = []): ListingFormResult {
+/** The form's inputs as submitted, unvalidated: built-in facts, custom fields, labels and notes. */
+export function readListingForm(fd: FormData, fields: FieldDef[], labels: LabelDef[] = []): RawListingForm {
   const raw: RawListingForm = {};
   const checked = new Set(fd.getAll(LABELS_INPUT).map(String));
   // Ids that aren't this collection's labels (e.g. one deleted meanwhile) are dropped.
-  const labelIds = labels.filter((l) => checked.has(l.id)).map((l) => l.id);
-  raw[LABELS_INPUT] = labelIds;
+  raw[LABELS_INPUT] = labels.filter((l) => checked.has(l.id)).map((l) => l.id);
   for (const key of [...LISTING_FACT_KEYS, "notes"]) raw[key] = String(fd.get(key) ?? "");
   for (const f of fields) {
     const name = fieldInputName(f.id);
     raw[name] = f.type === "multi_choice" ? fd.getAll(name).map(String) : String(fd.get(name) ?? "");
   }
+  return raw;
+}
+
+/**
+ * Reads and validates the listing form: built-in facts, the collection's custom fields, its labels
+ * and notes.
+ */
+export function parseListingForm(fd: FormData, fields: FieldDef[], labels: LabelDef[] = []): ListingFormResult {
+  const raw = readListingForm(fd, fields, labels);
+  const labelIds = raw[LABELS_INPUT] as string[];
 
   const errors: string[] = [];
   const factsResult = listingFactsSchema.safeParse(

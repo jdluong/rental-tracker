@@ -19,7 +19,7 @@ Requirement status is tracked in the spec, where each P0 item has an ID and a ma
 
 | Status | P1 requirements |
 | --- | --- |
-| ✅ Done | D1 one shared list of destinations · D2 travel time from the selected listing · D3 routes on the map with their travel times, highlighted when pressed or hovered · D4 concrete destinations (a named place or address) · D6 freeway entrances ("405 N": each listing routes to its nearest entrance, from OpenStreetMap) · D7 trip settings · D8 quick route on a search result (its time and a highlighted route on the map, kept when the place is added) · D9 check which destinations to route to · D10 destinations panel on the map · D11 add a destination by place search, and "Filter saved…" · D12 routes calculated on request and cached · D13 destinations on the home page, beside the collections (add, filter, rename, delete) · D14 a pin for every destination on the map (press one to highlight it; tap a pin to select its row) · D15 open a destination in Google Maps |
+| ✅ Done | D1 one shared list of destinations · D2 travel time from the selected listing · D3 routes on the map with their travel times, highlighted when pressed or hovered · D4 concrete destinations (a named place or address) · D6 freeway entrances ("405 N": each listing routes to its nearest entrance, from OpenStreetMap) · D7 trip settings · D8 quick route on a search result (its time and a highlighted route on the map, kept when the place is added) · D9 check which destinations to route to · D10 destinations panel on the map · D11 add a destination by place search, and "Filter saved…" · D12 routes calculated on request and cached · D13 destinations on the home page, beside the collections (add, filter, rename, delete) · D14 a pin for every destination on the map (press one to highlight it; tap a pin to select its row) · D15 open a destination in Google Maps · X1 fill a listing from pasted text (Claude Haiku fills the empty fields; nothing saves until Save) |
 
 | Status | Polish |
 | --- | --- |
@@ -80,6 +80,14 @@ npm run test:e2e   # builds, then drives the app in Chromium (desktop and phone 
   keyed by the place's location (it has no destination yet); adding the place moves its quick routes
   to `route_cache`, so they aren't calculated again. Needs `GOOGLE_MAPS_SERVER_KEY` (there's no free fallback). The e2e
   stand-in answers route requests too.
+- **Fill from text (X1):** "Fill from text" on the add and edit forms sends the pasted text (up to
+  20,000 characters) and the collection's field definitions to Claude Haiku (`claude-haiku-5-5`) in
+  one call from the server (`src/lib/fill-from-text-service.ts`), with a fixed-shape JSON schema. The
+  answer is checked with the form's own schemas (`src/lib/fill-from-text.ts`): values that don't fit
+  a field, or choices that aren't its options, are dropped. Only empty inputs are filled, marked
+  "From text" until edited; an address goes into the address search to pick its match. Needs
+  `ANTHROPIC_API_KEY`; without it the button is disabled. Tests never call the real API: the e2e
+  server points the SDK at a local stand-in (`e2e/fake-anthropic.ts`).
 
 ## Deploying
 
@@ -91,4 +99,6 @@ npm run test:e2e   # builds, then drives the app in Chromium (desktop and phone 
    destinations and travel times `GOOGLE_MAPS_SERVER_KEY` (Routes API and Places API (New), sensitive;
    destination search falls back to OpenStreetMap without it). Redeploy after changing a
    `NEXT_PUBLIC_` value: they're built into the app.
-4. Optional: `npm run db:seed` with `DATABASE_URL` set, to add the example collection.
+4. Anthropic, for fill from text (X1): `ANTHROPIC_API_KEY` from the Claude Console (sensitive,
+   Production and Preview; never `NEXT_PUBLIC_`). Without it, "Fill from text" is disabled.
+5. Optional: `npm run db:seed` with `DATABASE_URL` set, to add the example collection.

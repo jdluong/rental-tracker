@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { getDb } from "@/db/client";
 import { getCollection, getCollectionListing } from "@/db/repo";
 import { ListingForm } from "@/components/ListingForm";
+import { fillFromTextAvailable } from "@/lib/fill-from-text-service";
 import { listingDisplayTitle } from "@/lib/listings";
 
 export default function EditListingPage(props: PageProps<"/c/[id]/l/[listingId]/edit">) {
@@ -25,7 +26,9 @@ async function EditListing({ params }: PageProps<"/c/[id]/l/[listingId]/edit">) 
   return (
     <>
       <h1 className="mb-6 text-xl font-semibold text-slate-900">Edit {listingDisplayTitle(listing)}</h1>
-      <ListingForm collectionId={id} fields={collection.fields} labels={collection.labels} listing={listing} />
+      <ListingForm
+        collectionId={id}
+        canFillFromText={fillFromTextAvailable()} fields={collection.fields} labels={collection.labels} listing={listing} />
     </>
   );
 }

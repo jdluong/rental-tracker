@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import {
   addField,
   addListing,
@@ -157,4 +158,86 @@ test("L2: delete a listing after confirming; it disappears from the list and the
   await expect(listRows(page)).toHaveText([/^1 Kept St/]);
   await page.getByRole("link", { name: "Rental Tracker" }).click();
   await expect(page.getByRole("link", { name: new RegExp(`^${name}`) })).toContainText("1 listing");
+});
+
+// X1: the app talks to a stand-in for the Anthropic API (e2e/fake-anthropic.ts), never the real model.
+const LISTING_TEXT = `Address: 500 Oak St, Oakland, CA
+Sunny 2 bed, 1 bath with 900 sq ft. $2,450/mo. Available 2027-01-15
+Parking: valet
+Pets: cats`;
+
+async function fillFromText(page: Page, text: string) {
+  await visible(page.getByRole("button", { name: "Fill from text" })).click();
+  await visible(page.getByLabel("Listing text")).fill(text);
+  await visible(page.getByRole("button", { name: "Fill", exact: true })).click();
+}
+
+const input = (page: Page, label: string | RegExp) =>
+  visible(page.getByLabel(label, typeof label === "string" ? { exact: true } : undefined));
+
+test("X1: fill a new listing from pasted text, check it, then save", async ({ page }) => {
+  const name = await createCollection(page);
+  await openFieldSettings(page);
+  await addField(page, "Parking", "Choice (one)", "none, street, garage");
+  await addField(page, "In-unit laundry", "Yes / no");
+  await addField(page, "Pets", "Choice (several)", "cats, dogs");
+  await backToCollection(page, name);
+  await page.getByRole("link", { name: "Add your first listing" }).click();
+  await fillFromText(page, LISTING_TEXT);
+
+  await expect(visible(page.getByRole("status"))).toContainText("from the text. Check them, then save.");
+  await expect(input(page, /^Address/)).toHaveValue("500 Oak St, Oakland, CA");
+  await expect(input(page, /^Address/)).toHaveAccessibleDescription("From text");
+  await expect(input(page, "Rent / month ($)")).toHaveValue("2450");
+  await expect(input(page, "Bedrooms")).toHaveValue("2");
+  await expect(input(page, "Bedrooms")).toHaveAccessibleDescription("From text");
+  await expect(input(page, "Sq ft")).toHaveValue("900");
+  await expect(input(page, "Available")).toHaveValue("2027-01-15");
+  await expect(input(page, "Description")).toHaveValue(LISTING_TEXT);
+  await expect(visible(page.getByRole("group", { name: "Pets" })).getByRole("checkbox", { name: "cats" })).toBeChecked();
+  // "valet" isn't one of Parking's options, and laundry isn't mentioned: both stay empty.
+  await expect(input(page, "Parking")).toHaveValue("");
+  await expect(input(page, "In-unit laundry")).toHaveValue("");
+  await expect(input(page, "In-unit laundry")).not.toHaveAccessibleDescription("From text");
+
+  // Editing a filled field drops its mark; nothing was saved yet.
+  await input(page, "Bedrooms").fill("3");
+  await expect(input(page, "Bedrooms")).not.toHaveAccessibleDescription("From text");
+  await fillListingForm(page, { pin: true });
+  await page.getByRole("button", { name: "Add listing" }).click();
+
+  const panel = details(page, "500 Oak St, Oakland, CA");
+  await expect(panel).toContainText("$2,450/mo");
+  await expect(panel).toContainText("3 bd · 1 ba · 900 sq ft");
+  await expect(panel.getByRole("group", { name: "Pets" }).getByRole("definition")).toHaveText("cats");
+});
+
+test("X1: filling while editing only fills empty fields", async ({ page }) => {
+  await createCollection(page);
+  await addListing(page, { address: "9 Pine St", price: "2600", description: "My notes on it." });
+  await details(page).getByRole("link", { name: "Edit" }).click();
+  await expect(page.getByRole("heading", { name: "Edit 9 Pine St" })).toBeVisible();
+  await fillFromText(page, LISTING_TEXT);
+
+  await expect(input(page, "Bedrooms")).toHaveValue("2");
+  await expect(input(page, /^Address/)).toHaveValue("9 Pine St");
+  await expect(input(page, "Rent / month ($)")).toHaveValue("2600");
+  await expect(input(page, "Rent / month ($)")).not.toHaveAccessibleDescription("From text");
+  await expect(input(page, "Description")).toHaveValue("My notes on it.");
+  await page.getByRole("button", { name: "Save changes" }).click();
+
+  const panel = details(page, "9 Pine St");
+  await expect(panel).toContainText("$2,600/mo");
+  await expect(panel).toContainText("2 bd · 1 ba · 900 sq ft");
+});
+
+test("X1: a failed model call shows an error and leaves the form unchanged", async ({ page }) => {
+  await createCollection(page);
+  await page.getByRole("link", { name: "Add your first listing" }).click();
+  await fillFromText(page, "2 bed for $2,000. model error");
+
+  await expect(page.locator("form").getByRole("alert")).toContainText("The model couldn't be reached");
+  await expect(input(page, "Bedrooms")).toHaveValue("");
+  await expect(input(page, "Rent / month ($)")).toHaveValue("");
+  await expect(input(page, "Description")).toHaveValue("");
 });
