@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { freewayOverpassQuery, matchFreeways, nearestFreewayPoint } from "@/lib/freeways";
+import { freewayOverpassQuery, matchFreeways, nearestRampPoint, rampPoints, type FreewayRamps } from "@/lib/freeways";
 import { googleMapsUrl } from "@/lib/destinations";
 
 const names = (q: string) => matchFreeways(q).map((f) => f.name);
@@ -72,8 +72,7 @@ describe("D6: recognizing a freeway in the add search", () => {
   });
 });
 
-describe("D6: finding a listing's nearest entrance", () => {
-  const listing = { lat: 34.02, lng: -118.41 };
+describe("D6: extracting ramps from OpenStreetMap", () => {
   // Freeway nodes 1–3; ramps as OpenStreetMap draws them, in their direction of travel.
   const overpass = (ways: { nodes: number[]; at: [number, number][]; oneway?: string }[]) => ({
     elements: [
@@ -87,35 +86,83 @@ describe("D6: finding a listing's nearest entrance", () => {
       })),
     ],
   });
-  const far = { nodes: [10, 1], at: [[34.05, -118.4], [34.06, -118.4]] as [number, number][] };
-  const near = { nodes: [11, 12, 2], at: [[34.021, -118.41], [34.022, -118.41], [34.025, -118.41]] as [number, number][] };
-  const exit = { nodes: [3, 13], at: [[34.019, -118.41], [34.018, -118.41]] as [number, number][] };
+  const onRamp = { nodes: [11, 12, 2], at: [[34.021, -118.41], [34.022, -118.41], [34.0250001, -118.41]] as [number, number][] };
+  const offRamp = { nodes: [3, 13], at: [[34.019, -118.41], [34.018, -118.41]] as [number, number][] };
 
-  it("D6: the nearest point where a ramp joins the freeway, in a straight line", () => {
-    expect(nearestFreewayPoint(overpass([far, near, exit]), listing, "entrance")).toEqual({ lat: 34.025, lng: -118.41 });
-  });
-
-  it("D6: for trips from the destination, the nearest point where a ramp leaves the freeway", () => {
-    expect(nearestFreewayPoint(overpass([far, near, exit]), listing, "exit")).toEqual({ lat: 34.019, lng: -118.41 });
+  it("D6: an entrance is where a ramp joins the freeway; an exit, where one leaves it", () => {
+    expect(rampPoints(overpass([onRamp, offRamp]))).toEqual({
+      entrances: [[34.025, -118.41]],
+      exits: [[34.019, -118.41]],
+    });
   });
 
   it("D6: a ramp drawn backwards (oneway=-1) is read in its direction of travel", () => {
-    const backwards = { nodes: [2, 12, 11], at: [...near.at].reverse(), oneway: "-1" };
-    expect(nearestFreewayPoint(overpass([far, backwards]), listing, "entrance")).toEqual({ lat: 34.025, lng: -118.41 });
+    const backwards = { nodes: [2, 12, 11], at: [...onRamp.at].reverse(), oneway: "-1" };
+    expect(rampPoints(overpass([backwards])).entrances).toEqual([[34.025, -118.41]]);
   });
 
-  it("D6: a ramp on the freeway at both ends is neither; none at all means none", () => {
+  it("D6: a ramp on the freeway at both ends, or at neither, is neither", () => {
     const both = { nodes: [1, 2], at: [[34.03, -118.41], [34.04, -118.41]] as [number, number][] };
-    expect(nearestFreewayPoint(overpass([both]), listing, "entrance")).toBeNull();
-    expect(nearestFreewayPoint({ elements: [] }, listing, "entrance")).toBeNull();
-    expect(nearestFreewayPoint("not json", listing, "entrance")).toBeNull();
+    const neither = { nodes: [20, 21], at: [[34.05, -118.41], [34.06, -118.41]] as [number, number][] };
+    expect(rampPoints(overpass([both, neither]))).toEqual({ entrances: [], exits: [] });
   });
 
-  it("D6: the Overpass query asks for that freeway, in that direction, near the listing", () => {
-    const q = freewayOverpassQuery({ number: "110", networks: ["US:I", "US:CA"], direction: "S" }, listing);
+  it("D6: an answer that isn't from Overpass is refused, not read as no ramps", () => {
+    expect(() => rampPoints("Too many requests")).toThrow();
+  });
+
+  it("D6: the query asks for that freeway in that direction, within Southern California", () => {
+    const q = freewayOverpassQuery({ number: "110", networks: ["US:I", "US:CA"], direction: "S" });
     expect(q).toContain('[ref="110"][network~"^(US\\:I|US\\:CA)$"]');
     expect(q).toContain('[direction="south"]');
     expect(q).toContain('way(r.all:"south")');
-    expect(q).toContain("(around:5000,34.020000,-118.410000)");
+    expect(q).toContain("(32.5,-120,35.1,-114.4)");
+  });
+});
+
+describe("D6: finding a listing's nearest entrance", () => {
+  const listing = { lat: 34.02, lng: -118.41 };
+  const ramps: FreewayRamps = {
+    generatedAt: "2026-12-02",
+    freeways: {
+      "405": {
+        // About 5.6 km, 0.6 km and 1.1 km from the listing.
+        N: { entrances: [[34.07, -118.41], [34.025, -118.41], [34.03, -118.41]], exits: [[34.019, -118.41]] },
+        S: { entrances: [[34.1, -118.41]], exits: [] },
+      },
+    },
+  };
+  const n405 = { number: "405", direction: "N" as const };
+
+  it("D6: the nearest entrance in a straight line", () => {
+    expect(nearestRampPoint(ramps, n405, listing, "entrance")).toEqual({ lat: 34.025, lng: -118.41 });
+  });
+
+  it("D6: for trips from the destination, the nearest exit", () => {
+    expect(nearestRampPoint(ramps, n405, listing, "exit")).toEqual({ lat: 34.019, lng: -118.41 });
+  });
+
+  it("D6: none within 5 km, or a freeway or direction not in the data, is none", () => {
+    expect(nearestRampPoint(ramps, { number: "405", direction: "S" }, listing, "entrance")).toBeNull();
+    expect(nearestRampPoint(ramps, { number: "605", direction: "N" }, listing, "entrance")).toBeNull();
+    expect(nearestRampPoint(ramps, { number: "405", direction: "S" }, listing, "exit")).toBeNull();
+  });
+});
+
+describe("D6: the extracted Southern California ramps", () => {
+  it("D6: a listing in Palms has a 405 South entrance within reach", async () => {
+    const data = (await import("@/lib/freeway-ramps.json")).default as FreewayRamps;
+    const palms = { lat: 34.0202, lng: -118.4136 };
+    expect(nearestRampPoint(data, { number: "405", direction: "S" }, palms, "entrance")).not.toBeNull();
+    expect(nearestRampPoint(data, { number: "405", direction: "N" }, palms, "exit")).not.toBeNull();
+  });
+
+  it("D6: every freeway in the list has entrances in both directions", async () => {
+    const { FREEWAYS } = await import("@/lib/freeways");
+    const data = (await import("@/lib/freeway-ramps.json")).default as FreewayRamps;
+    const missing = FREEWAYS.flatMap((f) =>
+      f.directions.filter((d) => !data.freeways[f.number]?.[d]?.entrances.length).map((d) => `${f.number} ${d}`),
+    );
+    expect(missing).toEqual([]);
   });
 });

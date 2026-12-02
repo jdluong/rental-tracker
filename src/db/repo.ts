@@ -826,32 +826,6 @@ export async function getCachedRoutes(
   }));
 }
 
-/**
- * D6: the freeway point a listing was last routed to in this trip direction (any other settings),
- * so changing the time or mode doesn't look it up again. Null when there's none (or the listing
- * has moved since).
- */
-export async function getCachedFreewayPoint(
-  db: Queryable,
-  listingId: string,
-  destinationId: string,
-  direction: "to" | "from",
-): Promise<LatLngPoint | null> {
-  if (!isUuid(listingId) || !isUuid(destinationId)) return null;
-  const [row] = await db.query<{ destination_lat: number; destination_lng: number }>(
-    `select rc.destination_lat, rc.destination_lng
-       from route_cache rc
-       join listings l on l.id = rc.listing_id
-        and abs(l.lat - rc.listing_lat) < $5 and abs(l.lng - rc.listing_lng) < $5
-      where rc.listing_id = $1 and rc.destination_id = $2 and rc.trip_key like $3
-        and rc.computed_at > now() - make_interval(days => $4)
-      order by rc.computed_at desc
-      limit 1`,
-    [listingId, destinationId, `%|${direction}`, ROUTE_TTL_DAYS, ROUTE_COORD_TOLERANCE_DEG],
-  );
-  return row ? { lat: Number(row.destination_lat), lng: Number(row.destination_lng) } : null;
-}
-
 /** Caches a computed route, replacing an older one for the same listing, destination and trip. */
 export async function saveRoute(
   db: Queryable,

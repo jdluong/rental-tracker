@@ -2,7 +2,8 @@ import { z } from "zod";
 
 /**
  * Freeway entrances (D6): a destination like "405 N" resolves, for each listing, to the nearest
- * point where a ramp joins that freeway in that direction (from OpenStreetMap, via Overpass).
+ * point where a ramp joins that freeway in that direction (from OpenStreetMap ramps extracted
+ * ahead of time, see FreewayRamps).
  *
  * The freeways are a fixed list in code, not database data: it ships with the page, so the add
  * search recognizes a freeway as it's typed with no request, and changes only with the code. Saved
@@ -171,7 +172,7 @@ export function matchFreeways(query: string): FreewayOption[] {
   });
 }
 
-// ---------- finding the entrance (OpenStreetMap, through Overpass) ----------
+// ---------- finding the entrance (OpenStreetMap ramps, extracted ahead of time) ----------
 
 /** How far from the listing to look for an entrance. */
 export const FREEWAY_SEARCH_RADIUS_M = 5000;
@@ -179,23 +180,42 @@ export const FREEWAY_SEARCH_RADIUS_M = 5000;
 /** Which point to find: where a ramp joins the freeway (to it), or where one leaves it (from it). */
 export type FreewayEnd = "entrance" | "exit";
 
+/** [lat, lng], rounded to 5 decimals (about 1 m). */
+export type RampPoint = [number, number];
+
+/**
+ * Every point where a ramp joins (entrance) or leaves (exit) each freeway in each direction, by
+ * freeway number. Extracted once from OpenStreetMap by `npm run freeways:extract` and kept in
+ * `freeway-ramps.json`, so finding a listing's entrance needs no request to a public server.
+ */
+export interface FreewayRamps {
+  generatedAt: string;
+  freeways: Record<string, Partial<Record<FreewayDirection, { entrances: RampPoint[]; exits: RampPoint[] }>>>;
+}
+
+/** The area the ramps are extracted for: Southern California, Santa Barbara to the border. */
+export const SOCAL_BOUNDS = { south: 32.5, west: -120.0, north: 35.1, east: -114.4 };
+
 const OSM_DIRECTION: Record<FreewayDirection, string> = { N: "north", S: "south", E: "east", W: "west" };
 
 /**
- * The Overpass query for a freeway's ramps near a point: the freeway's ways in that direction
- * within the radius (from a route per direction, `direction=south`, or one route with "south"
- * roles), their nodes, and the ramps (`motorway_link`) that touch them.
+ * The Overpass query for a freeway's ramps in one direction within an area: the freeway's ways
+ * (from a route per direction, `direction=south`, or one route with "south" roles), their nodes,
+ * and the ramps (`motorway_link`) that touch them.
  */
-export function freewayOverpassQuery(f: FreewayRef, at: { lat: number; lng: number }, radiusM = FREEWAY_SEARCH_RADIUS_M) {
+export function freewayOverpassQuery(
+  f: Pick<FreewayRef, "number" | "networks" | "direction">,
+  b: { south: number; west: number; north: number; east: number } = SOCAL_BOUNDS,
+) {
   const network = f.networks.map((n) => n.replace(":", "\\:")).join("|");
-  const around = `(around:${Math.round(radiusM)},${at.lat.toFixed(6)},${at.lng.toFixed(6)})`;
+  const bbox = `(${b.south},${b.west},${b.north},${b.east})`;
   const route = `rel[type=route][route=road][ref="${f.number}"][network~"^(${network})$"]`;
   const dir = OSM_DIRECTION[f.direction];
   return [
-    "[out:json][timeout:25];",
+    "[out:json][timeout:180];",
     `${route}[direction="${dir}"]->.dir;`,
     `${route}[!direction]->.all;`,
-    `(way(r.dir)${around};way(r.all:"${dir}")${around};)->.fw;`,
+    `(way(r.dir)${bbox};way(r.all:"${dir}")${bbox};)->.fw;`,
     "node(w.fw)->.fn;",
     "way(bn.fn)[highway=motorway_link]->.links;",
     ".fn out ids;",
@@ -219,6 +239,41 @@ const overpassSchema = z.object({
   ),
 });
 
+const round5 = (x: number) => Math.round(x * 1e5) / 1e5;
+
+/**
+ * From an Overpass answer, the points where a ramp joins the freeway (entrances: the ramp's last
+ * node is on it) and leaves it (exits: its first node is). Ramps from other freeways count: the
+ * point is where you're on this one. A ramp on the freeway at both ends is neither. Throws when the
+ * answer isn't an Overpass answer.
+ */
+export function rampPoints(json: unknown): { entrances: RampPoint[]; exits: RampPoint[] } {
+  const data = overpassSchema.parse(json);
+  const freewayNodes = new Set<number>();
+  const entrances = new Map<string, RampPoint>();
+  const exits = new Map<string, RampPoint>();
+  for (const e of data.elements) if (e.type === "node" && "id" in e) freewayNodes.add(e.id as number);
+  for (const e of data.elements) {
+    if (e.type !== "way" || !("nodes" in e)) continue;
+    const w = e as { nodes: number[]; geometry: ({ lat: number; lon: number } | null)[]; tags?: Record<string, string> };
+    const reversed = w.tags?.oneway === "-1";
+    const nodes = reversed ? [...w.nodes].reverse() : w.nodes;
+    const geometry = reversed ? [...w.geometry].reverse() : w.geometry;
+    if (nodes.length < 2 || geometry.length !== nodes.length) continue;
+    const first = freewayNodes.has(nodes[0]);
+    const last = freewayNodes.has(nodes[nodes.length - 1]);
+    const add = (to: Map<string, RampPoint>, p: { lat: number; lon: number } | null) => {
+      if (!p) return;
+      const point: RampPoint = [round5(p.lat), round5(p.lon)];
+      to.set(point.join(","), point);
+    };
+    if (last && !first) add(entrances, geometry[geometry.length - 1]);
+    if (first && !last) add(exits, geometry[0]);
+  }
+  const sorted = (m: Map<string, RampPoint>) => [...m.values()].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  return { entrances: sorted(entrances), exits: sorted(exits) };
+}
+
 /** Distance in meters between two points (haversine). */
 export function metersBetween(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const rad = Math.PI / 180;
@@ -229,38 +284,23 @@ export function metersBetween(a: { lat: number; lng: number }, b: { lat: number;
 }
 
 /**
- * From an Overpass answer, the point nearest `from` (in a straight line) where a ramp joins the
- * freeway (an entrance: the ramp's last node is on it) or leaves it (an exit: its first node is).
- * Ramps from other freeways count: the point is where you're on this one. Null when there's none.
+ * A listing's nearest entrance onto a freeway in its direction (or exit off it), in a straight
+ * line, within the search radius; null when there's none (or the freeway isn't in the data).
  */
-export function nearestFreewayPoint(json: unknown, from: { lat: number; lng: number }, end: FreewayEnd) {
-  const parsed = overpassSchema.safeParse(json);
-  if (!parsed.success) return null;
-  const freewayNodes = new Set<number>();
-  const ramps: { nodes: number[]; geometry: ({ lat: number; lon: number } | null)[]; reversed: boolean }[] = [];
-  for (const e of parsed.data.elements) {
-    if (e.type === "node" && "id" in e) freewayNodes.add(e.id as number);
-    else if (e.type === "way" && "nodes" in e) {
-      const w = e as { nodes: number[]; geometry: ({ lat: number; lon: number } | null)[]; tags?: Record<string, string> };
-      ramps.push({ nodes: w.nodes, geometry: w.geometry, reversed: w.tags?.oneway === "-1" });
-    }
-  }
+export function nearestRampPoint(
+  ramps: FreewayRamps,
+  f: Pick<FreewayRef, "number" | "direction">,
+  from: { lat: number; lng: number },
+  end: FreewayEnd,
+  radiusM = FREEWAY_SEARCH_RADIUS_M,
+): { lat: number; lng: number } | null {
+  const points = ramps.freeways[f.number]?.[f.direction]?.[end === "entrance" ? "entrances" : "exits"] ?? [];
   let best: { lat: number; lng: number; m: number } | null = null;
-  for (const r of ramps) {
-    const nodes = r.reversed ? [...r.nodes].reverse() : r.nodes;
-    const geometry = r.reversed ? [...r.geometry].reverse() : r.geometry;
-    if (nodes.length < 2 || geometry.length !== nodes.length) continue;
-    const first = freewayNodes.has(nodes[0]);
-    const last = freewayNodes.has(nodes[nodes.length - 1]);
-    // An entrance ends on the freeway; an exit starts on it. A ramp on it at both ends is neither.
-    const i = end === "entrance" ? (last && !first ? nodes.length - 1 : -1) : first && !last ? 0 : -1;
-    const p = i >= 0 ? geometry[i] : null;
-    if (!p) continue;
-    const point = { lat: p.lat, lng: p.lon };
-    const m = metersBetween(from, point);
-    if (!best || m < best.m) best = { ...point, m };
+  for (const [lat, lng] of points) {
+    const m = metersBetween(from, { lat, lng });
+    if (m <= radiusM && (!best || m < best.m)) best = { lat, lng, m };
   }
-  return best ? { lat: best.lat, lng: best.lng } : null;
+  return best && { lat: best.lat, lng: best.lng };
 }
 
 /** A freeway destination's category: shown as "Freeway entrance" (see categoryText). */
