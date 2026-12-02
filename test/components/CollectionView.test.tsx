@@ -156,6 +156,32 @@ describe("V3: tap a pin for details", () => {
   });
 });
 
+describe("UI16: search and sort tuck away on a phone's Map tab", () => {
+  const toggle = () => screen.queryByRole("button", { name: /^Search and sort/ });
+
+  it("offers the search button on the Map tab only, and it opens and closes", async () => {
+    const user = userEvent.setup();
+    renderView();
+    expect(toggle()).not.toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Map" }));
+    expect(toggle()).toHaveAttribute("aria-expanded", "false");
+    await user.click(toggle()!);
+    expect(toggle()).toHaveAttribute("aria-expanded", "true");
+    await user.click(toggle()!);
+    expect(toggle()).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("says when a search or filter is narrowing the pins", async () => {
+    const user = userEvent.setup();
+    renderView();
+    await user.click(screen.getByRole("tab", { name: "Map" }));
+    expect(toggle()).toHaveAccessibleName("Search and sort");
+    await user.click(toggle()!);
+    await user.type(screen.getByRole("searchbox", { name: "Search listings" }), "oak");
+    expect(toggle()).toHaveAccessibleName("Search and sort, filtered");
+  });
+});
+
 describe("UI11: hovering a list row highlights its pin", () => {
   const pin = (name: string) => within(screen.getByTestId("fake-map")).getByRole("button", { name });
 

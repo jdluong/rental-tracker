@@ -22,7 +22,10 @@ export function FindBar({
   labels,
   shown,
   total,
+  className = "",
 }: {
+  /** E.g. to tuck the bar away on a phone's Map tab (UI16). */
+  className?: string;
   state: FindState;
   onChange: (next: FindState) => void;
   attrs: Attr[];
@@ -36,7 +39,7 @@ export function FindBar({
   const sortAttr = attrs.find((a) => a.key === state.sort.key) ?? attrs.find((a) => a.key === "added")!;
 
   return (
-    <div className="shrink-0 border-b border-slate-200 bg-white">
+    <div className={`shrink-0 border-b border-slate-200 bg-white ${className}`}>
       <div className="flex flex-wrap items-center gap-2 px-4 py-2">
         <input
           type="search"

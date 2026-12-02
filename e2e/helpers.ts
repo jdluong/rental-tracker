@@ -173,6 +173,12 @@ export async function showMap(page: Page) {
   if (await tab.isVisible()) await tab.click();
 }
 
+/** On a phone's Map tab, search and sort are tucked away (UI16): bring them back, as a person would. */
+export async function showSearch(page: Page) {
+  const toggle = page.getByRole("button", { name: /^Search and sort/ });
+  if ((await toggle.isVisible()) && (await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+}
+
 /** A listing's pin on the collection map, by the listing's title. */
 export const mapPin = (page: Page, title: string) => page.getByTestId("map-pane").getByRole("button", { name: title });
 export const mapPins = (page: Page) => page.getByTestId("map-pane").getByTestId("map-pin");

@@ -8,7 +8,10 @@ import {
   mapPins,
   showList,
   showMap,
+  showSearch,
   test,
+  uniqueName,
+  visible,
 } from "./helpers";
 import type { Page } from "@playwright/test";
 
@@ -43,6 +46,7 @@ test("S1: filter by rent and favorites; the map shows only the matching listings
   await expect(mapPins(page)).toHaveCount(2);
   await expect(mapPin(page, "3 High St")).toHaveCount(0);
 
+  await showSearch(page);
   await panel.getByLabel("Favorites only").check();
   await expect(mapPins(page)).toHaveCount(1);
   await expect(mapPin(page, "2 Mid St")).toBeVisible();
@@ -71,10 +75,41 @@ test("S2: search notes and addresses; list and map follow; clearing brings every
   await showMap(page);
   await expect(mapPins(page)).toHaveCount(1);
 
+  await showSearch(page);
   await search(page).fill("penthouse");
   await showList(page);
   await expect(page.getByText("No listings match.")).toBeVisible();
   await page.getByRole("list", { name: "Listings" }).getByRole("button", { name: "Clear search and filters" }).click();
   await expect(rowTitles(page)).toHaveCount(3);
   await expect(search(page)).toHaveValue("");
+});
+
+test("UI16: on a phone's Map tab, search and sort tuck away behind a search button", async ({ page, isMobile }) => {
+  await createCollection(page);
+  await addListing(page, { address: uniqueName("1 Tuck St"), pin: true });
+  await closeDetails(page);
+  const search = visible(page.getByRole("searchbox", { name: "Search listings" }));
+  const toggle = page.getByRole("button", { name: /^Search and sort/ });
+  await showMap(page);
+  if (!isMobile) {
+    // Desktop shows list and map together, with search and sort always there.
+    await expect(search).toBeVisible();
+    await expect(toggle).toBeHidden();
+    return;
+  }
+  // The map gets the room: search and sort are tucked away.
+  const mapTop = async () => (await page.getByTestId("map-pane").boundingBox())!.y;
+  await expect(search).toHaveCount(0);
+  const tucked = await mapTop();
+  await toggle.click();
+  await expect(search).toBeVisible();
+  expect(await mapTop()).toBeGreaterThan(tucked + 40);
+  // A search narrowing the pins shows on the button, even once tucked away again.
+  await search.fill("zzz-nothing");
+  await toggle.click();
+  await expect(search).toHaveCount(0);
+  await expect(toggle).toHaveAccessibleName("Search and sort, filtered");
+  // The List tab always shows them.
+  await showList(page);
+  await expect(search).toBeVisible();
 });

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatFieldValue, type FieldDef } from "@/lib/fields";
 import type { LabelDef } from "@/lib/labels";
-import { attributes, clearedFindState, findListings, readFindState } from "@/lib/finding";
+import { activeFilterCount, attributes, clearedFindState, findListings, readFindState } from "@/lib/finding";
+import { SearchIcon } from "./icons";
 import { useStoredState } from "@/lib/use-stored-state";
 import { FindBar } from "./FindBar";
 import { factsSummary, priceText } from "@/lib/format";
@@ -61,6 +62,9 @@ export function CollectionView({
   const [selectedId, setSelectedId] = useState<string | null>(valid(initialListingId));
   const [detailOpen, setDetailOpen] = useState(valid(initialListingId) !== null);
   const [mobileView, setMobileView] = useState<MobileView>("list");
+  // UI16: on a phone's Map tab, search and sort are tucked away to give the map room; the search
+  // button in the tab row brings them back.
+  const [findOnMap, setFindOnMap] = useState(false);
   const rowRefs = useRef(new Map<string, HTMLLIElement>());
   // UI11: the row under the mouse (desktop), whose pin is highlighted. Touch doesn't hover.
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -99,6 +103,7 @@ export function CollectionView({
   const [find, setFind] = useStoredState(`rental-tracker:find:${collectionId}`, readFindState);
   const attrs = useMemo(() => attributes(fields), [fields]);
   const shown = useMemo(() => findListings(listings, find, fields, labels), [listings, find, fields, labels]);
+  const narrowed = find.query.trim() !== "" || activeFilterCount(find) > 0;
 
   const points: MapPoint[] = useMemo(
     () =>
@@ -266,6 +271,7 @@ export function CollectionView({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <FindBar
+        className={mobileView === "map" && !findOnMap ? "hidden md:block" : ""}
         state={find}
         onChange={setFind}
         attrs={attrs}
@@ -293,6 +299,24 @@ export function CollectionView({
               {v === "list" ? `List (${shown.length})` : "Map"}
             </button>
           ))}
+          {/* UI16: on the Map tab, brings back the tucked-away search and sort. A dot says a search or
+            filter is narrowing the pins, so a sparse map is never a mystery. */}
+          {mobileView === "map" && (
+            <button
+              type="button"
+              aria-expanded={findOnMap}
+              className={`relative shrink-0 rounded-md border px-2.5 py-1.5 ${
+                findOnMap ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 text-slate-700"
+              }`}
+              onClick={() => setFindOnMap((o) => !o)}
+            >
+              <SearchIcon />
+              <span className="sr-only">Search and sort{narrowed ? ", filtered" : ""}</span>
+              {narrowed && (
+                <span aria-hidden="true" className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-blue-600 ring-2 ring-white" />
+              )}
+            </button>
+          )}
         </div>
 
         {/* On phones the list sits over the map, so the map always has a real size (maps misbehave
