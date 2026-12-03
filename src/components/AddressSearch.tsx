@@ -107,13 +107,23 @@ export function AddressSearch({
   onTextChange,
   onPick,
   invalid,
+  describedBy,
+  suggest = 0,
 }: {
   value: string;
   onTextChange: (text: string) => void;
   onPick: (picked: PickedAddress) => void;
   invalid?: boolean;
+  describedBy?: string;
+  /** Changing this opens the suggestions for the current text (X1 fills the box from pasted text). */
+  suggest?: number;
 }) {
   const [open, setOpen] = useState(false);
+  const [seenSuggest, setSeenSuggest] = useState(suggest);
+  if (suggest !== seenSuggest) {
+    setSeenSuggest(suggest);
+    setOpen(true);
+  }
   const [active, setActive] = useState(-1);
   const [resolving, setResolving] = useState(false);
   const suggestions = useSuggestions(value, open);
@@ -148,6 +158,7 @@ export function AddressSearch({
         aria-expanded={visible}
         aria-controls={listId}
         aria-autocomplete="list"
+        aria-describedby={describedBy}
         aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
         onChange={(e) => {
           onTextChange(e.target.value);

@@ -17,6 +17,7 @@
     "freeways:extract": "tsx scripts/extract-freeway-ramps.mts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
     "@electric-sql/pglite": "^0.6.1",
     "@vis.gl/react-google-maps": "^1.10.2",
     "leaflet": "^1.9.4",

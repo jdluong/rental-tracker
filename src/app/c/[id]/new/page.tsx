@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { getDb } from "@/db/client";
 import { getCollection } from "@/db/repo";
 import { ListingForm } from "@/components/ListingForm";
+import { fillFromTextAvailable } from "@/lib/fill-from-text-service";
 
 export default function NewListingPage(props: PageProps<"/c/[id]/new">) {
   return (
@@ -25,7 +26,9 @@ async function NewListing({ params }: PageProps<"/c/[id]/new">) {
       <h1 className="mb-6 text-xl font-semibold text-slate-900">
         Add listing <span className="font-normal text-slate-500">to {collection.name}</span>
       </h1>
-      <ListingForm collectionId={id} fields={collection.fields} labels={collection.labels} listing={null} />
+      <ListingForm
+        collectionId={id}
+        canFillFromText={fillFromTextAvailable()} fields={collection.fields} labels={collection.labels} listing={null} />
     </>
   );
 }

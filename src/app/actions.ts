@@ -27,6 +27,7 @@ import {
 } from "@/lib/routes";
 import { computeRoute, NoRoutesKeyError } from "@/lib/route-service";
 import { findFreewayPoint } from "@/lib/freeway-service";
+import { fillFromText, FillFromTextError } from "@/lib/fill-from-text-service";
 
 // NOTE: these actions are callable by anyone who can reach the server.
 // Until sign-in ships (P0 #16), set APP_PASSWORD on any deployed instance (see src/proxy.ts).
@@ -245,6 +246,23 @@ export async function saveListingAction(
     return { errors: [message(e)] };
   }
   redirect(`/c/${collectionId}?listing=${savedId}`);
+}
+
+export type FillFromTextResult = { ok: true; values: RawListingForm } | { ok: false; error: string };
+
+/**
+ * X1: reads pasted listing text with the collection's fields and returns the values found, for the
+ * form to show. Saves nothing.
+ */
+export async function fillFromTextAction(collectionId: string, text: string): Promise<FillFromTextResult> {
+  try {
+    const { collection } = await requireCollection(collectionId);
+    return { ok: true, values: await fillFromText(z.string().parse(text), collection.fields) };
+  } catch (e) {
+    if (e instanceof FillFromTextError || e instanceof repo.NotFoundError) return { ok: false, error: e.message };
+    console.error("Fill from text failed", e);
+    return { ok: false, error: "Couldn't fill from the text. Try again." };
+  }
 }
 
 export async function setListingUnavailableAction(listingId: string, unavailable: boolean) {

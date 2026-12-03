@@ -87,9 +87,15 @@ export interface ListingInput {
 export async function fillListingForm(page: Page, l: ListingInput) {
   if (l.address !== undefined) await field(page, /^Address/).fill(l.address);
   if (l.pin) {
-    // Any tap on the map places the pin; where doesn't matter.
-    await visible(page.getByTestId("location-picker")).click();
-    await expect(visible(page.getByText(/Pin placed/))).toBeVisible();
+    // Any tap on the map places the pin; where doesn't matter. The map loads after the page and
+    // starts listening for taps just after its controls appear, so wait for them, and tap again
+    // if the first tap came too early (as a person would).
+    const picker = visible(page.getByTestId("location-picker"));
+    await expect(picker.getByRole("button", { name: "Zoom in" })).toBeVisible();
+    await expect(async () => {
+      await picker.click();
+      await expect(visible(page.getByText(/Pin placed/))).toBeVisible({ timeout: 1000 });
+    }).toPass();
   }
   const text: [keyof ListingInput, string][] = [
     ["unit", "Unit"],

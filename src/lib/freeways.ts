@@ -29,31 +29,15 @@ export interface Freeway {
 const NS: [FreewayDirection, FreewayDirection] = ["N", "S"];
 const EW: [FreewayDirection, FreewayDirection] = ["E", "W"];
 
-/** Southern California's freeways. */
+/**
+ * The freeways offered: the main Los Angeles freeways, the ones with ramps in freeway-ramps.json.
+ * To add one, add it here and extract its ramps (npm run freeways:extract -- <number>).
+ */
 export const FREEWAYS: Freeway[] = [
-  { number: "2", networks: ["US:CA"], directions: NS, names: ["Glendale"] },
   { number: "5", networks: ["US:I"], directions: NS, names: ["Golden State", "Santa Ana"] },
   { number: "10", networks: ["US:I"], directions: EW, names: ["Santa Monica", "San Bernardino"] },
-  { number: "14", networks: ["US:CA"], directions: NS, names: ["Antelope Valley"] },
-  { number: "15", networks: ["US:I"], directions: NS, names: ["Escondido", "Ontario"] },
-  { number: "22", networks: ["US:CA"], directions: EW, names: ["Garden Grove"] },
-  { number: "55", networks: ["US:CA"], directions: NS, names: ["Costa Mesa"] },
-  { number: "57", networks: ["US:CA"], directions: NS, names: ["Orange"] },
-  { number: "60", networks: ["US:CA"], directions: EW, names: ["Pomona", "Moreno Valley"] },
-  { number: "71", networks: ["US:CA"], directions: NS, names: ["Chino Valley"] },
-  { number: "90", networks: ["US:CA"], directions: EW, names: ["Marina"] },
-  { number: "91", networks: ["US:CA"], directions: EW, names: ["Artesia", "Gardena", "Riverside"] },
   { number: "101", networks: ["US:US"], directions: NS, names: ["Hollywood", "Ventura"] },
-  { number: "105", networks: ["US:I"], directions: EW, names: ["Century", "Glenn Anderson"] },
-  { number: "110", networks: ["US:I", "US:CA"], directions: NS, names: ["Harbor", "Pasadena", "Arroyo Seco"] },
-  { number: "118", networks: ["US:CA"], directions: EW, names: ["Ronald Reagan", "Simi Valley"] },
-  { number: "134", networks: ["US:CA"], directions: EW, names: ["Ventura"] },
-  { number: "170", networks: ["US:CA"], directions: NS, names: ["Hollywood"] },
-  { number: "210", networks: ["US:I", "US:CA"], directions: EW, names: ["Foothill"] },
-  { number: "215", networks: ["US:I"], directions: NS, names: ["Escondido"] },
   { number: "405", networks: ["US:I"], directions: NS, names: ["San Diego"] },
-  { number: "605", networks: ["US:I"], directions: NS, names: ["San Gabriel River"] },
-  { number: "710", networks: ["US:I"], directions: NS, names: ["Long Beach"] },
 ];
 
 /** What a saved freeway destination needs, kept with it (not a reference into FREEWAYS). */

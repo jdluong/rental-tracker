@@ -13,5 +13,5 @@ export function findFreewayPoint(
   near: { lat: number; lng: number },
   end: FreewayEnd,
 ): { lat: number; lng: number } | null {
-  return nearestRampPoint(ramps as FreewayRamps, freeway, near, end);
+  return nearestRampPoint(ramps as unknown as FreewayRamps, freeway, near, end);
 }

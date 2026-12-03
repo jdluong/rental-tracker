@@ -32,8 +32,8 @@ describe("D6: recognizing a freeway in the add search", () => {
     }
     expect(names("the 10 east")).toEqual(["10 E"]);
     expect(names("US-101 SB")).toEqual(["101 S"]);
-    expect(names("SR 2 S")).toEqual(["2 S"]);
-    expect(names("Route 2 north")).toEqual(["2 N"]);
+    expect(names("Route 101 north")).toEqual(["101 N"]);
+    expect(names("hwy 5 s")).toEqual(["5 S"]);
   });
 
   it("D6: no direction, or one the freeway doesn't have, offers both of its directions", () => {
@@ -49,16 +49,17 @@ describe("D6: recognizing a freeway in the add search", () => {
     expect(matchFreeways("I-405")[0].strong).toBe(false);
   });
 
-  it("D6: freeway names, with a freeway word; a name on two freeways offers both", () => {
+  it("D6: freeway names, with a freeway word", () => {
     expect(names("San Diego Fwy S")).toEqual(["405 S"]);
     expect(names("santa monica freeway east")).toEqual(["10 E"]);
-    expect(names("Ventura Fwy")).toEqual(["101 N", "101 S", "134 E", "134 W"]);
+    expect(names("Ventura Fwy")).toEqual(["101 N", "101 S"]);
     // Without a freeway word, a name is a place ("San Diego" the city).
     expect(names("San Diego")).toEqual([]);
   });
 
   it("D6: an address or a number that isn't a freeway is left to place search", () => {
-    for (const q of ["405 Main St", "405 m", "123", "123 N", "Main St", "", "north", "fwy"]) {
+    // A freeway that isn't in the list (no ramps extracted for it) isn't offered either.
+    for (const q of ["405 Main St", "405 m", "123", "123 N", "Main St", "", "north", "fwy", "110 N", "Harbor Fwy"]) {
       expect(names(q), q).toEqual([]);
     }
   });
@@ -66,7 +67,7 @@ describe("D6: recognizing a freeway in the add search", () => {
   it("D6: each option names its freeway in full for its row and for Google Maps (D15)", () => {
     const [f] = matchFreeways("405 S");
     expect(f).toMatchObject({ number: "405", networks: ["US:I"], direction: "S", label: "I-405 South" });
-    expect(matchFreeways("110 N")[0].label).toBe("I-110 / CA-110 North");
+    expect(matchFreeways("101 N")[0].label).toBe("US-101 North");
     const url = new URL(googleMapsUrl({ name: "405 S", address: "I-405 South", lat: null, lng: null, placeId: null, freeway: f }));
     expect(url.searchParams.get("query")).toBe("I-405 South");
   });
@@ -151,7 +152,7 @@ describe("D6: finding a listing's nearest entrance", () => {
 
 describe("D6: the extracted Southern California ramps", () => {
   it("D6: a listing in Palms has a 405 South entrance within reach", async () => {
-    const data = (await import("@/lib/freeway-ramps.json")).default as FreewayRamps;
+    const data = (await import("@/lib/freeway-ramps.json")).default as unknown as FreewayRamps;
     const palms = { lat: 34.0202, lng: -118.4136 };
     expect(nearestRampPoint(data, { number: "405", direction: "S" }, palms, "entrance")).not.toBeNull();
     expect(nearestRampPoint(data, { number: "405", direction: "N" }, palms, "exit")).not.toBeNull();
@@ -159,7 +160,7 @@ describe("D6: the extracted Southern California ramps", () => {
 
   it("D6: every freeway in the list has entrances in both directions", async () => {
     const { FREEWAYS } = await import("@/lib/freeways");
-    const data = (await import("@/lib/freeway-ramps.json")).default as FreewayRamps;
+    const data = (await import("@/lib/freeway-ramps.json")).default as unknown as FreewayRamps;
     const missing = FREEWAYS.flatMap((f) =>
       f.directions.filter((d) => !data.freeways[f.number]?.[d]?.entrances.length).map((d) => `${f.number} ${d}`),
     );
