@@ -11,9 +11,10 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY= next build && playwright test --trace off",
+    "test:e2e": "NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY= NEXT_PUBLIC_DEFAULT_CENTER=34.0202,-118.4136 next build && playwright test --trace off",
     "check": "npm run lint && npm run typecheck && npm test",
-    "shot:phone": "tsx scripts/phone-shot.mts"
+    "shot:phone": "tsx scripts/phone-shot.mts",
+    "freeways:extract": "tsx scripts/extract-freeway-ramps.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",

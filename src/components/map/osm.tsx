@@ -73,7 +73,16 @@ function useLeafletMap(center: LatLng, zoom: number): [React.RefObject<HTMLDivEl
     const el = document.createElement("div");
     el.style.cssText = "position:absolute;inset:0";
     host.appendChild(el);
-    const m = L.map(el, { zoomControl: true }).setView(initial.current.center, initial.current.zoom);
+    const m = L.map(el, { zoomControl: true });
+    // A zoom animation still running when the map is removed (e.g. the form saved right after
+    // placing a pin) ends on a timer afterwards, and Leaflet then throws reading the removed panes.
+    // Leaflet binds the handler when the animation starts, so guard it from the start.
+    const zoomable = m as unknown as { _onZoomTransitionEnd: () => void; _mapPane?: HTMLElement };
+    const endZoom = zoomable._onZoomTransitionEnd;
+    zoomable._onZoomTransitionEnd = function (this: typeof zoomable) {
+      if (this._mapPane) endZoom.call(this);
+    };
+    m.setView(initial.current.center, initial.current.zoom);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
@@ -85,6 +94,7 @@ function useLeafletMap(center: LatLng, zoom: number): [React.RefObject<HTMLDivEl
     setMap(m);
     return () => {
       ro.disconnect();
+      m.stop();
       m.remove();
       el.remove();
       setMap(null);

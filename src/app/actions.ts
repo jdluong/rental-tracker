@@ -453,11 +453,9 @@ export async function calculateRoutesAction(req: RouteRequest): Promise<RoutesRe
       const d = destinations.get(k.destinationId)!;
       let place: { lat: number; lng: number } | null;
       if (d.freeway) {
-        // D6: this listing's nearest entrance (to the freeway) or exit (from it), looked up once
-        // per listing and direction: other trip settings reuse it.
-        place =
-          (await repo.getCachedFreewayPoint(db, r.listingId, d.id, r.settings.direction)) ??
-          (await findFreewayPoint(d.freeway, from, r.settings.direction === "to" ? "entrance" : "exit"));
+        // D6: this listing's nearest entrance (to the freeway) or exit (from it), from ramps
+        // extracted ahead of time: no request.
+        place = findFreewayPoint(d.freeway, from, r.settings.direction === "to" ? "entrance" : "exit");
         if (!place) return "no-freeway-point";
       } else {
         place = { lat: d.lat!, lng: d.lng! };

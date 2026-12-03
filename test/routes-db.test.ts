@@ -309,17 +309,6 @@ describe("D6: freeway destinations", () => {
     expect(cached).toMatchObject({ destinationId: id, durationS: 720, place: entrance });
   });
 
-  it("D6: the entrance found for a listing is reused for other trip settings in the same direction only", async () => {
-    const id = (await repo.createFreewayDestination(db, { name: "405 N", freeway })).id;
-    await repo.saveRoute(db, { ...route(id), to: entrance });
-    expect(await repo.getCachedFreewayPoint(db, listingId, id, "to")).toEqual(entrance);
-    // The other direction needs an exit, not this entrance.
-    expect(await repo.getCachedFreewayPoint(db, listingId, id, "from")).toBeNull();
-    // A listing moved since needs its own entrance.
-    await repo.updateListingInCollection(db, collectionId, listingId, facts({ lat: "37.7", lng: "-122.5" }), {}, [], null);
-    expect(await repo.getCachedFreewayPoint(db, listingId, id, "to")).toBeNull();
-  });
-
   it("D6: the database refuses a freeway destination without its freeway", async () => {
     await expect(
       db.query("insert into destinations (name, kind) values ('405 N', 'freeway')"),

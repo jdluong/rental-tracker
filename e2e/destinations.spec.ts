@@ -709,37 +709,38 @@ test("UI18: the Destinations button sits at the bottom left on a phone, the top 
 });
 
 test("D6: add a freeway and direction; each listing routes to its own nearest entrance", async ({ page }, testInfo) => {
+  // Listings land in Palms, Los Angeles (the test build's map center), near the 405 and the 10.
   // Destinations are shared by every test, and a freeway can be saved once: each project uses its own.
-  const number = testInfo.project.name === "phone" ? "605" : "405";
+  const phone = testInfo.project.name === "phone";
+  const near = phone ? { query: "the 10 west", name: "10 W", label: "I-10 West" } : { query: "I-405 north", name: "405 N", label: "I-405 North" };
+  const far = phone ? { query: "5 sb", name: "5 S", label: "I-5 South" } : { query: "US-101 north", name: "101 N", label: "US-101 North" };
   await collectionWithMap(page);
   await openDestinations(page);
 
-  async function addFreeway(query: string, name: string) {
+  async function addFreeway(f: { query: string; name: string; label: string }) {
     await panel(page).getByRole("button", { name: "+ Add destination" }).click();
-    await panel(page).getByRole("searchbox", { name: "Search places" }).fill(query);
+    await panel(page).getByRole("searchbox", { name: "Search places" }).fill(f.query);
     const freeways = panel(page).getByRole("list", { name: "Freeways" });
-    await expect(freeways).toContainText(`I-${number} ${name.endsWith("N") ? "North" : "South"}`);
+    await expect(freeways).toContainText(f.label);
     // Saved by an earlier attempt of this test: it's offered as saved, not added twice.
-    const add = freeways.getByRole("button", { name: `Add ${name}` });
+    const add = freeways.getByRole("button", { name: `Add ${f.name}` });
     if (await add.isVisible()) await add.click();
     else await panel(page).getByRole("button", { name: "Cancel" }).click();
-    await expect(saved(page).getByText(name, { exact: true })).toBeVisible();
-    await panel(page).getByRole("checkbox", { name: `Travel time to ${name}` }).check();
+    await expect(saved(page).getByText(f.name, { exact: true })).toBeVisible();
+    await panel(page).getByRole("checkbox", { name: `Travel time to ${f.name}` }).check();
   }
 
-  const north = `${number} N`;
-  await addFreeway(`I-${number} north`, north);
-  await expect(destinationRow(page, north)).toContainText(`I-${number} North · Freeway entrance`);
+  await addFreeway(near);
+  await expect(destinationRow(page, near.name)).toContainText(`${near.label} · Freeway entrance`);
   // No entrance known before calculating, so no pin yet.
-  const pin = page.getByTestId("map-pane").getByRole("button", { name: `Destination: ${north}` });
+  const pin = page.getByTestId("map-pane").getByRole("button", { name: `Destination: ${near.name}` });
   await expect(pin).toHaveCount(0);
   await panel(page).getByRole("button", { name: "Calculate 1 route" }).click();
-  await expect(destinationRow(page, north)).toContainText("12 min");
+  await expect(destinationRow(page, near.name)).toContainText(/\d+ min/);
   await expect(pin).toHaveCount(1);
 
-  // The stand-in has no southbound entrance near any listing.
-  const south = `${number} S`;
-  await addFreeway(`${number} sb`, south);
+  // The 5 and the 101 are more than 5 km away.
+  await addFreeway(far);
   await panel(page).getByRole("button", { name: "Calculate 1 route" }).click();
-  await expect(destinationRow(page, south)).toContainText(`No ${south} entrance within 5 km`);
+  await expect(destinationRow(page, far.name)).toContainText(`No ${far.name} entrance within 5 km`);
 });
