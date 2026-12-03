@@ -39,7 +39,7 @@ export async function createCollection(page: Page, name = uniqueName("Search")) 
 }
 
 export async function openFieldSettings(page: Page) {
-  await page.getByRole("link", { name: "Fields & labels" }).click();
+  await page.getByRole("link", { name: /fields (and|&) labels/i }).click();
   await expect(page.getByRole("heading", { name: "Collection settings" })).toBeVisible();
 }
 
@@ -136,7 +136,7 @@ export async function fillListingForm(page: Page, l: ListingInput) {
 
 /** Adds a listing from the collection page and returns its open details panel. */
 export async function addListing(page: Page, l: ListingInput & { address: string }) {
-  await page.getByRole("link", { name: /Add (your first )?listing/ }).first().click();
+  await page.getByRole("link", { name: /^(\+ Add( listing)?|Add your first listing)$/ }).first().click();
   await expect(page.getByRole("heading", { name: /^Add listing/ })).toBeVisible();
   await fillListingForm(page, l);
   await page.getByRole("button", { name: "Add listing" }).click();
