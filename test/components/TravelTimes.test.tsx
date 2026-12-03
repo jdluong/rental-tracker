@@ -504,6 +504,6 @@ describe("D6: freeway destinations", () => {
     }));
     const user = await setupFreeway();
     await user.click(panel().getByRole("button", { name: "Calculate 1 route" }));
-    expect(await panel().findByText("No 405 N entrance within 5 km")).toBeInTheDocument();
+    expect(await panel().findByText("No 405 N entrance within 5 miles")).toBeInTheDocument();
   });
 });

@@ -739,8 +739,8 @@ test("D6: add a freeway and direction; each listing routes to its own nearest en
   await expect(destinationRow(page, near.name)).toContainText(/\d+ min/);
   await expect(pin).toHaveCount(1);
 
-  // The 5 and the 101 are more than 5 km away.
+  // The 5 and the 101 are more than 5 miles away (over 12 km).
   await addFreeway(far);
   await panel(page).getByRole("button", { name: "Calculate 1 route" }).click();
-  await expect(destinationRow(page, far.name)).toContainText(`No ${far.name} entrance within 5 km`);
+  await expect(destinationRow(page, far.name)).toContainText(`No ${far.name} entrance within 5 miles`);
 });

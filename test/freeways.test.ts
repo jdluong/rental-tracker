@@ -143,7 +143,17 @@ describe("D6: finding a listing's nearest entrance", () => {
     expect(nearestRampPoint(ramps, n405, listing, "exit")).toEqual({ lat: 34.019, lng: -118.41 });
   });
 
-  it("D6: none within 5 km, or a freeway or direction not in the data, is none", () => {
+  it("D6: looks up to 5 miles away: a ramp about 7 km off is found, one about 8.3 km off isn't", () => {
+    const at = (lat: number): FreewayRamps => ({
+      generatedAt: "2026-12-02",
+      freeways: { "110": { N: { entrances: [[lat, -118.41]], exits: [] } } },
+    });
+    const n110 = { number: "110", direction: "N" as const };
+    expect(nearestRampPoint(at(34.083), n110, listing, "entrance")).toEqual({ lat: 34.083, lng: -118.41 });
+    expect(nearestRampPoint(at(34.095), n110, listing, "entrance")).toBeNull();
+  });
+
+  it("D6: none within 5 miles, or a freeway or direction not in the data, is none", () => {
     expect(nearestRampPoint(ramps, { number: "405", direction: "S" }, listing, "entrance")).toBeNull();
     expect(nearestRampPoint(ramps, { number: "605", direction: "N" }, listing, "entrance")).toBeNull();
     expect(nearestRampPoint(ramps, { number: "405", direction: "S" }, listing, "exit")).toBeNull();
