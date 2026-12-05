@@ -94,8 +94,10 @@ npm run test:e2e   # builds, then drives the app in Chromium (desktop and phone 
 ## Deploying
 
 1. Create a Supabase project and set `DATABASE_URL` (or add the Vercel ↔ Supabase integration).
-2. Import the repo in Vercel and set **`APP_PASSWORD`**. Until sign-in ships, it's the only thing
-   keeping the app private.
+2. Import the repo in Vercel and set **`APP_PASSWORD`** (sensitive). Until accounts (A1) ship, it's
+   the only thing keeping the app private: a sign-in page asks for it, and a device stays signed in
+   for 90 days (an HttpOnly cookie holding a signed expiry, never the password). Changing it signs
+   everyone out.
 3. Google (see the spec's Setup section): `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY` (Maps JavaScript +
    Places API (New), restricted to your domains), `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`, and for P1
    destinations and travel times `GOOGLE_MAPS_SERVER_KEY` (Routes API and Places API (New), sensitive;
