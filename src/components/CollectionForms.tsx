@@ -5,10 +5,21 @@ import { createCollectionAction, deleteCollectionAction, renameCollectionAction,
 import { buttonClass, ErrorList, inputClass, labelClass } from "./ui";
 import { TrashIcon } from "./icons";
 
+/**
+ * C1. On home with ?add=<url> (X4: a listing shared to /new before any collection existed), creating
+ * one goes on to add that listing. Read from the address on submit, so the form itself stays static.
+ */
 export function NewCollectionForm() {
   const [state, action, pending] = useActionState<FormState, FormData>(createCollectionAction, undefined);
   return (
-    <form action={action} className="space-y-2">
+    <form
+      action={(fd: FormData) => {
+        const addUrl = new URLSearchParams(window.location.search).get("add");
+        if (addUrl) fd.set("addUrl", addUrl);
+        action(fd);
+      }}
+      className="space-y-2"
+    >
       <label htmlFor="new-collection" className={labelClass}>
         New collection
       </label>

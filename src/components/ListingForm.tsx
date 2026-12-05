@@ -18,7 +18,7 @@ import { buttonClass, ErrorList, inputClass, labelClass } from "./ui";
 
 type Initial = Record<string, string | string[]>;
 
-function initialFromListing(listing: CollectionListing | null, fields: FieldDef[]): Initial {
+function initialFromListing(listing: CollectionListing | null, fields: FieldDef[], initialUrl = ""): Initial {
   const out: Initial = {
     title: listing?.title ?? "",
     address: listing?.address ?? "",
@@ -31,7 +31,7 @@ function initialFromListing(listing: CollectionListing | null, fields: FieldDef[
     sqft: listing?.sqft?.toString() ?? "",
     propertyType: listing?.propertyType ?? "",
     availableDate: listing?.availableDate ?? "",
-    url: listing?.url ?? "",
+    url: listing?.url ?? initialUrl,
     description: listing?.description ?? "",
     notes: listing?.notes ?? "",
     [LABELS_INPUT]: listing?.labelIds ?? [],
@@ -48,6 +48,7 @@ export function ListingForm({
   labels = [],
   listing,
   canFillFromText = false,
+  initialUrl,
 }: {
   collectionId: string;
   fields: FieldDef[];
@@ -55,12 +56,14 @@ export function ListingForm({
   listing: CollectionListing | null;
   /** X1: the server has an Anthropic key, so "Fill from text" works. */
   canFillFromText?: boolean;
+  /** X4: a new listing's Link, from the page shared to /new?url=…. */
+  initialUrl?: string;
 }) {
   const [state, formAction, pending] = useActionState<ListingFormState, FormData>(
     saveListingAction.bind(null, collectionId, listing?.id ?? null),
     undefined,
   );
-  const initial = initialFromListing(listing, fields);
+  const initial = initialFromListing(listing, fields, initialUrl);
   const formRef = useRef<HTMLFormElement>(null);
 
   // X1: values filled from pasted text replace the form's defaults until the next save attempt.

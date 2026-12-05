@@ -5,6 +5,7 @@ import Link from "next/link";
 import { getDb } from "@/db/client";
 import * as repo from "@/db/repo";
 import { CollectionView } from "@/components/CollectionView";
+import { RememberCollection } from "@/components/RememberCollection";
 import { ButtonLink } from "@/components/ui";
 
 export default function CollectionPage(props: PageProps<"/c/[id]">) {
@@ -29,6 +30,7 @@ async function Collection({ params, searchParams }: PageProps<"/c/[id]">) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <RememberCollection id={id} />
       <div className="shrink-0 border-b border-slate-200 px-4 py-2">
         <Link
           href="/"

@@ -7,6 +7,7 @@ import { getDb } from "@/db/client";
 import * as repo from "@/db/repo";
 import { FIELD_TYPES, hasOptions, parseOptions } from "@/lib/fields";
 import { labelInputSchema } from "@/lib/labels";
+import { newListingHref } from "@/lib/last-collection";
 import { parseListingForm, type RawListingForm } from "@/lib/listing-form";
 import { PhotoError, readPhotoFromForm, type PhotoUpload } from "@/lib/photos";
 import {
@@ -55,7 +56,9 @@ export async function createCollectionAction(_: FormState, fd: FormData): Promis
   const name = nameSchema.safeParse(fd.get("name") ?? "");
   if (!name.success) return { error: name.error.issues[0].message };
   const id = await repo.createCollection(await getDb(), name.data);
-  redirect(`/c/${id}`);
+  // X4: created on the way to adding a shared listing: carry on to its form.
+  const addUrl = fd.get("addUrl");
+  redirect(typeof addUrl === "string" && addUrl ? newListingHref(addUrl, id) : `/c/${id}`);
 }
 
 export async function renameCollectionAction(collectionId: string, _: FormState, fd: FormData): Promise<FormState> {
