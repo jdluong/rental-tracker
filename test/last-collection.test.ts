@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lastCollectionCookie, newListingHref, pickCollection, shareTarget } from "@/lib/last-collection";
+import { lastCollectionCookie, newListingHref, pickCollection, sharedListingUrl, shareTarget } from "@/lib/last-collection";
 
 const collections = [{ id: "oldest" }, { id: "middle" }, { id: "newest" }];
 
@@ -41,5 +41,23 @@ describe("X4: which collection /new adds to", () => {
     expect(href).toBe("/new?url=https%3A%2F%2Fexample.com%2Fa%3Fb%3D1%26c%3D2&collection=abc");
     expect(new URL(href, "https://app.test").searchParams.get("url")).toBe("https://example.com/a?b=1&c=2");
     expect(newListingHref("")).toBe("/new");
+  });
+});
+
+describe("X4: the shared link", () => {
+  const url = "https://www.zillow.com/homedetails/1650-Sawtelle-Blvd/123_zpid/?utm=share";
+
+  it("takes the shared address as it is", () => {
+    expect(sharedListingUrl(`  ${url} `)).toEqual({ url, extra: false });
+    expect(sharedListingUrl("")).toEqual({ url: "", extra: false });
+  });
+
+  it("keeps only the web address when the Shortcut sent the page's text with it", () => {
+    expect(sharedListingUrl(`${url}\nSign in\n1 of 15`)).toEqual({ url, extra: true });
+    expect(sharedListingUrl(`Sign in 1 of 15 ${url} Map`)).toEqual({ url, extra: true });
+  });
+
+  it("leaves Link empty when there's no web address at all", () => {
+    expect(sharedListingUrl("Sign in\n1 of 15\nMap\nStreet View\nSpecial offer")).toEqual({ url: "", extra: true });
   });
 });

@@ -117,7 +117,7 @@ export function ListingForm({
     const form = formRef.current;
     if (!form) return { filled: 0, cut };
     // Read the form as it is now, so edits made while the model was reading are kept.
-    const { raw, filled } = mergeFilled(readListingForm(new FormData(form), fields, labels), result.values, text);
+    const { raw, filled } = mergeFilled(readListingForm(new FormData(form), fields, labels), result.values);
     if (filled.length === 0) return { filled: 0, cut };
     if (filled.includes("address")) {
       setAddress(String(raw.address));

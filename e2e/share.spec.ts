@@ -75,3 +75,17 @@ test("X4: with no collection yet, creating one goes on to add the shared listing
   await expect(picker(page).getByRole("option", { selected: true })).toHaveText(name);
   await expect(link(page)).toHaveValue(LISTING_URL);
 });
+
+test("X4: when the Shortcut sends page text with the link, only the web address goes into Link", async ({ page }) => {
+  await createCollection(page, uniqueName("Shared"));
+  await remembered(page);
+
+  await page.goto(shareHref(`${LISTING_URL}\nSign in\n1 of 15\nMap\nStreet View`));
+  await expect(link(page)).toHaveValue(LISTING_URL);
+  await expect(page.getByRole("status")).toContainText("only its web address went into Link");
+
+  await page.goto(shareHref("Sign in\n1 of 15\nMap\nStreet View\nSpecial offer"));
+  await expect(page.getByRole("heading", { name: "Add listing", level: 1 })).toBeVisible();
+  await expect(link(page)).toHaveValue("");
+  await expect(page.getByRole("status")).toContainText("wasn't a web address");
+});

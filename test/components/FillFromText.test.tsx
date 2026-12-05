@@ -37,6 +37,7 @@ const FOUND = {
   beds: "2",
   "field:f_park01": "garage",
   "field:f_pets01": ["cats"],
+  description: "Sunny 2 bed by the lake.",
 };
 
 async function fillFromText(user: ReturnType<typeof userEvent.setup>, text = PASTED) {
@@ -75,8 +76,8 @@ describe("X1: fill a listing from pasted text", () => {
     // A field the text didn't mention stays as it was, unmarked.
     expect(screen.getByLabelText("In-unit laundry")).toHaveValue("");
     expect(screen.getByLabelText("In-unit laundry")).not.toHaveAccessibleDescription("From text");
-    // The description was empty, so it gets the pasted text.
-    expect(screen.getByLabelText("Description")).toHaveValue(PASTED);
+    // The description was empty, so it gets the listing's description the model found.
+    expect(screen.getByLabelText("Description")).toHaveValue("Sunny 2 bed by the lake.");
     expect(screen.getByLabelText("Description")).toHaveAccessibleDescription("From text");
     expect(saveListingAction).not.toHaveBeenCalled();
 
@@ -86,7 +87,7 @@ describe("X1: fill a listing from pasted text", () => {
     expect(fd.get("beds")).toBe("2");
     expect(fd.get("field:f_park01")).toBe("garage");
     expect(fd.getAll("field:f_pets01")).toEqual(["cats"]);
-    expect(fd.get("description")).toBe(PASTED);
+    expect(fd.get("description")).toBe("Sunny 2 bed by the lake.");
   });
 
   it("puts the address in the search box with its suggestions open; picking one places the pin", async () => {
@@ -174,8 +175,10 @@ describe("X1: fill a listing from pasted text", () => {
     await fillFromText(user, "x".repeat(59_000) + " 2 bed");
 
     expect(fillFromTextAction.mock.calls[0][1]).toHaveLength(59_006);
-    expect(await screen.findByRole("status")).toHaveTextContent("Filled 2 fields");
+    expect(await screen.findByRole("status")).toHaveTextContent("Filled 1 field from the text");
     expect(screen.getByRole("status")).not.toHaveTextContent("cut");
+    // The model found no description, so the pasted page doesn't become one.
+    expect(screen.getByLabelText("Description")).toHaveValue("");
   });
 });
 

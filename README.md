@@ -85,7 +85,10 @@ npm run test:e2e   # builds, then drives the app in Chromium (desktop and phone 
   one call from the server (`src/lib/fill-from-text-service.ts`), with a fixed-shape JSON schema. The
   answer is checked with the form's own schemas (`src/lib/fill-from-text.ts`): values that don't fit
   a field, or choices that aren't its options, are dropped. Only empty inputs are filled, marked
-  "From text" until edited; an address goes into the address search to pick its match. Needs
+  "From text" until edited; an address goes into the address search to pick its match. An empty
+  description gets the listing's own description, copied out by the model, never the whole pasted
+  page. Each call logs its token counts ("Fill from text: N input + M output tokens") in the server
+  logs. Needs
   `ANTHROPIC_API_KEY`; without it the button is disabled. Tests never call the real API: the e2e
   server points the SDK at a local stand-in (`e2e/fake-anthropic.ts`). "Paste & fill" (X4) reads the
   clipboard and fills from it in one tap; if the clipboard can't be read, the text box opens to paste
@@ -154,3 +157,8 @@ fills the empty fields from the copied text (X1).
 4. Tap **Paste & fill**, then **Paste** when iOS asks. If the clipboard can't be read, the text box
    opens: paste into it and tap **Fill**.
 5. Check the filled values, pick the address match, then tap **Add listing**.
+
+**If Link fills with the page's text:** step 5 is probably a **URL** action (it makes a link from
+text) instead of **URL Encode**, or its input also holds **JavaScript Result**. Delete it, add **URL
+Encode** with only the Shortcut Input's **URL** as its input, then re-insert **URL Encoded Text** in
+Open URLs. The form says when the shared link came with other text, and keeps only its web address.

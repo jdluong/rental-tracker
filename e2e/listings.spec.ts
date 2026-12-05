@@ -161,10 +161,17 @@ test("L2: delete a listing after confirming; it disappears from the list and the
 });
 
 // X1: the app talks to a stand-in for the Anthropic API (e2e/fake-anthropic.ts), never the real model.
-const LISTING_TEXT = `Address: 500 Oak St, Oakland, CA
+// Laid out like a whole page's text: menus and buttons around the listing's own description.
+const LISTING_TEXT = `Sign in
+1 of 15
+Map
+Address: 500 Oak St, Oakland, CA
 Sunny 2 bed, 1 bath with 900 sq ft. $2,450/mo. Available 2027-01-15
+Description: Bright corner unit with a view of the lake.
 Parking: valet
-Pets: cats`;
+Pets: cats
+Contact agent`;
+const DESCRIPTION = "Bright corner unit with a view of the lake.";
 
 async function fillFromText(page: Page, text: string) {
   await visible(page.getByRole("button", { name: "Fill from text" })).click();
@@ -193,7 +200,8 @@ test("X1: fill a new listing from pasted text, check it, then save", async ({ pa
   await expect(input(page, "Bedrooms")).toHaveAccessibleDescription("From text");
   await expect(input(page, "Sq ft")).toHaveValue("900");
   await expect(input(page, "Available")).toHaveValue("2027-01-15");
-  await expect(input(page, "Description")).toHaveValue(LISTING_TEXT);
+  // Only the listing's own description, not the whole page.
+  await expect(input(page, "Description")).toHaveValue(DESCRIPTION);
   await expect(visible(page.getByRole("group", { name: "Pets" })).getByRole("checkbox", { name: "cats" })).toBeChecked();
   // "valet" isn't one of Parking's options, and laundry isn't mentioned: both stay empty.
   await expect(input(page, "Parking")).toHaveValue("");
@@ -254,7 +262,7 @@ test("X4: Paste & fill reads the clipboard and fills the form in one tap", async
   await expect(input(page, "Rent / month ($)")).toHaveValue("2450");
   await expect(input(page, "Bedrooms")).toHaveValue("2");
   await expect(input(page, "Bedrooms")).toHaveAccessibleDescription("From text");
-  await expect(input(page, "Description")).toHaveValue(LISTING_TEXT);
+  await expect(input(page, "Description")).toHaveValue(DESCRIPTION);
 });
 
 test("X4: Paste & fill opens the text box to paste by hand when the clipboard can't be read", async ({ page }) => {

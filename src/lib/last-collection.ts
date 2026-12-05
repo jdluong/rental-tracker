@@ -42,3 +42,17 @@ export function newListingHref(url: string, collectionId?: string): string {
   const query = params.toString();
   return query ? `/new?${query}` : "/new";
 }
+
+/**
+ * The listing's address from /new's url parameter. A misbuilt Shortcut can send the page's text
+ * with it (or instead of it): only the first http(s) address is kept, and `extra` says whether
+ * anything else was dropped.
+ */
+export function sharedListingUrl(param: string): { url: string; extra: boolean } {
+  const text = param.trim();
+  if (!text) return { url: "", extra: false };
+  const match = /https?:\/\/[^\s<>"']+/i.exec(text);
+  if (!match) return { url: "", extra: true };
+  const url = URL.canParse(match[0]) ? match[0] : "";
+  return { url, extra: url !== text };
+}
