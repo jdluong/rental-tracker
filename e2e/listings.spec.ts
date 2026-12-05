@@ -241,3 +241,32 @@ test("X1: a failed model call shows an error and leaves the form unchanged", asy
   await expect(input(page, "Rent / month ($)")).toHaveValue("");
   await expect(input(page, "Description")).toHaveValue("");
 });
+
+test("X4: Paste & fill reads the clipboard and fills the form in one tap", async ({ page, context, baseURL }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseURL });
+  await createCollection(page);
+  await page.getByRole("link", { name: "Add your first listing" }).click();
+  await expect(visible(page.getByRole("button", { name: "Paste & fill" }))).toBeEnabled();
+  await page.evaluate((text) => navigator.clipboard.writeText(text), LISTING_TEXT);
+  await visible(page.getByRole("button", { name: "Paste & fill" })).click();
+
+  await expect(visible(page.getByRole("status"))).toContainText("from the text. Check them, then save.");
+  await expect(input(page, "Rent / month ($)")).toHaveValue("2450");
+  await expect(input(page, "Bedrooms")).toHaveValue("2");
+  await expect(input(page, "Bedrooms")).toHaveAccessibleDescription("From text");
+  await expect(input(page, "Description")).toHaveValue(LISTING_TEXT);
+});
+
+test("X4: Paste & fill opens the text box to paste by hand when the clipboard can't be read", async ({ page }) => {
+  // No clipboard permission: reading it is refused.
+  await createCollection(page);
+  await page.getByRole("link", { name: "Add your first listing" }).click();
+  await visible(page.getByRole("button", { name: "Paste & fill" })).click();
+
+  const box = input(page, "Listing text");
+  await expect(box).toBeFocused();
+  await expect(box).toHaveAccessibleDescription(/Couldn't read the clipboard/);
+  await box.fill(LISTING_TEXT);
+  await visible(page.getByRole("button", { name: "Fill", exact: true })).click();
+  await expect(input(page, "Bedrooms")).toHaveValue("2");
+});

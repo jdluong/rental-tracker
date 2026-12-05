@@ -81,13 +81,15 @@ npm run test:e2e   # builds, then drives the app in Chromium (desktop and phone 
   to `route_cache`, so they aren't calculated again. Needs `GOOGLE_MAPS_SERVER_KEY` (there's no free fallback). The e2e
   stand-in answers route requests too.
 - **Fill from text (X1):** "Fill from text" on the add and edit forms sends the pasted text (up to
-  20,000 characters) and the collection's field definitions to Claude Haiku (`claude-haiku-5-5`) in
+  60,000 characters, enough for a whole listing page; the result says when text was cut) and the collection's field definitions to Claude Haiku (`claude-haiku-5-5`) in
   one call from the server (`src/lib/fill-from-text-service.ts`), with a fixed-shape JSON schema. The
   answer is checked with the form's own schemas (`src/lib/fill-from-text.ts`): values that don't fit
   a field, or choices that aren't its options, are dropped. Only empty inputs are filled, marked
   "From text" until edited; an address goes into the address search to pick its match. Needs
   `ANTHROPIC_API_KEY`; without it the button is disabled. Tests never call the real API: the e2e
-  server points the SDK at a local stand-in (`e2e/fake-anthropic.ts`).
+  server points the SDK at a local stand-in (`e2e/fake-anthropic.ts`). "Paste & fill" (X4) reads the
+  clipboard and fills from it in one tap; if the clipboard can't be read, the text box opens to paste
+  by hand.
 
 ## Deploying
 

@@ -172,7 +172,7 @@ describe("X1: one model call per fill", () => {
     expect(prompt).toContain("Garage parking, $2,450/mo");
   });
 
-  it("sends at most 20,000 characters of text", async () => {
+  it("X1/X4: sends at most 60,000 characters of text", async () => {
     const { client, create } = fakeClient(async () => message());
     await fillFromText("a".repeat(MAX_PASTED_TEXT) + "TAIL", fields, { client });
     const prompt = (create.mock.calls[0][0]).messages[0]

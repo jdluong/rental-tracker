@@ -4,8 +4,11 @@ import { fieldValueToInput, parseFieldValue, type FieldDef } from "./fields";
 import { fieldInputName, type RawListingForm } from "./listing-form";
 import { listingFactsSchema, PROPERTY_TYPES } from "./listings";
 
-/** Pasted text beyond this is cut off before it is sent (about 5,000 tokens). */
-export const MAX_PASTED_TEXT = 20_000;
+/**
+ * Pasted text beyond this is cut off before it is sent (about 15,000 tokens): enough for a whole
+ * listing page's visible text (X4), not just its description.
+ */
+export const MAX_PASTED_TEXT = 60_000;
 
 /** The built-in facts the model may fill. Location comes from the address search; notes are the user's own. */
 export const EXTRACTED_FACT_KEYS = [

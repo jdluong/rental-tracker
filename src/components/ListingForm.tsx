@@ -9,7 +9,7 @@ import { PhotoPicker } from "./PhotoPicker";
 import { fieldValueToInput, FIELD_TYPE_LABELS, type FieldDef } from "@/lib/fields";
 import { LABEL_DOT_CLASS, type LabelDef } from "@/lib/labels";
 import { fieldInputName, LABELS_INPUT, readListingForm, type RawListingForm } from "@/lib/listing-form";
-import { mergeFilled } from "@/lib/fill-from-text";
+import { MAX_PASTED_TEXT, mergeFilled } from "@/lib/fill-from-text";
 import { FillFromText, FromTextMark, type FillOutcome } from "./FillFromText";
 import { listingDisplayTitle, PROPERTY_TYPES, PROPERTY_TYPE_LABELS, type CollectionListing } from "@/lib/listings";
 import { AddressSearch } from "./AddressSearch";
@@ -104,21 +104,25 @@ export function ListingForm({
     if (suggestAddress > 0) document.getElementById("address")?.focus();
   }, [suggestAddress]);
 
-  async function fill(text: string): Promise<FillOutcome> {
+  async function fill(pasted: string): Promise<FillOutcome> {
+    // Text past the cap isn't sent; the result says it was cut (a whole page can run long, X4).
+    const trimmed = pasted.trim();
+    const cut = trimmed.length > MAX_PASTED_TEXT;
+    const text = trimmed.slice(0, MAX_PASTED_TEXT);
     const result = await fillFromTextAction(collectionId, text);
     if (!result.ok) return { error: result.error };
     const form = formRef.current;
-    if (!form) return { filled: 0 };
+    if (!form) return { filled: 0, cut };
     // Read the form as it is now, so edits made while the model was reading are kept.
     const { raw, filled } = mergeFilled(readListingForm(new FormData(form), fields, labels), result.values, text);
-    if (filled.length === 0) return { filled: 0 };
+    if (filled.length === 0) return { filled: 0, cut };
     if (filled.includes("address")) {
       setAddress(String(raw.address));
       setSuggestAddress((n) => n + 1);
     }
     setDraft((d) => ({ raw, n: (d?.n ?? 0) + 1 }));
     setFromText((prev) => new Set([...prev, ...filled]));
-    return { filled: filled.length };
+    return { filled: filled.length, cut };
   }
 
   return (
