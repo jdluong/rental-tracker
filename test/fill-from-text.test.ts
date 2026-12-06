@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Anthropic from "@anthropic-ai/sdk";
 import type { FieldDef } from "@/lib/fields";
-import { extractionSchema, extractionToForm, MAX_PASTED_TEXT, mergeFilled } from "@/lib/fill-from-text";
+import { extractionPrompt, extractionSchema, extractionToForm, MAX_PASTED_TEXT, mergeFilled } from "@/lib/fill-from-text";
 import { fillFromText, fillFromTextAvailable, type MessagesClient } from "@/lib/fill-from-text-service";
 
 const fields: FieldDef[] = [
@@ -27,6 +27,7 @@ describe("X1: the model's answer is checked against the form's schemas", () => {
           { key: "propertyType", value: "Condo" },
           { key: "availableDate", value: "2027-01-15" },
           { key: "url", value: "example.com/l/1" },
+          { key: "description", value: "  Sunny corner unit.\n\nQuiet street.  " },
         ],
         fields: [
           { id: "f_park01", values: ["garage"] },
@@ -49,6 +50,7 @@ describe("X1: the model's answer is checked against the form's schemas", () => {
       propertyType: "condo",
       availableDate: "2027-01-15",
       url: "https://example.com/l/1",
+      description: "Sunny corner unit.\n\nQuiet street.",
       "field:f_park01": "Garage",
       "field:f_laun01": "yes",
       "field:f_pets01": ["cats", "dogs"],
@@ -100,6 +102,20 @@ describe("X1: the model's answer is checked against the form's schemas", () => {
   });
 });
 
+describe("X4: the description is the listing's own, not the whole page", () => {
+  it("asks the model to copy the listing's description out, word for word", () => {
+    expect(extractionPrompt("text", [], "2026-12-05")).toMatch(/- description: the listing's own description, copied word for word/);
+    const keys = (extractionSchema([]) as { properties: { facts: { items: { properties: { key: { enum: string[] } } } } } })
+      .properties.facts.items.properties.key.enum;
+    expect(keys).toContain("description");
+  });
+
+  it("keeps at most 10,000 characters of the description the model copied", () => {
+    const form = extractionToForm({ facts: [{ key: "description", value: "d".repeat(12_000) }] }, []);
+    expect(form.description).toHaveLength(10_000);
+  });
+});
+
 describe("X1: only empty inputs are filled", () => {
   const current = {
     address: "",
@@ -111,12 +127,15 @@ describe("X1: only empty inputs are filled", () => {
     label: [],
   };
 
-  it("fills empty inputs, keeps existing values, and puts the pasted text in an empty description", () => {
-    const { raw, filled } = mergeFilled(
-      current,
-      { address: "1 Elm St", price: "2450", beds: "2", "field:f_park01": "Garage", "field:f_pets01": ["cats"] },
-      "  Sunny 2 bed  ",
-    );
+  it("fills empty inputs and keeps existing values; the description is the one the model found", () => {
+    const { raw, filled } = mergeFilled(current, {
+      address: "1 Elm St",
+      price: "2450",
+      beds: "2",
+      description: "Sunny 2 bed",
+      "field:f_park01": "Garage",
+      "field:f_pets01": ["cats"],
+    });
     expect(raw).toEqual({
       ...current,
       address: "1 Elm St",
@@ -128,9 +147,15 @@ describe("X1: only empty inputs are filled", () => {
   });
 
   it("leaves a description that already has text", () => {
-    const { raw, filled } = mergeFilled({ ...current, description: "Mine" }, {}, "Pasted");
+    const { raw, filled } = mergeFilled({ ...current, description: "Mine" }, { description: "Theirs" });
     expect(raw.description).toBe("Mine");
     expect(filled).toEqual([]);
+  });
+
+  it("X4: never puts the pasted text in the description when the model found none", () => {
+    const { raw, filled } = mergeFilled(current, { beds: "2" });
+    expect(raw.description).toBe("");
+    expect(filled).toEqual(["beds"]);
   });
 });
 
@@ -172,7 +197,7 @@ describe("X1: one model call per fill", () => {
     expect(prompt).toContain("Garage parking, $2,450/mo");
   });
 
-  it("sends at most 20,000 characters of text", async () => {
+  it("X1/X4: sends at most 60,000 characters of text", async () => {
     const { client, create } = fakeClient(async () => message());
     await fillFromText("a".repeat(MAX_PASTED_TEXT) + "TAIL", fields, { client });
     const prompt = (create.mock.calls[0][0]).messages[0]

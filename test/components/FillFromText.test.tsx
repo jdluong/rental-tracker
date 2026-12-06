@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ListingForm } from "@/components/ListingForm";
@@ -37,6 +37,7 @@ const FOUND = {
   beds: "2",
   "field:f_park01": "garage",
   "field:f_pets01": ["cats"],
+  description: "Sunny 2 bed by the lake.",
 };
 
 async function fillFromText(user: ReturnType<typeof userEvent.setup>, text = PASTED) {
@@ -75,8 +76,8 @@ describe("X1: fill a listing from pasted text", () => {
     // A field the text didn't mention stays as it was, unmarked.
     expect(screen.getByLabelText("In-unit laundry")).toHaveValue("");
     expect(screen.getByLabelText("In-unit laundry")).not.toHaveAccessibleDescription("From text");
-    // The description was empty, so it gets the pasted text.
-    expect(screen.getByLabelText("Description")).toHaveValue(PASTED);
+    // The description was empty, so it gets the listing's description the model found.
+    expect(screen.getByLabelText("Description")).toHaveValue("Sunny 2 bed by the lake.");
     expect(screen.getByLabelText("Description")).toHaveAccessibleDescription("From text");
     expect(saveListingAction).not.toHaveBeenCalled();
 
@@ -86,7 +87,7 @@ describe("X1: fill a listing from pasted text", () => {
     expect(fd.get("beds")).toBe("2");
     expect(fd.get("field:f_park01")).toBe("garage");
     expect(fd.getAll("field:f_pets01")).toEqual(["cats"]);
-    expect(fd.get("description")).toBe(PASTED);
+    expect(fd.get("description")).toBe("Sunny 2 bed by the lake.");
   });
 
   it("puts the address in the search box with its suggestions open; picking one places the pin", async () => {
@@ -150,12 +151,102 @@ describe("X1: fill a listing from pasted text", () => {
     expect(screen.getByLabelText("Listing text")).toHaveValue(PASTED);
   });
 
-  it("caps the pasted text at 20,000 characters", async () => {
+  it("X1/X4: sends at most 60,000 characters and says when the text was cut", async () => {
     const user = userEvent.setup();
+    fillFromTextAction.mockResolvedValue({ ok: true, values: { beds: "2" } });
     render(<ListingForm collectionId={COLLECTION_ID} fields={[]} listing={null} canFillFromText />);
     await user.click(screen.getByRole("button", { name: "Fill from text" }));
     await user.click(screen.getByLabelText("Listing text"));
-    await user.paste("x".repeat(20_500));
-    expect((screen.getByLabelText("Listing text") as HTMLTextAreaElement).value).toHaveLength(20_000);
+    await user.paste("x".repeat(60_000) + "TAIL");
+    await user.click(screen.getByRole("button", { name: "Fill" }));
+
+    const sent = fillFromTextAction.mock.calls[0][1] as string;
+    expect(sent).toHaveLength(60_000);
+    expect(sent).not.toContain("TAIL");
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "The text was cut at 60,000 characters; the rest wasn't read.",
+    );
+  });
+
+  it("X1/X4: says nothing about cutting when the whole text was read", async () => {
+    const user = userEvent.setup();
+    fillFromTextAction.mockResolvedValue({ ok: true, values: { beds: "2" } });
+    render(<ListingForm collectionId={COLLECTION_ID} fields={[]} listing={null} canFillFromText />);
+    await fillFromText(user, "x".repeat(59_000) + " 2 bed");
+
+    expect(fillFromTextAction.mock.calls[0][1]).toHaveLength(59_006);
+    expect(await screen.findByRole("status")).toHaveTextContent("Filled 1 field from the text");
+    expect(screen.getByRole("status")).not.toHaveTextContent("cut");
+    // The model found no description, so the pasted page doesn't become one.
+    expect(screen.getByLabelText("Description")).toHaveValue("");
+  });
+});
+
+describe("X4: Paste & fill", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("fills from the clipboard in one tap", async () => {
+    const user = userEvent.setup();
+    await navigator.clipboard.writeText(PASTED);
+    fillFromTextAction.mockResolvedValue({ ok: true, values: FOUND });
+    render(<ListingForm collectionId={COLLECTION_ID} fields={fields} listing={null} canFillFromText />);
+    await user.click(screen.getByRole("button", { name: "Paste & fill" }));
+
+    expect(fillFromTextAction).toHaveBeenCalledExactlyOnceWith(COLLECTION_ID, PASTED);
+    expect(await screen.findByRole("status")).toHaveTextContent("Filled 6 fields from the text");
+    expect(screen.getByLabelText("Bedrooms")).toHaveValue("2");
+    expect(screen.getByLabelText("Bedrooms")).toHaveAccessibleDescription("From text");
+    expect(screen.getByLabelText("Parking")).toHaveValue("garage");
+    expect(screen.queryByLabelText("Listing text")).not.toBeInTheDocument();
+    expect(saveListingAction).not.toHaveBeenCalled();
+  });
+
+  it("opens the text box, focused, when clipboard access is denied", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, "readText").mockRejectedValue(new DOMException("Denied", "NotAllowedError"));
+    render(<ListingForm collectionId={COLLECTION_ID} fields={fields} listing={null} canFillFromText />);
+    await user.click(screen.getByRole("button", { name: "Paste & fill" }));
+
+    const box = await screen.findByLabelText("Listing text");
+    expect(box).toHaveFocus();
+    expect(box).toHaveAccessibleDescription(/Couldn't read the clipboard. Paste the listing's text here./);
+    expect(fillFromTextAction).not.toHaveBeenCalled();
+
+    // Pasting by hand then fills as usual.
+    fillFromTextAction.mockResolvedValue({ ok: true, values: FOUND });
+    await user.paste(PASTED);
+    await user.click(screen.getByRole("button", { name: "Fill" }));
+    expect(fillFromTextAction).toHaveBeenCalledExactlyOnceWith(COLLECTION_ID, PASTED);
+    expect(await screen.findByRole("status")).toHaveTextContent("Filled 6 fields");
+  });
+
+  it("opens the text box, focused, when the clipboard is empty", async () => {
+    const user = userEvent.setup();
+    await navigator.clipboard.writeText("   ");
+    render(<ListingForm collectionId={COLLECTION_ID} fields={fields} listing={null} canFillFromText />);
+    await user.click(screen.getByRole("button", { name: "Paste & fill" }));
+
+    expect(await screen.findByLabelText("Listing text")).toHaveFocus();
+    expect(screen.getByText("Couldn't read the clipboard. Paste the listing's text here.")).toBeInTheDocument();
+    expect(fillFromTextAction).not.toHaveBeenCalled();
+  });
+
+  it("keeps the clipboard text in the box with the error when the fill fails", async () => {
+    const user = userEvent.setup();
+    await navigator.clipboard.writeText(PASTED);
+    fillFromTextAction.mockResolvedValue({ ok: false, error: "The model couldn't be reached. Try again." });
+    render(<ListingForm collectionId={COLLECTION_ID} fields={fields} listing={null} canFillFromText />);
+    await user.click(screen.getByRole("button", { name: "Paste & fill" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The model couldn't be reached");
+    expect(screen.getByLabelText("Listing text")).toHaveValue(PASTED);
+    expect(screen.getByLabelText("Bedrooms")).toHaveValue("");
+  });
+
+  it("is disabled with the same explanation when the server has no Anthropic key", () => {
+    render(<ListingForm collectionId={COLLECTION_ID} fields={fields} listing={null} />);
+    const button = screen.getByRole("button", { name: "Paste & fill" });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription(/ANTHROPIC_API_KEY/);
   });
 });

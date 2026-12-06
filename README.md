@@ -19,7 +19,7 @@ Requirement status is tracked in the spec, where each P0 item has an ID and a ma
 
 | Status | P1 requirements |
 | --- | --- |
-| ✅ Done | D1 one shared list of destinations · D2 travel time from the selected listing · D3 routes on the map with their travel times, highlighted when pressed or hovered · D4 concrete destinations (a named place or address) · D6 freeway entrances ("405 N"; the 405, 5, 10 and 101: each listing routes to its nearest entrance, from OpenStreetMap ramps) · D7 trip settings · D8 quick route on a search result (its time and a highlighted route on the map, kept when the place is added) · D9 check which destinations to route to · D10 destinations panel on the map · D11 add a destination by place search, and "Filter saved…" · D12 routes calculated on request and cached · D13 destinations on the home page, beside the collections (add, filter, rename, delete) · D14 a pin for every destination on the map (press one to highlight it; tap a pin to select its row) · D15 open a destination in Google Maps · X1 fill a listing from pasted text (Claude Haiku fills the empty fields; nothing saves until Save) |
+| ✅ Done | D1 one shared list of destinations · D2 travel time from the selected listing · D3 routes on the map with their travel times, highlighted when pressed or hovered · D4 concrete destinations (a named place or address) · D6 freeway entrances ("405 N"; the 405, 5, 10 and 101: each listing routes to its nearest entrance, from OpenStreetMap ramps) · D7 trip settings · D8 quick route on a search result (its time and a highlighted route on the map, kept when the place is added) · D9 check which destinations to route to · D10 destinations panel on the map · D11 add a destination by place search, and "Filter saved…" · D12 routes calculated on request and cached · D13 destinations on the home page, beside the collections (add, filter, rename, delete) · D14 a pin for every destination on the map (press one to highlight it; tap a pin to select its row) · D15 open a destination in Google Maps · X1 fill a listing from pasted text (Claude Haiku fills the empty fields; nothing saves until Save) · X4 add a listing from Safari's share sheet (an iPhone Shortcut opens `/new?url=…`; Paste & fill; sign-in page) |
 
 | Status | Polish |
 | --- | --- |
@@ -81,19 +81,26 @@ npm run test:e2e   # builds, then drives the app in Chromium (desktop and phone 
   to `route_cache`, so they aren't calculated again. Needs `GOOGLE_MAPS_SERVER_KEY` (there's no free fallback). The e2e
   stand-in answers route requests too.
 - **Fill from text (X1):** "Fill from text" on the add and edit forms sends the pasted text (up to
-  20,000 characters) and the collection's field definitions to Claude Haiku (`claude-haiku-5-5`) in
+  60,000 characters, enough for a whole listing page; the result says when text was cut) and the collection's field definitions to Claude Haiku (`claude-haiku-5-5`) in
   one call from the server (`src/lib/fill-from-text-service.ts`), with a fixed-shape JSON schema. The
   answer is checked with the form's own schemas (`src/lib/fill-from-text.ts`): values that don't fit
   a field, or choices that aren't its options, are dropped. Only empty inputs are filled, marked
-  "From text" until edited; an address goes into the address search to pick its match. Needs
+  "From text" until edited; an address goes into the address search to pick its match. An empty
+  description gets the listing's own description, copied out by the model, never the whole pasted
+  page. Each call logs its token counts ("Fill from text: N input + M output tokens") in the server
+  logs. Needs
   `ANTHROPIC_API_KEY`; without it the button is disabled. Tests never call the real API: the e2e
-  server points the SDK at a local stand-in (`e2e/fake-anthropic.ts`).
+  server points the SDK at a local stand-in (`e2e/fake-anthropic.ts`). "Paste & fill" (X4) reads the
+  clipboard and fills from it in one tap; if the clipboard can't be read, the text box opens to paste
+  by hand.
 
 ## Deploying
 
 1. Create a Supabase project and set `DATABASE_URL` (or add the Vercel ↔ Supabase integration).
-2. Import the repo in Vercel and set **`APP_PASSWORD`**. Until sign-in ships, it's the only thing
-   keeping the app private.
+2. Import the repo in Vercel and set **`APP_PASSWORD`** (sensitive). Until accounts (A1) ship, it's
+   the only thing keeping the app private: a sign-in page asks for it, and a device stays signed in
+   for 90 days (an HttpOnly cookie holding a signed expiry, never the password). Changing it signs
+   everyone out.
 3. Google (see the spec's Setup section): `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY` (Maps JavaScript +
    Places API (New), restricted to your domains), `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`, and for P1
    destinations and travel times `GOOGLE_MAPS_SERVER_KEY` (Routes API and Places API (New), sensitive;
@@ -102,3 +109,56 @@ npm run test:e2e   # builds, then drives the app in Chromium (desktop and phone 
 4. Anthropic, for fill from text (X1): `ANTHROPIC_API_KEY` from the Claude Console (sensitive,
    Production and Preview; never `NEXT_PUBLIC_`). Without it, "Fill from text" is disabled.
 5. Optional: `npm run db:seed` with `DATABASE_URL` set, to add the example collection.
+
+## Add a listing from Safari (iPhone Shortcut)
+
+X4: share a listing page from Safari to the app. The Shortcut copies the page's text and opens
+`/new?url=<the page's address>`, which opens the add-listing form with Link filled in, in the
+collection you last opened on that phone. A picker switches the collection. Then **Paste & fill**
+fills the empty fields from the copied text (X1).
+
+**Before you start**
+
+- **Settings → Apps → Shortcuts → Advanced**: turn on **Allow Running Scripts**. Without it, "Run
+  JavaScript on Web Page" doesn't run.
+- Open the app in Safari once and sign in. You stay signed in for 90 days. If you're signed out, the
+  Shortcut's page asks for the password, then carries on to the form.
+
+**Build the Shortcut**
+
+1. **Name it.** In **Shortcuts**, tap **+** and name the shortcut **Add to Rental Tracker**.
+2. **Show in Share Sheet, for Safari web pages.**
+   - Tap **ⓘ** (Details), turn on **Show in Share Sheet**, then tap **Done**.
+   - At the top, the shortcut now says "Receive **Any** input from **Share Sheet**". Tap **Any**, tap
+     **None**, then select only **Safari web pages**.
+   - Set "If there's no input" to **Stop and Respond**.
+3. **Run JavaScript on Web Page.** Add the action. Its input should be **Shortcut Input**; if not, tap
+   it and choose that. Replace the sample script with:
+
+   ```js
+   completion(document.body.innerText);
+   ```
+
+4. **Copy to Clipboard.** Add the action. Its input should be **JavaScript Result**.
+5. **URL Encode the Shortcut Input's URL.**
+   - Add **URL Encode** and leave it on **Encode**.
+   - Tap its input and choose **Shortcut Input**. Then tap the inserted **Shortcut Input** again and
+     change it to **URL**.
+6. **Open URLs: `<app address>/new?url=<encoded URL>`.**
+   - Add **Open URLs** and tap its input. Type the app's address followed by `/new?url=`, e.g.
+     `https://your-app.vercel.app/new?url=`.
+   - Right after `=`, insert the **URL Encoded Text** variable from the bar above the keyboard.
+
+**Use it**
+
+1. On a listing page in Safari, tap **Share → Add to Rental Tracker**.
+2. The first time, Shortcuts asks to run JavaScript on that site. Tap **Allow** (or **Always Allow**).
+3. The app opens the add form with Link filled in. Change the collection with the picker if needed.
+4. Tap **Paste & fill**, then **Paste** when iOS asks. If the clipboard can't be read, the text box
+   opens: paste into it and tap **Fill**.
+5. Check the filled values, pick the address match, then tap **Add listing**.
+
+**If Link fills with the page's text:** step 5 is probably a **URL** action (it makes a link from
+text) instead of **URL Encode**, or its input also holds **JavaScript Result**. Delete it, add **URL
+Encode** with only the Shortcut Input's **URL** as its input, then re-insert **URL Encoded Text** in
+Open URLs. The form says when the shared link came with other text, and keeps only its web address.

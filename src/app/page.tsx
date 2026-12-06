@@ -6,7 +6,7 @@ import { countFavorites, listCollections, listDestinations } from "@/db/repo";
 import { NewCollectionForm } from "@/components/CollectionForms";
 import { HomeDestinations } from "@/components/HomeDestinations";
 
-export default function HomePage() {
+export default function HomePage({ searchParams }: PageProps<"/">) {
   return (
     // D13: destinations sit beside the collections on desktop, below them on a phone.
     <div className="mx-auto grid w-full max-w-5xl gap-10 px-4 py-8 md:grid-cols-[3fr_2fr]">
@@ -26,6 +26,9 @@ export default function HomePage() {
           }
         >
           <CollectionList />
+        </Suspense>
+        <Suspense>
+          <AddNotice searchParams={searchParams} />
         </Suspense>
         <NewCollectionForm />
       </section>
@@ -48,6 +51,17 @@ export default function HomePage() {
         </Suspense>
       </section>
     </div>
+  );
+}
+
+/** X4: /new?url=… sends here when there's no collection yet; the new collection then gets the listing. */
+async function AddNotice({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
+  const { add } = await searchParams;
+  if (typeof add !== "string" || !add) return null;
+  return (
+    <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+      Create a collection first, then add the listing you shared to it.
+    </p>
   );
 }
 

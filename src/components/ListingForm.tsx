@@ -9,7 +9,7 @@ import { PhotoPicker } from "./PhotoPicker";
 import { fieldValueToInput, FIELD_TYPE_LABELS, type FieldDef } from "@/lib/fields";
 import { LABEL_DOT_CLASS, type LabelDef } from "@/lib/labels";
 import { fieldInputName, LABELS_INPUT, readListingForm, type RawListingForm } from "@/lib/listing-form";
-import { mergeFilled } from "@/lib/fill-from-text";
+import { MAX_PASTED_TEXT, mergeFilled } from "@/lib/fill-from-text";
 import { FillFromText, FromTextMark, type FillOutcome } from "./FillFromText";
 import { listingDisplayTitle, PROPERTY_TYPES, PROPERTY_TYPE_LABELS, type CollectionListing } from "@/lib/listings";
 import { AddressSearch } from "./AddressSearch";
@@ -18,7 +18,7 @@ import { buttonClass, ErrorList, inputClass, labelClass } from "./ui";
 
 type Initial = Record<string, string | string[]>;
 
-function initialFromListing(listing: CollectionListing | null, fields: FieldDef[]): Initial {
+function initialFromListing(listing: CollectionListing | null, fields: FieldDef[], initialUrl = ""): Initial {
   const out: Initial = {
     title: listing?.title ?? "",
     address: listing?.address ?? "",
@@ -31,7 +31,7 @@ function initialFromListing(listing: CollectionListing | null, fields: FieldDef[
     sqft: listing?.sqft?.toString() ?? "",
     propertyType: listing?.propertyType ?? "",
     availableDate: listing?.availableDate ?? "",
-    url: listing?.url ?? "",
+    url: listing?.url ?? initialUrl,
     description: listing?.description ?? "",
     notes: listing?.notes ?? "",
     [LABELS_INPUT]: listing?.labelIds ?? [],
@@ -48,6 +48,7 @@ export function ListingForm({
   labels = [],
   listing,
   canFillFromText = false,
+  initialUrl,
 }: {
   collectionId: string;
   fields: FieldDef[];
@@ -55,12 +56,14 @@ export function ListingForm({
   listing: CollectionListing | null;
   /** X1: the server has an Anthropic key, so "Fill from text" works. */
   canFillFromText?: boolean;
+  /** X4: a new listing's Link, from the page shared to /new?url=…. */
+  initialUrl?: string;
 }) {
   const [state, formAction, pending] = useActionState<ListingFormState, FormData>(
     saveListingAction.bind(null, collectionId, listing?.id ?? null),
     undefined,
   );
-  const initial = initialFromListing(listing, fields);
+  const initial = initialFromListing(listing, fields, initialUrl);
   const formRef = useRef<HTMLFormElement>(null);
 
   // X1: values filled from pasted text replace the form's defaults until the next save attempt.
@@ -104,21 +107,25 @@ export function ListingForm({
     if (suggestAddress > 0) document.getElementById("address")?.focus();
   }, [suggestAddress]);
 
-  async function fill(text: string): Promise<FillOutcome> {
+  async function fill(pasted: string): Promise<FillOutcome> {
+    // Text past the cap isn't sent; the result says it was cut (a whole page can run long, X4).
+    const trimmed = pasted.trim();
+    const cut = trimmed.length > MAX_PASTED_TEXT;
+    const text = trimmed.slice(0, MAX_PASTED_TEXT);
     const result = await fillFromTextAction(collectionId, text);
     if (!result.ok) return { error: result.error };
     const form = formRef.current;
-    if (!form) return { filled: 0 };
+    if (!form) return { filled: 0, cut };
     // Read the form as it is now, so edits made while the model was reading are kept.
-    const { raw, filled } = mergeFilled(readListingForm(new FormData(form), fields, labels), result.values, text);
-    if (filled.length === 0) return { filled: 0 };
+    const { raw, filled } = mergeFilled(readListingForm(new FormData(form), fields, labels), result.values);
+    if (filled.length === 0) return { filled: 0, cut };
     if (filled.includes("address")) {
       setAddress(String(raw.address));
       setSuggestAddress((n) => n + 1);
     }
     setDraft((d) => ({ raw, n: (d?.n ?? 0) + 1 }));
     setFromText((prev) => new Set([...prev, ...filled]));
-    return { filled: filled.length };
+    return { filled: filled.length, cut };
   }
 
   return (
@@ -168,7 +175,7 @@ export function ListingForm({
           </p>
           <input type="hidden" name="lat" value={location?.lat ?? ""} />
           <input type="hidden" name="lng" value={location?.lng ?? ""} />
-          <div key={formKey} className="grid grid-cols-2 gap-4">
+          <div key={formKey} className="grid grid-cols-2 gap-4 *:min-w-0">
             <TextInput fromText={mark("unit")} name="unit" label="Unit" placeholder="e.g. 4B" defaultValue={str(values.unit)} />
             <TextInput
               fromText={mark("title")}
@@ -202,13 +209,13 @@ export function ListingForm({
 
         <section className="space-y-4">
           <h2 className="text-base font-semibold text-slate-900">Details</h2>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 *:min-w-0 sm:grid-cols-4">
             <TextInput fromText={mark("price")} name="price" label="Rent / month ($)" inputMode="numeric" defaultValue={str(values.price)} />
             <TextInput fromText={mark("beds")} name="beds" label="Bedrooms" inputMode="decimal" placeholder="0 = studio" defaultValue={str(values.beds)} />
             <TextInput fromText={mark("baths")} name="baths" label="Bathrooms" inputMode="decimal" defaultValue={str(values.baths)} />
             <TextInput fromText={mark("sqft")} name="sqft" label="Sq ft" inputMode="numeric" defaultValue={str(values.sqft)} />
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-4 *:min-w-0">
             <div>
               <LabelRow htmlFor="propertyType" fromText={mark("propertyType")}>
                 Type
@@ -270,7 +277,7 @@ export function ListingForm({
               .
             </p>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 *:min-w-0 sm:grid-cols-2">
               {fields.map((f) => (
                 <CustomFieldInput
                   key={f.id}

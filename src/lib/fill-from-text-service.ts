@@ -45,7 +45,8 @@ export async function fillFromText(
   try {
     response = await client.create({
       model: FILL_MODEL,
-      max_tokens: 4096,
+      // Room for a long description copied out word for word (up to 10,000 characters).
+      max_tokens: 8192,
       // Extraction needs no reasoning: thinking off and low effort keep it quick and cheap.
       thinking: { type: "disabled" },
       output_config: { effort: "low", format: { type: "json_schema", schema: extractionSchema(fields) } },
@@ -60,6 +61,10 @@ export async function fillFromText(
     throw e;
   }
 
+  // The real token counts show in the server logs (e.g. Vercel's), to see what a fill costs.
+  console.info(
+    `Fill from text: ${response.usage.input_tokens} input + ${response.usage.output_tokens} output tokens (${pasted.length} characters of text)`,
+  );
   if (response.stop_reason === "refusal") throw new FillFromTextError("The model declined to read this text.");
   if (response.stop_reason === "max_tokens") throw new FillFromTextError("The model's answer was cut off. Try a shorter text.");
   const json = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");

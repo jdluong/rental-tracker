@@ -2,7 +2,8 @@
 // listing from pasted text). It reads the pasted text with a few fixed patterns instead of a model:
 //
 // - "$2,450" → price; "2 bed" / "2 BR" → beds; "1.5 bath" / "1 ba" → baths; "900 sq ft" → sqft
-// - a line "Address: <text>" → address; "Available 2027-01-15" → availableDate
+// - a line "Address: <text>" → address; "Available 2027-01-15" → availableDate;
+//   a line "Description: <text>" → description
 // - a line "<custom field name>: <value>" → that field ("Pets: cats, dogs" gives two values).
 //   Values go through unchanged, so "Parking: valet" (not an option) tests that the app drops it.
 // - text containing "model error" → HTTP 500, as if the API were down.
@@ -33,6 +34,7 @@ export function fakeExtraction(prompt: string) {
   find("baths", /([\d.]+)\s*(?:bath|ba)\b/i);
   find("sqft", /([\d,]+)\s*sq\.?\s*ft/i);
   find("availableDate", /available\s+(\d{4}-\d{2}-\d{2})/i);
+  find("description", /^Description:\s*(.+)$/im);
   const fields = customFields(prompt).flatMap(({ id, name }) => {
     const m = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:\\s*(.+)$`, "im").exec(text);
     return m ? [{ id, values: m[1].split(",").map((v) => v.trim()) }] : [];

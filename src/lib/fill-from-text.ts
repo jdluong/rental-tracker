@@ -4,8 +4,14 @@ import { fieldValueToInput, parseFieldValue, type FieldDef } from "./fields";
 import { fieldInputName, type RawListingForm } from "./listing-form";
 import { listingFactsSchema, PROPERTY_TYPES } from "./listings";
 
-/** Pasted text beyond this is cut off before it is sent (about 5,000 tokens). */
-export const MAX_PASTED_TEXT = 20_000;
+/**
+ * Pasted text beyond this is cut off before it is sent (about 15,000 tokens): enough for a whole
+ * listing page's visible text (X4), not just its description.
+ */
+export const MAX_PASTED_TEXT = 60_000;
+
+/** Description holds at most this much (listingFactsSchema). */
+const DESCRIPTION_MAX = 10_000;
 
 /** The built-in facts the model may fill. Location comes from the address search; notes are the user's own. */
 export const EXTRACTED_FACT_KEYS = [
@@ -19,6 +25,7 @@ export const EXTRACTED_FACT_KEYS = [
   "propertyType",
   "availableDate",
   "url",
+  "description",
 ] as const;
 export type ExtractedFactKey = (typeof EXTRACTED_FACT_KEYS)[number];
 
@@ -33,6 +40,8 @@ const FACT_HINTS: Record<ExtractedFactKey, string> = {
   propertyType: `one of ${PROPERTY_TYPES.join(", ")}`,
   availableDate: "move-in date as YYYY-MM-DD",
   url: "the listing's web address",
+  description:
+    "the listing's own description, copied word for word: the paragraphs written about this place. Not the page's menus, buttons, photo captions, fact lists, other listings, ads or reviews",
 };
 
 /**
@@ -56,9 +65,9 @@ export function extractionSchema(fields: FieldDef[]): Record<string, unknown> {
   return { type: "object", additionalProperties: false, required: Object.keys(properties), properties };
 }
 
-export const EXTRACTION_SYSTEM_PROMPT = `You read text that someone pasted about one rental listing (usually the description from a listing site) and pull out facts for a form.
+export const EXTRACTION_SYSTEM_PROMPT = `You read text that someone pasted about one rental listing (its description, or all the visible text of its page on a listing site) and pull out facts for a form.
 
-Report only what the text states or clearly implies. Leave out anything it doesn't mention rather than guessing; an empty list is a fine answer. Never make up an address, a price or a date.
+Report only what the text states or clearly implies. A whole page also holds menus, buttons, other listings and ads: use only what is about this listing. Leave out anything it doesn't mention rather than guessing; an empty list is a fine answer. Never make up an address, a price or a date.
 
 Answer with "facts" (built-in facts, each a key and a value written as plain text) and, when the user lists custom fields, "fields" (each a field id and its values). For a custom field:
 - text: one value, copied or briefly summarized from the text
@@ -117,7 +126,12 @@ export function extractionToForm(answer: unknown, fields: FieldDef[]): RawListin
   for (const entry of Array.isArray(facts) ? facts : []) {
     const key = entry?.key as ExtractedFactKey;
     if (!EXTRACTED_FACT_KEYS.includes(key) || typeof entry.value !== "string" || key in out) continue;
-    const raw = key === "propertyType" ? entry.value.trim().toLowerCase() : entry.value;
+    const raw =
+      key === "propertyType"
+        ? entry.value.trim().toLowerCase()
+        : key === "description"
+          ? entry.value.trim().slice(0, DESCRIPTION_MAX)
+          : entry.value;
     const parsed = listingFactsSchema.shape[key].safeParse(raw);
     if (parsed.success && parsed.data !== null) out[key] = String(parsed.data);
   }
@@ -154,23 +168,16 @@ function matchOptions(def: FieldDef, values: string[]): string[] {
 
 const isEmpty = (v: string | string[] | undefined) => (Array.isArray(v) ? v.length === 0 : !v?.trim());
 
-/** Description holds at most this much (listingFactsSchema). */
-const DESCRIPTION_MAX = 10_000;
-
 /**
  * Puts what the text gave into the form: only into empty inputs, never over a value already
- * there. An empty description gets the pasted text itself. Returns the new form values and the
- * names of the inputs that were filled (to mark them "From text").
+ * there. The description is the listing's own, as the model copied it out (X4: never the whole
+ * pasted page). Returns the new form values and the names of the inputs that were filled (to mark
+ * them "From text").
  */
-export function mergeFilled(
-  current: RawListingForm,
-  found: RawListingForm,
-  pasted: string,
-): { raw: RawListingForm; filled: string[] } {
+export function mergeFilled(current: RawListingForm, found: RawListingForm): { raw: RawListingForm; filled: string[] } {
   const raw = { ...current };
   const filled: string[] = [];
-  const description = pasted.trim().slice(0, DESCRIPTION_MAX);
-  for (const [name, value] of Object.entries({ ...found, ...(description ? { description } : {}) })) {
+  for (const [name, value] of Object.entries(found)) {
     if (!isEmpty(current[name]) || isEmpty(value)) continue;
     raw[name] = value;
     filled.push(name);

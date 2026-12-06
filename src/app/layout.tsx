@@ -24,7 +24,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </Link>
         </header>
         <MapsProvider>
-          <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</main>
+          <main className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-y-contain">{children}</main>
         </MapsProvider>
       </body>
     </html>

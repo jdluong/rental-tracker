@@ -8,6 +8,22 @@ html,
 body {
   background: #ffffff;
   color: #0f172a;
+  /* The page itself never scrolls (main does): no bounce that slides the page and hides
+     Safari's toolbar, leaving blank space under the form's sticky Save bar. */
+  overscroll-behavior: none;
+}
+
+/* iOS Safari gives date inputs a minimum width wider than a phone's half-width column, which
+   pushed the form past the screen's edge (and made it scroll sideways), and a shorter box when
+   empty. Without the native look they size like the other inputs; tapping still opens the picker. */
+input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  min-height: 2.375rem;
+}
+input[type="date"]::-webkit-date-and-time-value {
+  text-align: left;
 }
 
 /* Leaflet sets its own font on the map; keep it consistent with the app. */

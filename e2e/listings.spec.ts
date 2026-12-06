@@ -161,10 +161,17 @@ test("L2: delete a listing after confirming; it disappears from the list and the
 });
 
 // X1: the app talks to a stand-in for the Anthropic API (e2e/fake-anthropic.ts), never the real model.
-const LISTING_TEXT = `Address: 500 Oak St, Oakland, CA
+// Laid out like a whole page's text: menus and buttons around the listing's own description.
+const LISTING_TEXT = `Sign in
+1 of 15
+Map
+Address: 500 Oak St, Oakland, CA
 Sunny 2 bed, 1 bath with 900 sq ft. $2,450/mo. Available 2027-01-15
+Description: Bright corner unit with a view of the lake.
 Parking: valet
-Pets: cats`;
+Pets: cats
+Contact agent`;
+const DESCRIPTION = "Bright corner unit with a view of the lake.";
 
 async function fillFromText(page: Page, text: string) {
   await visible(page.getByRole("button", { name: "Fill from text" })).click();
@@ -193,7 +200,8 @@ test("X1: fill a new listing from pasted text, check it, then save", async ({ pa
   await expect(input(page, "Bedrooms")).toHaveAccessibleDescription("From text");
   await expect(input(page, "Sq ft")).toHaveValue("900");
   await expect(input(page, "Available")).toHaveValue("2027-01-15");
-  await expect(input(page, "Description")).toHaveValue(LISTING_TEXT);
+  // Only the listing's own description, not the whole page.
+  await expect(input(page, "Description")).toHaveValue(DESCRIPTION);
   await expect(visible(page.getByRole("group", { name: "Pets" })).getByRole("checkbox", { name: "cats" })).toBeChecked();
   // "valet" isn't one of Parking's options, and laundry isn't mentioned: both stay empty.
   await expect(input(page, "Parking")).toHaveValue("");
@@ -240,4 +248,65 @@ test("X1: a failed model call shows an error and leaves the form unchanged", asy
   await expect(input(page, "Bedrooms")).toHaveValue("");
   await expect(input(page, "Rent / month ($)")).toHaveValue("");
   await expect(input(page, "Description")).toHaveValue("");
+});
+
+test("X4: Paste & fill reads the clipboard and fills the form in one tap", async ({ page, context, baseURL }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseURL });
+  await createCollection(page);
+  await page.getByRole("link", { name: "Add your first listing" }).click();
+  await expect(visible(page.getByRole("button", { name: "Paste & fill" }))).toBeEnabled();
+  await page.evaluate((text) => navigator.clipboard.writeText(text), LISTING_TEXT);
+  await visible(page.getByRole("button", { name: "Paste & fill" })).click();
+
+  await expect(visible(page.getByRole("status"))).toContainText("from the text. Check them, then save.");
+  await expect(input(page, "Rent / month ($)")).toHaveValue("2450");
+  await expect(input(page, "Bedrooms")).toHaveValue("2");
+  await expect(input(page, "Bedrooms")).toHaveAccessibleDescription("From text");
+  await expect(input(page, "Description")).toHaveValue(DESCRIPTION);
+});
+
+test("X4: Paste & fill opens the text box to paste by hand when the clipboard can't be read", async ({ page }) => {
+  // No clipboard permission: reading it is refused.
+  await createCollection(page);
+  await page.getByRole("link", { name: "Add your first listing" }).click();
+  await visible(page.getByRole("button", { name: "Paste & fill" })).click();
+
+  const box = input(page, "Listing text");
+  await expect(box).toBeFocused();
+  await expect(box).toHaveAccessibleDescription(/Couldn't read the clipboard/);
+  await box.fill(LISTING_TEXT);
+  await visible(page.getByRole("button", { name: "Fill", exact: true })).click();
+  await expect(input(page, "Bedrooms")).toHaveValue("2");
+});
+
+test("L1: on a phone the add form fits the screen's width and its scroll stays in the page", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "about the phone's narrow screen");
+  // iOS Safari gives date inputs a minimum width wider than a half-width column. Chromium doesn't,
+  // so add a stand-in as a browser default would be: lowest precedence, which the app's own styles
+  // must override.
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      const style = document.createElement("style");
+      style.textContent = ':where(input[type="date"]) { min-width: 260px; }';
+      document.head.prepend(style);
+    });
+  });
+  await createCollection(page);
+  await openFieldSettings(page);
+  await addField(page, "Tour date", "Date");
+  await page.goto(page.url().replace(/\/settings$/, "/new"));
+  await expect(page.getByRole("heading", { name: /^Add listing/ })).toBeVisible();
+
+  const width = page.viewportSize()!.width;
+  for (const name of ["Available", "Tour date", "Rent / month ($)", "Bedrooms", "Link", "Description"]) {
+    const box = (await input(page, name).boundingBox())!;
+    expect(box.x + box.width, `${name} sticks out past the screen's right edge`).toBeLessThanOrEqual(width);
+  }
+  // Nothing to scroll sideways.
+  const main = page.getByRole("main");
+  expect(await main.evaluate((m) => m.scrollWidth - m.clientWidth)).toBe(0);
+  // Reaching the end of the form doesn't carry on to the page (Safari would bounce it, sliding the
+  // Add listing bar up over blank space).
+  expect(await main.evaluate((m) => getComputedStyle(m).overscrollBehaviorY)).toBe("contain");
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY)).toBe("none");
 });
