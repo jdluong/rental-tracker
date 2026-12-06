@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { APIProvider } from "@vis.gl/react-google-maps";
 import { GOOGLE_MAPS_KEY, MAP_PROVIDER } from "@/lib/config";
-import type { ListingsMapProps, LocationPickerProps } from "./types";
+import type { ListingsMapProps, LocationPickerProps, StreetViewProps } from "./types";
 
 export type { LatLng, MapPoint } from "./types";
 export { pinLabel } from "./types";
@@ -18,6 +18,10 @@ const GoogleListingsMap = dynamic(() => import("./google").then((m) => m.GoogleL
 const GoogleLocationPicker = dynamic(() => import("./google").then((m) => m.GoogleLocationPicker), {
   ssr: false,
   loading: Loading,
+});
+const GoogleStreetView = dynamic(() => import("./streetview").then((m) => m.GoogleStreetView), {
+  ssr: false,
+  loading: () => <div className="aspect-video w-full animate-pulse rounded-lg bg-slate-100" />,
 });
 const OsmListingsMap = dynamic(() => import("./osm").then((m) => m.OsmListingsMap), {
   ssr: false,
@@ -44,4 +48,9 @@ export function ListingsMap(props: ListingsMapProps) {
 
 export function LocationPicker(props: LocationPickerProps) {
   return MAP_PROVIDER === "google" ? <GoogleLocationPicker {...props} /> : <OsmLocationPicker {...props} />;
+}
+
+/** Street View of a place (V6). Google only: OpenStreetMap has no street imagery, so it shows nothing. */
+export function StreetView(props: StreetViewProps) {
+  return MAP_PROVIDER === "google" ? <GoogleStreetView {...props} /> : null;
 }

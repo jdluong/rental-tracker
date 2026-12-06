@@ -133,6 +133,13 @@ describe("V5: open the listing in Google Maps from its details", () => {
   });
 });
 
+describe("V6: Street View needs Google's map", () => {
+  it("shows no Street View on the OpenStreetMap fallback (no Google key)", () => {
+    const { panel } = renderDetail();
+    expect(within(panel).queryByRole("region", { name: /^Street View/ })).not.toBeInTheDocument();
+  });
+});
+
 describe("F1: custom field values in details", () => {
   it("formats each field type", () => {
     const { panel } = renderDetail();

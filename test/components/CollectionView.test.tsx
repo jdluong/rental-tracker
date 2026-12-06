@@ -27,6 +27,7 @@ vi.mock("next/link", () => ({
 vi.mock("@/components/map", async () => ({
   ListingsMap: (await import("./fixtures")).FakeListingsMap,
   pinLabel: (await import("@/components/map/types")).pinLabel,
+  StreetView: () => null,
 }));
 
 const oak = listing({ address: "9 Oak Ave", price: 3100, beds: 2, baths: 1, sqft: 900, values: { f_park01: "street" } });
