@@ -14,6 +14,8 @@ export function useMapInsets(
   deps: DependencyList,
   /** Cards along the top of the map (the listing preview, UI12). */
   topCardRefs: RefObject<HTMLElement | null>[] = [],
+  /** Cards down the left side of the map (the listing details on desktop, UI21). */
+  leftCardRefs: RefObject<HTMLElement | null>[] = [],
 ): MapInsets {
   const [insets, setInsets] = useState<MapInsets>(NO_INSETS);
   useEffect(() => {
@@ -23,15 +25,19 @@ export function useMapInsets(
       refs.map((r) => r.current).filter((el): el is HTMLElement => el !== null);
     const sides = present(cardRefs);
     const tops = present(topCardRefs);
-    const cards = [...sides, ...tops];
+    const lefts = present(leftCardRefs);
+    const cards = [...sides, ...tops, ...lefts];
     const measure = () => {
       const next = insetsFromCards(
         pane.getBoundingClientRect(),
         sides.map((c) => c.getBoundingClientRect()),
         tops.map((c) => c.getBoundingClientRect()),
+        lefts.map((c) => c.getBoundingClientRect()),
       );
       setInsets((prev) =>
-        prev.right === next.right && prev.bottom === next.bottom && prev.top === next.top ? prev : next,
+        prev.right === next.right && prev.bottom === next.bottom && prev.top === next.top && prev.left === next.left
+          ? prev
+          : next,
       );
     };
     window.addEventListener("resize", measure);

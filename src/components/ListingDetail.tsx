@@ -13,6 +13,7 @@ import { appendPhoto } from "@/lib/compress-image";
 import { photoUrl } from "@/lib/photos";
 import { PhotoPicker } from "./PhotoPicker";
 import { FavoriteButton } from "./FavoriteButton";
+import { ChevronDownIcon } from "./icons";
 import { LabelToggles } from "./Labels";
 import type { LabelDef } from "@/lib/labels";
 import { formatDate, formatFieldValue, type FieldDef } from "@/lib/fields";
@@ -29,6 +30,8 @@ export function ListingDetail({
   collectionId,
   onClose,
   onRemoved = onClose,
+  collapsed = false,
+  onToggleCollapsed,
 }: {
   listing: CollectionListing;
   fields: FieldDef[];
@@ -37,6 +40,10 @@ export function ListingDetail({
   onClose: () => void;
   /** Called after the listing is deleted or removed from this collection. */
   onRemoved?: () => void;
+  /** Desktop: folded down to its header, the listing still selected. */
+  collapsed?: boolean;
+  /** Desktop: shows a button that folds the details down to their header and back. */
+  onToggleCollapsed?: () => void;
 }) {
   const title = listingDisplayTitle(listing);
   const facts = [priceText(listing.price), factsSummary(listing), propertyTypeText(listing.propertyType), availableText(listing.availableDate)].filter(Boolean);
@@ -47,7 +54,7 @@ export function ListingDetail({
       role="dialog"
       aria-modal="false"
       aria-labelledby="listing-detail-title"
-      className="flex h-full flex-col bg-white"
+      className={`flex flex-col bg-white ${collapsed ? "h-full md:h-auto" : "h-full"}`}
       data-testid="listing-detail"
     >
       <div className="flex items-start gap-2 border-b border-slate-200 p-4">
@@ -83,12 +90,24 @@ export function ListingDetail({
         <Link href={`/c/${collectionId}/l/${listing.id}/edit`} className={buttonClass.secondary}>
           Edit
         </Link>
+        {onToggleCollapsed && (
+          <button
+            type="button"
+            onClick={onToggleCollapsed}
+            className={`${buttonClass.ghost} hidden md:inline-flex`}
+            aria-label={collapsed ? "Expand details" : "Collapse details"}
+            aria-expanded={!collapsed}
+            title={collapsed ? "Expand details" : "Collapse details"}
+          >
+            <ChevronDownIcon className={`h-4 w-4 ${collapsed ? "" : "rotate-180"}`} />
+          </button>
+        )}
         <button type="button" onClick={onClose} className={buttonClass.ghost} aria-label="Close details">
           ✕
         </button>
       </div>
 
-      <div className="flex-1 space-y-6 overflow-y-auto p-4">
+      <div className={`flex-1 space-y-6 overflow-y-auto p-4 ${collapsed ? "md:hidden" : ""}`}>
         <ListingPhoto listing={listing} title={title} />
 
         {listing.lat !== null && listing.lng !== null && (

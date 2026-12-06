@@ -469,6 +469,9 @@ test.describe("D3: hovering routes", () => {
     const firstLine = map.getByRole("img", { name: `Route to ${first}` });
     const secondLine = map.getByRole("img", { name: `Route to ${second}` });
     await expect(secondLine).toHaveCount(1);
+    // Zoomed out a step, as a person would to see both routes clear of the panel (the listing's pin
+    // can sit right of center: it was centered beside the details card when the listing was added).
+    await map.getByRole("button", { name: "Zoom out" }).click();
 
     // The time label is part of its route: pointing at it highlights the route.
     await map.getByRole("img", { name: `12 min to ${first}` }).hover();
@@ -543,7 +546,7 @@ test("UI9: on desktop the destinations card is top-aligned, as tall as its conte
   await expect(panel(page).getByRole("button", { name: "+ Add destination" })).toBeVisible();
 });
 
-test("UI9: with the details column open, the destinations card stays on the map; the selected pin stays clear", async ({
+test("UI9/UI21: with the details card open, the destinations card stays on the map; the selected pin stays clear", async ({
   page,
   isMobile,
 }) => {
@@ -561,7 +564,8 @@ test("UI9: with the details column open, the destinations card stays on the map;
   if (!isMobile) {
     const dest = (await panel(page).boundingBox())!;
     const det = (await details(page).boundingBox())!;
-    expect(dest.x + dest.width).toBeLessThanOrEqual(det.x);
+    // Details float on the left, destinations on the right, side by side.
+    expect(det.x + det.width).toBeLessThanOrEqual(dest.x);
   }
   await expect
     .poll(async () => {
