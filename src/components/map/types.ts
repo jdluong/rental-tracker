@@ -311,3 +311,10 @@ export const PIN_ON_POINT = "-translate-x-1/2 -translate-y-[calc(100%+6px)]";
 /** Whether a listing pin is drawn highlighted for hover (UI11): not when it's already selected. */
 export const isPinHovered = (id: string, hoveredId: string | null | undefined, selectedId: string | null) =>
   id === hoveredId && id !== selectedId;
+
+export interface StreetViewProps {
+  /** The place to look at: Street View opens at the nearest panorama, facing it. */
+  location: LatLng;
+  /** Names the view for screen readers, e.g. the listing title. */
+  title: string;
+}
