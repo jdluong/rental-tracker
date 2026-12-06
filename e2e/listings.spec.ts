@@ -278,3 +278,35 @@ test("X4: Paste & fill opens the text box to paste by hand when the clipboard ca
   await visible(page.getByRole("button", { name: "Fill", exact: true })).click();
   await expect(input(page, "Bedrooms")).toHaveValue("2");
 });
+
+test("L1: on a phone the add form fits the screen's width and its scroll stays in the page", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "about the phone's narrow screen");
+  // iOS Safari gives date inputs a minimum width wider than a half-width column. Chromium doesn't,
+  // so add a stand-in as a browser default would be: lowest precedence, which the app's own styles
+  // must override.
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      const style = document.createElement("style");
+      style.textContent = ':where(input[type="date"]) { min-width: 260px; }';
+      document.head.prepend(style);
+    });
+  });
+  await createCollection(page);
+  await openFieldSettings(page);
+  await addField(page, "Tour date", "Date");
+  await page.goto(page.url().replace(/\/settings$/, "/new"));
+  await expect(page.getByRole("heading", { name: /^Add listing/ })).toBeVisible();
+
+  const width = page.viewportSize()!.width;
+  for (const name of ["Available", "Tour date", "Rent / month ($)", "Bedrooms", "Link", "Description"]) {
+    const box = (await input(page, name).boundingBox())!;
+    expect(box.x + box.width, `${name} sticks out past the screen's right edge`).toBeLessThanOrEqual(width);
+  }
+  // Nothing to scroll sideways.
+  const main = page.getByRole("main");
+  expect(await main.evaluate((m) => m.scrollWidth - m.clientWidth)).toBe(0);
+  // Reaching the end of the form doesn't carry on to the page (Safari would bounce it, sliding the
+  // Add listing bar up over blank space).
+  expect(await main.evaluate((m) => getComputedStyle(m).overscrollBehaviorY)).toBe("contain");
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY)).toBe("none");
+});

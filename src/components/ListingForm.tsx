@@ -175,7 +175,7 @@ export function ListingForm({
           </p>
           <input type="hidden" name="lat" value={location?.lat ?? ""} />
           <input type="hidden" name="lng" value={location?.lng ?? ""} />
-          <div key={formKey} className="grid grid-cols-2 gap-4">
+          <div key={formKey} className="grid grid-cols-2 gap-4 *:min-w-0">
             <TextInput fromText={mark("unit")} name="unit" label="Unit" placeholder="e.g. 4B" defaultValue={str(values.unit)} />
             <TextInput
               fromText={mark("title")}
@@ -209,13 +209,13 @@ export function ListingForm({
 
         <section className="space-y-4">
           <h2 className="text-base font-semibold text-slate-900">Details</h2>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 *:min-w-0 sm:grid-cols-4">
             <TextInput fromText={mark("price")} name="price" label="Rent / month ($)" inputMode="numeric" defaultValue={str(values.price)} />
             <TextInput fromText={mark("beds")} name="beds" label="Bedrooms" inputMode="decimal" placeholder="0 = studio" defaultValue={str(values.beds)} />
             <TextInput fromText={mark("baths")} name="baths" label="Bathrooms" inputMode="decimal" defaultValue={str(values.baths)} />
             <TextInput fromText={mark("sqft")} name="sqft" label="Sq ft" inputMode="numeric" defaultValue={str(values.sqft)} />
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-4 *:min-w-0">
             <div>
               <LabelRow htmlFor="propertyType" fromText={mark("propertyType")}>
                 Type
@@ -277,7 +277,7 @@ export function ListingForm({
               .
             </p>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 *:min-w-0 sm:grid-cols-2">
               {fields.map((f) => (
                 <CustomFieldInput
                   key={f.id}
