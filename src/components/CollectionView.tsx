@@ -21,7 +21,7 @@ import { useMapInsets, usePreviewPlacement } from "./useMapInsets";
 import { useTravelTimes, type RouteOrigin } from "./useTravelTimes";
 import { decodePolyline } from "@/lib/polyline";
 import { durationText } from "@/lib/routes";
-import { ButtonLink, buttonClass } from "./ui";
+import { ButtonLink, buttonClass, OpenListingInMaps } from "./ui";
 
 type MobileView = "list" | "map";
 
@@ -409,12 +409,13 @@ export function CollectionView({
                     </div>
                   </button>
                   {/* Beside the row's button, not inside it: a button can't hold another. */}
+                  <OpenListingInMaps listing={l} title={listingDisplayTitle(l)} className="mt-2" />
                   <FavoriteButton
                     collectionId={collectionId}
                     listingId={l.id}
                     title={listingDisplayTitle(l)}
                     isFavorite={l.isFavorite}
-                    className="mx-1 mt-2"
+                    className="mr-1 mt-2"
                   />
                 </li>
               );

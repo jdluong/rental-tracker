@@ -61,6 +61,18 @@ export function listingDisplayTitle(l: Pick<ListingFacts, "title" | "address" | 
   return l.unit ? `${l.address} #${l.unit.replace(/^#/, "")}` : l.address;
 }
 
+/**
+ * A Google Maps link for a listing's address (V5). A plain Maps URL: no API key, no charge; on a
+ * phone it opens the Google Maps app. The unit is left out, since Maps searches for the building.
+ */
+export function listingMapsUrl(l: Pick<ListingFacts, "address" | "lat" | "lng">): string {
+  const url = new URL("https://www.google.com/maps/search/");
+  url.searchParams.set("api", "1");
+  const address = l.address.trim();
+  url.searchParams.set("query", address || (l.lat !== null && l.lng !== null ? `${l.lat},${l.lng}` : ""));
+  return url.toString();
+}
+
 const optionalText = (max: number) =>
   z
     .string()
