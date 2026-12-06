@@ -18,7 +18,7 @@ import type { LabelDef } from "@/lib/labels";
 import { formatDate, formatFieldValue, type FieldDef } from "@/lib/fields";
 import { availableText, factsSummary, hostOf, priceText, propertyTypeText } from "@/lib/format";
 import { listingDisplayTitle, type CollectionListing } from "@/lib/listings";
-import { buttonClass } from "./ui";
+import { buttonClass, OpenListingInMaps } from "./ui";
 import { TrashIcon } from "./icons";
 
 export function ListingDetail({
@@ -77,6 +77,7 @@ export function ListingDetail({
             </p>
           )}
         </div>
+        <OpenListingInMaps listing={listing} title={title} />
         <FavoriteButton collectionId={collectionId} listingId={listing.id} title={title} isFavorite={listing.isFavorite} />
         <Link href={`/c/${collectionId}/l/${listing.id}/edit`} className={buttonClass.secondary}>
           Edit

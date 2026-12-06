@@ -14,7 +14,7 @@ Requirement status is tracked in the spec, where each P0 item has an ID and a ma
 
 | Status | P0 requirements |
 | --- | --- |
-| ✅ Done | C1 collections: create, rename, delete · L1–L6 listings: add, edit, delete, notes, one link, photos (paste or upload), no longer available · F1 custom fields · F2 labels · H1–H2 favorites (hearts, overall Favorites view) · V1–V4 list, map, pin details, synced selection · S1 filter and sort · S2 search (list and map show the same results) |
+| ✅ Done | C1 collections: create, rename, delete · L1–L6 listings: add, edit, delete, notes, one link, photos (paste or upload), no longer available · F1 custom fields · F2 labels · H1–H2 favorites (hearts, overall Favorites view) · V1–V5 list, map, pin details, synced selection, open in Google Maps · S1 filter and sort · S2 search (list and map show the same results) |
 | ◐ Partly | A1 access (shared password until sign-in) |
 
 | Status | P1 requirements |
