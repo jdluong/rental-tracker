@@ -159,3 +159,54 @@ test("UI17: a listing pin is a bigger speech bubble whose tail points at its pla
   await page.mouse.click(box.x + box.width / 2, box.y + box.height + 3);
   await expect(pin).toHaveAttribute("aria-pressed", "true");
 });
+
+test("V5: a listing opens in Google Maps from its list row and its details", async ({ page }) => {
+  await createCollection(page);
+  const address = uniqueName("88 Maps St");
+  const panel = await addListing(page, { address });
+  const query = (href: string | null) => new URL(href!).searchParams.get("query");
+
+  const fromDetails = panel.getByRole("link", { name: `Open ${address} in Google Maps` });
+  await expect(fromDetails).toHaveAttribute("target", "_blank");
+  expect(query(await fromDetails.getAttribute("href"))).toBe(address);
+
+  await closeDetails(page);
+  await showList(page);
+  const fromRow = listRow(page, address).getByRole("link", { name: `Open ${address} in Google Maps` });
+  await expect(fromRow).toHaveAttribute("target", "_blank");
+  expect(query(await fromRow.getAttribute("href"))).toBe(address);
+});
+
+test("UI21: on desktop, details open as a card over the map without moving it, and fold to their header", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Phones show details full screen");
+  await createCollection(page);
+  const address = uniqueName("1 Card St");
+  await addListing(page, { address, pin: true });
+  await closeDetails(page);
+  const pin = mapPin(page, address);
+  const map = page.getByTestId("map-pane");
+  // Settled: selected, with its preview card.
+  await expect(pin).toHaveAttribute("aria-pressed", "true");
+  await page.waitForTimeout(500);
+  const pinBefore = await pin.boundingBox();
+  const mapBefore = await map.boundingBox();
+
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(details(page)).toBeVisible();
+  await page.waitForTimeout(500);
+  // The card floats over the map: the map keeps its size and the pin stays put.
+  expect(await map.boundingBox()).toEqual(mapBefore);
+  expect(await pin.boundingBox()).toEqual(pinBefore);
+
+  // Folding keeps the title and the listing selected; the rest of the details hide.
+  await expect(details(page).getByText("Labels", { exact: true })).toBeVisible();
+  await details(page).getByRole("button", { name: "Collapse details" }).click();
+  await expect(details(page).getByText("Labels", { exact: true })).toBeHidden();
+  await expect(details(page).getByRole("heading", { name: address })).toBeVisible();
+  await expect(pin).toHaveAttribute("aria-pressed", "true");
+  await details(page).getByRole("button", { name: "Expand details" }).click();
+  await expect(details(page).getByText("Labels", { exact: true })).toBeVisible();
+});

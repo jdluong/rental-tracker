@@ -4,6 +4,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CollectionView } from "@/components/CollectionView";
 import { COLLECTION_ID, fields, labels, listing } from "./fixtures";
+import { listingDisplayTitle } from "@/lib/listings";
 
 const actions = vi.hoisted(() => ({
   setListingUnavailableAction: vi.fn(async () => {}),
@@ -26,6 +27,7 @@ vi.mock("next/link", () => ({
 vi.mock("@/components/map", async () => ({
   ListingsMap: (await import("./fixtures")).FakeListingsMap,
   pinLabel: (await import("@/components/map/types")).pinLabel,
+  StreetView: () => null,
 }));
 
 const oak = listing({ address: "9 Oak Ave", price: 3100, beds: 2, baths: 1, sqft: 900, values: { f_park01: "street" } });
@@ -113,6 +115,18 @@ describe("V1: list view", () => {
       "href",
       `/c/${COLLECTION_ID}/new`,
     );
+  });
+});
+
+describe("V5: open a listing in Google Maps from the list", () => {
+  it("gives every row, with or without a pin, a Maps link for its own address", () => {
+    const { row } = renderView();
+    for (const l of [oak, main, noPin]) {
+      const title = listingDisplayTitle(l);
+      const link = within(row(title)).getByRole("link", { name: `Open ${title} in Google Maps` });
+      expect(new URL(link.getAttribute("href")!).searchParams.get("query")).toBe(l.address);
+      expect(link).toHaveAttribute("target", "_blank");
+    }
   });
 });
 

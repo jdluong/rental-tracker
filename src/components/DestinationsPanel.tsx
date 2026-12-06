@@ -22,7 +22,7 @@ import {
   type PlaceResult,
   type SearchBias,
 } from "@/lib/destinations";
-import { FREEWAY_SEARCH_RADIUS_M, matchFreeways, type FreewayOption } from "@/lib/freeways";
+import { FREEWAY_SEARCH_RADIUS_MILES, matchFreeways, type FreewayOption } from "@/lib/freeways";
 import { FunnelIcon, MapPinIcon, PencilIcon, TrashIcon } from "./icons";
 import { buttonClass, deleteIconClass, iconButtonClass as iconButton, inputClass } from "./ui";
 
@@ -716,7 +716,7 @@ function TravelTime({
     calculating: "Calculating…",
     none:
       state.status === "none" && state.noFreewayPoint
-        ? `No ${destination.name} ${direction === "to" ? "entrance" : "exit"} within ${FREEWAY_SEARCH_RADIUS_M / 1000} km`
+        ? `No ${destination.name} ${direction === "to" ? "entrance" : "exit"} within ${FREEWAY_SEARCH_RADIUS_MILES} miles`
         : "No route found",
     failed: "Couldn't calculate",
     done: state.status === "done" ? `${durationText(state.route.durationS)} · ${distanceText(state.route.distanceM)}` : "",

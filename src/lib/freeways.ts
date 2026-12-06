@@ -158,8 +158,9 @@ export function matchFreeways(query: string): FreewayOption[] {
 
 // ---------- finding the entrance (OpenStreetMap ramps, extracted ahead of time) ----------
 
-/** How far from the listing to look for an entrance. */
-export const FREEWAY_SEARCH_RADIUS_M = 5000;
+/** How far from the listing to look for an entrance, in miles (shown to people in miles). */
+export const FREEWAY_SEARCH_RADIUS_MILES = 5;
+export const FREEWAY_SEARCH_RADIUS_M = FREEWAY_SEARCH_RADIUS_MILES * 1609.344;
 
 /** Which point to find: where a ramp joins the freeway (to it), or where one leaves it (from it). */
 export type FreewayEnd = "entrance" | "exit";

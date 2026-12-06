@@ -13,6 +13,7 @@ import { photoUrl } from "@/lib/photos";
 import { FavoriteButton } from "./FavoriteButton";
 import { LabelChips } from "./Labels";
 import { ListingDetail } from "./ListingDetail";
+import { MAP_PROVIDER } from "@/lib/config";
 import { DestinationsPanel, savedKey, type ShownPlace } from "./DestinationsPanel";
 import type { Bounds, Destination, SearchBias } from "@/lib/destinations";
 import { ListingsMap, pinLabel, type MapPoint } from "./map";
@@ -21,7 +22,7 @@ import { useMapInsets, usePreviewPlacement } from "./useMapInsets";
 import { useTravelTimes, type RouteOrigin } from "./useTravelTimes";
 import { decodePolyline } from "@/lib/polyline";
 import { durationText } from "@/lib/routes";
-import { ButtonLink, buttonClass } from "./ui";
+import { ButtonLink, buttonClass, OpenListingInMaps } from "./ui";
 
 type MobileView = "list" | "map";
 
@@ -61,6 +62,9 @@ export function CollectionView({
   const valid = (id: string | null) => (id && listings.some((l) => l.id === id) ? id : null);
   const [selectedId, setSelectedId] = useState<string | null>(valid(initialListingId));
   const [detailOpen, setDetailOpen] = useState(valid(initialListingId) !== null);
+  // Desktop: the details card folds down to its header, keeping the listing selected.
+  const [detailCollapsed, setDetailCollapsed] = useState(false);
+  const detailRef = useRef<HTMLDivElement>(null);
   const [mobileView, setMobileView] = useState<MobileView>("list");
   // UI16: on a phone's Map tab, search and sort are tucked away to give the map room; the search
   // button in the tab row brings them back.
@@ -128,6 +132,8 @@ export function CollectionView({
   const select = useCallback((id: string | null, opts: { openDetail?: boolean } = {}) => {
     setSelectedId(id);
     setDetailOpen(id !== null && !!opts.openDetail);
+    // Opening a listing's details shows them in full, even if they were folded.
+    if (opts.openDetail) setDetailCollapsed(false);
     syncUrl(id);
   }, []);
 
@@ -242,8 +248,9 @@ export function CollectionView({
   const insets = useMapInsets(
     mapPaneRef,
     [panelRef],
-    [destinationsOpen, detailsShown, previewShown],
+    [destinationsOpen, detailsShown, previewShown, detailCollapsed],
     [previewRef],
+    [detailRef],
   );
   const preview = usePreviewPlacement(
     mapPaneRef,
@@ -280,11 +287,7 @@ export function CollectionView({
         total={listings.length}
       />
       <div
-        className={`relative flex min-h-0 flex-1 flex-col md:grid ${
-          selected && detailOpen
-            ? "md:grid-cols-[minmax(280px,380px)_1fr_minmax(320px,400px)]"
-            : "md:grid-cols-[minmax(320px,420px)_1fr]"
-        }`}
+        className="relative flex min-h-0 flex-1 flex-col md:grid md:grid-cols-[minmax(320px,420px)_1fr]"
       >
         {/* Phone: one view at a time */}
         <div className="flex gap-1 border-b border-slate-200 p-2 md:hidden" role="tablist" aria-label="View">
@@ -323,7 +326,7 @@ export function CollectionView({
           when they start inside a display:none element). */}
         <div className="relative min-h-0 flex-1 md:contents">
           <ul
-            className={`${mobileView === "list" ? "block" : "hidden"} absolute inset-0 z-[1001] divide-y divide-slate-100 overflow-y-auto bg-white md:static md:z-auto md:block md:min-h-0 md:border-r md:border-slate-200`}
+            className={`${mobileView === "list" ? "block" : "hidden"} absolute inset-0 z-[1001] divide-y divide-slate-100 overflow-y-auto bg-white md:static md:z-auto md:col-start-1 md:row-start-1 md:block md:min-h-0 md:border-r md:border-slate-200`}
             aria-label="Listings"
             data-testid="listing-list"
           >
@@ -409,12 +412,13 @@ export function CollectionView({
                     </div>
                   </button>
                   {/* Beside the row's button, not inside it: a button can't hold another. */}
+                  <OpenListingInMaps listing={l} title={listingDisplayTitle(l)} className="mt-2" />
                   <FavoriteButton
                     collectionId={collectionId}
                     listingId={l.id}
                     title={listingDisplayTitle(l)}
                     isFavorite={l.isFavorite}
-                    className="mx-1 mt-2"
+                    className="mr-1 mt-2"
                   />
                 </li>
               );
@@ -422,7 +426,11 @@ export function CollectionView({
           </ul>
 
           {/* `isolate`: the map's overlays (destinations, preview card) stay under the phone's list. */}
-          <div ref={mapPaneRef} className="absolute inset-0 isolate md:relative md:min-h-0" data-testid="map-pane">
+          <div
+            ref={mapPaneRef}
+            className="absolute inset-0 isolate md:relative md:col-start-2 md:row-start-1 md:min-h-0"
+            data-testid="map-pane"
+          >
             <ListingsMap
               points={points}
               selectedId={selectedId}
@@ -503,8 +511,14 @@ export function CollectionView({
         </div>
 
         {selected && detailOpen && (
-          // Phone: full screen. Desktop: its own column, so the map narrows instead of hiding pins.
-          <div className="fixed inset-0 z-[1200] md:static md:z-auto md:min-h-0 md:border-l md:border-slate-200">
+          // Phone: full screen. Desktop: a card floating over the map's top left, beside the list,
+          // like the destinations card: the map doesn't move, and pins pan clear of it (UI9).
+          <div
+            ref={detailRef}
+            className={`fixed inset-0 z-[1200] md:relative md:inset-auto md:z-[1060] md:col-start-2 md:row-start-1 md:m-3 md:w-[400px] md:self-start md:justify-self-start md:overflow-hidden md:rounded-xl md:border md:border-slate-200 md:shadow-2xl ${
+              MAP_PROVIDER === "osm" ? "md:ml-14" : ""
+            } ${detailCollapsed ? "md:h-auto" : "md:h-[calc(100%-1.5rem)]"}`}
+          >
             <ListingDetail
               listing={selected}
               fields={fields}
@@ -512,6 +526,8 @@ export function CollectionView({
               collectionId={collectionId}
               onClose={() => setDetailOpen(false)}
               onRemoved={() => select(null)}
+              collapsed={detailCollapsed}
+              onToggleCollapsed={() => setDetailCollapsed((c) => !c)}
             />
           </div>
         )}

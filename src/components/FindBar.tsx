@@ -40,7 +40,7 @@ export function FindBar({
 
   return (
     <div className={`shrink-0 border-b border-slate-200 bg-white ${className}`}>
-      <div className="flex flex-wrap items-center gap-2 px-4 py-2">
+      <div className="flex flex-wrap items-center gap-2 px-4 py-2 md:px-[7.5vw]">
         <input
           type="search"
           aria-label="Search listings"
@@ -93,7 +93,7 @@ export function FindBar({
       </div>
 
       {isNarrowed(state) && (
-        <div className="flex items-center gap-2 px-4 pb-2 text-sm text-slate-600">
+        <div className="flex items-center gap-2 px-4 pb-2 text-sm text-slate-600 md:px-[7.5vw]">
           <span role="status">
             Showing {shown} of {total} {total === 1 ? "listing" : "listings"}
           </span>
@@ -108,7 +108,7 @@ export function FindBar({
           id={panelId}
           role="region"
           aria-label="Filters"
-          className="max-h-[50vh] overflow-y-auto border-t border-slate-100 px-4 py-3"
+          className="max-h-[50vh] overflow-y-auto border-t border-slate-100 px-4 py-3 md:px-[7.5vw]"
         >
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <fieldset className="space-y-1">

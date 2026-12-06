@@ -43,3 +43,47 @@ test("C1: delete a collection with its listings; it leaves the home page", async
   await expect(page.getByRole("heading", { name: "Collections", level: 1 })).toBeVisible();
   await expect(page.getByRole("link", { name: new RegExp(`^${name}`) })).toHaveCount(0);
 });
+
+test("UI19: the collection header: its name, then Add listing and Manage fields and labels, and Back to home on desktop", async ({
+  page,
+  isMobile,
+}) => {
+  const name = await createCollection(page);
+  const title = page.getByRole("heading", { level: 1, name });
+  const add = page.getByRole("link", { name: isMobile ? "+ Add" : "+ Add listing", exact: true });
+  const manage = page.getByRole("link", { name: isMobile ? "Fields & labels" : "Manage fields and labels" });
+  const box = async (l: typeof add) => (await l.boundingBox())!;
+  const [t, a, m] = [await box(title), await box(add), await box(manage)];
+  // One row, in that order, the buttons right beside the name.
+  for (const b of [a, m]) expect(Math.abs(b.y + b.height / 2 - (t.y + t.height / 2))).toBeLessThan(4);
+  expect(a.x).toBeGreaterThan(t.x + t.width);
+  expect(m.x).toBeGreaterThan(a.x + a.width);
+  if (!isMobile) expect(a.x - (t.x + t.width)).toBeLessThan(40);
+
+  const back = page.getByRole("link", { name: "Back to home" });
+  if (isMobile) {
+    // The phone keeps the row short; the app title above still goes home.
+    await expect(back).toBeHidden();
+    return;
+  }
+  await manage.click();
+  await expect(page.getByRole("heading", { name: "Collection settings" })).toBeVisible();
+  await page.goBack();
+  await back.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("link", { name: new RegExp(`^${name}`) })).toBeVisible();
+});
+
+test("UI20: on desktop, search and filters sit inset 7.5% of the window from each side", async ({ page, isMobile }) => {
+  test.skip(isMobile, "A phone keeps the full width");
+  await createCollection(page);
+  await addListing(page, { address: uniqueName("1 Inset St") });
+  await closeDetails(page);
+  const width = page.viewportSize()!.width;
+  const search = (await visible(page.getByRole("searchbox", { name: "Search listings" })).boundingBox())!;
+  expect(Math.abs(search.x - width * 0.075)).toBeLessThan(2);
+
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  const show = (await page.getByRole("region", { name: "Filters" }).getByText("Show", { exact: true }).boundingBox())!;
+  expect(Math.abs(show.x - search.x)).toBeLessThan(2);
+});

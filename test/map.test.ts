@@ -157,3 +157,26 @@ describe("UI12: a phone centers the preview card at the top", () => {
     expect(previewPlacement(phone, [button], { left: 56, center: true })).toEqual({ top: 58, left: 56, right: 56 });
   });
 });
+
+describe("UI21: the listing details card on the map's left keeps pins clear of it", () => {
+  const pane = { left: 400, top: 100, right: 1400, bottom: 900, width: 1000, height: 800 };
+  const card = (left: number, top: number, width: number, height: number) => ({ left, top, width, height });
+
+  it("the details card covers the left, while the destinations card covers the right", () => {
+    const details = card(412, 112, 400, 776);
+    const destinations = card(1028, 112, 360, 500);
+    expect(insetsFromCards(pane, [destinations], [], [details])).toEqual({ right: 372, bottom: 0, left: 412 });
+  });
+
+  it("a phone's full-screen details cover nothing to pan around", () => {
+    expect(insetsFromCards(pane, [], [], [card(0, 0, 1000, 900)])).toEqual(NO_INSETS);
+  });
+
+  it("a pin under the left card pans out to its right; a selected pin centers in what's left", () => {
+    const size = { width: 1000, height: 600 };
+    // Visible from 412 to 1000; a pin at 200 must end 48px inside: at 460.
+    expect(revealDelta(pointBox({ x: 200, y: 300 }), size, { right: 0, bottom: 0, left: 412 })).toEqual({ x: -260, y: 0 });
+    expect(centerForVisibleArea({ x: 500, y: 100 }, { right: 0, bottom: 0, left: 400 })).toEqual({ x: 300, y: 100 });
+    expect(fitPadding({ right: 0, bottom: 0, left: 412 })).toEqual({ top: 48, left: 460, right: 48, bottom: 48 });
+  });
+});

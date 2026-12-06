@@ -21,6 +21,8 @@ The root CLAUDE.md rules apply; this adds how-to.
   Close details or switch tabs (`closeDetails`, `showList`, `showMap`) the way a person would.
 - `npm run test:e2e` builds without a Google key, so tests never call paid APIs, and runs the app
   on a fresh, throwaway real Postgres (`e2e/server.mts`), through the same driver as production.
+- **Sign-in**: every test runs on a server without `APP_PASSWORD`, except `sign-in.spec.ts`, which the
+  `sign-in` project runs against a second server that has it set (`e2e/site-password.ts`).
 - **Failures**: a failed test reruns once and that rerun is recorded to
   `test-results/<test>/video.webm`; watch it to see what happened. A test reported as "flaky"
   (failed, then passed on the rerun) is a bug in the test or the app: find the cause, don't ignore it.

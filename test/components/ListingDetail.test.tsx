@@ -124,6 +124,22 @@ describe("V3: listing details", () => {
   });
 });
 
+describe("V5: open the listing in Google Maps from its details", () => {
+  it("links to a Maps search for the listing's address, in a new tab", () => {
+    const { panel } = renderDetail();
+    const link = within(panel).getByRole("link", { name: "Open 1450 Valencia St, San Francisco, CA #3 in Google Maps" });
+    expect(new URL(link.getAttribute("href")!).searchParams.get("query")).toBe("1450 Valencia St, San Francisco, CA");
+    expect(link).toHaveAttribute("target", "_blank");
+  });
+});
+
+describe("V6: Street View needs Google's map", () => {
+  it("shows no Street View on the OpenStreetMap fallback (no Google key)", () => {
+    const { panel } = renderDetail();
+    expect(within(panel).queryByRole("region", { name: /^Street View/ })).not.toBeInTheDocument();
+  });
+});
+
 describe("F1: custom field values in details", () => {
   it("formats each field type", () => {
     const { panel } = renderDetail();

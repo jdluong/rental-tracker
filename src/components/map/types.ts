@@ -102,6 +102,8 @@ export interface MapInsets {
   bottom: number;
   /** The listing preview card along the top (UI12). */
   top?: number;
+  /** The listing details card on the map's left side (desktop). */
+  left?: number;
 }
 
 /** A destination's pin on the map (D14). */
@@ -148,7 +150,7 @@ export const NO_INSETS: MapInsets = { right: 0, bottom: 0 };
  * in pixels at the current zoom. Insets on the right and bottom shift the center that way.
  */
 export function centerForVisibleArea(target: { x: number; y: number }, insets: MapInsets) {
-  return { x: target.x + insets.right / 2, y: target.y + (insets.bottom - (insets.top ?? 0)) / 2 };
+  return { x: target.x + (insets.right - (insets.left ?? 0)) / 2, y: target.y + (insets.bottom - (insets.top ?? 0)) / 2 };
 }
 
 /** How far a pin stays from the edges of the visible part of the map when brought into view. */
@@ -187,14 +189,14 @@ export function revealDelta(
     return 0;
   };
   return {
-    x: axis(box.left, box.right, 0, size.width - insets.right),
+    x: axis(box.left, box.right, insets.left ?? 0, size.width - insets.right),
     y: axis(box.top, box.bottom, insets.top ?? 0, size.height - insets.bottom),
   };
 }
 
 /** Pixels around pins when fitting the map to them, kept clear of the cards. */
 export function fitPadding(insets: MapInsets, base = 48) {
-  return { top: base + (insets.top ?? 0), left: base, right: base + insets.right, bottom: base + insets.bottom };
+  return { top: base + (insets.top ?? 0), left: base + (insets.left ?? 0), right: base + insets.right, bottom: base + insets.bottom };
 }
 
 /**
@@ -207,8 +209,11 @@ export function insetsFromCards(
   cards: { left: number; top: number; width: number; height: number }[],
   /** Cards along the top (the listing preview, UI12): they cover the map down to their bottom. */
   topCards: { top: number; height: number }[] = [],
+  /** Cards down the left side (the listing details, UI21): they cover the map up to their right edge. */
+  leftCards: { left: number; width: number; height: number }[] = [],
 ): MapInsets {
   let right = 0;
+  let left = 0;
   let bottom = 0;
   for (const c of cards) {
     if (c.width === 0 || c.height === 0) continue;
@@ -220,6 +225,12 @@ export function insetsFromCards(
   const top = Math.max(0, ...topCards.filter((c) => c.height > 0).map((c) => c.top + c.height - pane.top));
   const insets: MapInsets = { right: Math.max(0, Math.round(right)), bottom: Math.max(0, Math.round(bottom)) };
   if (top > 0) insets.top = Math.round(top);
+  for (const c of leftCards) {
+    if (c.width === 0 || c.height === 0) continue;
+    if (c.width >= pane.width * 0.9) continue; // full screen (a phone): nothing to pan into
+    left = Math.max(left, c.left + c.width - pane.left);
+  }
+  if (left > 0) insets.left = Math.round(left);
   return insets;
 }
 
@@ -311,3 +322,10 @@ export const PIN_ON_POINT = "-translate-x-1/2 -translate-y-[calc(100%+6px)]";
 /** Whether a listing pin is drawn highlighted for hover (UI11): not when it's already selected. */
 export const isPinHovered = (id: string, hoveredId: string | null | undefined, selectedId: string | null) =>
   id === hoveredId && id !== selectedId;
+
+export interface StreetViewProps {
+  /** The place to look at: Street View opens at the nearest panorama, facing it. */
+  location: LatLng;
+  /** Names the view for screen readers, e.g. the listing title. */
+  title: string;
+}

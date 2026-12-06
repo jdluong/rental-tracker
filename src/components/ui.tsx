@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { DESTINATION_COLOR_CLASS } from "./map/types";
+import { MapPinIcon } from "./icons";
+import { listingMapsUrl } from "@/lib/listings";
 
 export const inputClass =
   "block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900 disabled:bg-slate-50";
@@ -58,5 +60,32 @@ export function ErrorList({ errors }: { errors?: string[] | string }) {
         </ul>
       )}
     </div>
+  );
+}
+
+/**
+ * Opens a listing's address in Google Maps (V5), like a destination's map-pin (D15): a plain Maps
+ * link in a new tab, or the Maps app on a phone.
+ */
+export function OpenListingInMaps({
+  listing,
+  title,
+  className = "",
+}: {
+  listing: { address: string; lat: number | null; lng: number | null };
+  title: string;
+  className?: string;
+}) {
+  return (
+    <a
+      href={listingMapsUrl(listing)}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={`${iconButtonClass} hover:bg-red-50 ${className}`}
+      aria-label={`Open ${title} in Google Maps`}
+      title="Open in Google Maps"
+    >
+      <MapPinIcon />
+    </a>
   );
 }
