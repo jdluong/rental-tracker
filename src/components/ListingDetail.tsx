@@ -17,9 +17,9 @@ import { ChevronDownIcon } from "./icons";
 import { LabelToggles } from "./Labels";
 import type { LabelDef } from "@/lib/labels";
 import { formatDate, formatFieldValue, type FieldDef } from "@/lib/fields";
-import { availableText, factsSummary, hostOf, priceText, propertyTypeText } from "@/lib/format";
+import { factsSummary, hostOf, priceText, propertyTypeText, shortAddress } from "@/lib/format";
 import { listingDisplayTitle, type CollectionListing } from "@/lib/listings";
-import { buttonClass, OpenListingInMaps } from "./ui";
+import { buttonClass, ViewInGoogleMaps } from "./ui";
 import { StreetView } from "./map";
 import { TrashIcon } from "./icons";
 
@@ -46,7 +46,24 @@ export function ListingDetail({
   onToggleCollapsed?: () => void;
 }) {
   const title = listingDisplayTitle(listing);
-  const facts = [priceText(listing.price), factsSummary(listing), propertyTypeText(listing.propertyType), availableText(listing.availableDate)].filter(Boolean);
+  // The title defaults to the address; only repeat the address under a custom title.
+  const where = listing.title?.trim()
+    ? `${shortAddress(listing.address)}${listing.unit ? ` · Unit ${listing.unit}` : ""}`
+    : listing.unit
+      ? `Unit ${listing.unit}`
+      : null;
+  const summary = [priceText(listing.price), factsSummary(listing)].filter(Boolean).join(" · ");
+  // The built-in facts, named like the custom fields.
+  const builtIn = (
+    [
+      ["Rent", priceText(listing.price)],
+      ["Bedrooms", listing.beds === null ? null : listing.beds === 0 ? "Studio" : String(listing.beds)],
+      ["Bathrooms", listing.baths === null ? null : String(listing.baths)],
+      ["Sq ft", listing.sqft === null ? null : listing.sqft.toLocaleString("en-US")],
+      ["Type", propertyTypeText(listing.propertyType)],
+      ["Available", listing.availableDate ? formatDate(listing.availableDate) : null],
+    ] as [string, string | null][]
+  ).filter((row): row is [string, string] => row[1] !== null);
   const visibleFields = fields.filter((f) => f.visible);
 
   return (
@@ -57,9 +74,9 @@ export function ListingDetail({
       className={`flex flex-col bg-white ${collapsed ? "h-full md:h-auto" : "h-full"}`}
       data-testid="listing-detail"
     >
-      <div className="flex items-start gap-2 border-b border-slate-200 p-4">
-        <div className="min-w-0 flex-1">
-          <h2 id="listing-detail-title" className="text-lg font-semibold leading-tight text-slate-900">
+      <div className="border-b border-slate-200 p-4">
+        <div className="flex items-start gap-2">
+          <h2 id="listing-detail-title" className="min-w-0 flex-1 self-center text-lg font-semibold leading-tight text-slate-900">
             {listing.url ? (
               <a
                 href={listing.url}
@@ -77,15 +94,6 @@ export function ListingDetail({
               title
             )}
           </h2>
-          {/* The title defaults to the address; only repeat the address under a custom title. */}
-          {listing.title?.trim() && (
-            <p className="mt-0.5 text-sm text-slate-600">
-              {listing.address}
-              {listing.unit ? ` · Unit ${listing.unit}` : ""}
-            </p>
-          )}
-        </div>
-        <OpenListingInMaps listing={listing} title={title} />
         <FavoriteButton collectionId={collectionId} listingId={listing.id} title={title} isFavorite={listing.isFavorite} />
         <Link href={`/c/${collectionId}/l/${listing.id}/edit`} className={buttonClass.secondary}>
           Edit
@@ -105,6 +113,10 @@ export function ListingDetail({
         <button type="button" onClick={onClose} className={buttonClass.ghost} aria-label="Close details">
           ✕
         </button>
+        </div>
+        {/* Below the title and its buttons, across the card's full width: where, then the rent and size. */}
+        {where && <p className="mt-1 text-sm text-slate-600">{where}</p>}
+        {summary && <p className={`${where ? "" : "mt-1 "}text-sm text-slate-600`}>{summary}</p>}
       </div>
 
       <div className={`flex-1 space-y-6 overflow-y-auto p-4 ${collapsed ? "md:hidden" : ""}`}>
@@ -113,6 +125,7 @@ export function ListingDetail({
         {listing.lat !== null && listing.lng !== null && (
           <StreetView location={{ lat: listing.lat, lng: listing.lng }} title={title} />
         )}
+        <ViewInGoogleMaps listing={listing} />
 
         {listing.unavailable && (
           <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm font-medium text-slate-700">
@@ -120,12 +133,18 @@ export function ListingDetail({
           </p>
         )}
 
-        {facts.length > 0 && (
-          <ul className="space-y-1 text-sm text-slate-800">
-            {facts.map((f) => (
-              <li key={f}>{f}</li>
-            ))}
-          </ul>
+        {builtIn.length > 0 && (
+          <section>
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Details</h3>
+            <dl className="grid grid-cols-[minmax(0,40%)_1fr] gap-x-3 gap-y-1.5 text-sm">
+              {builtIn.map(([name, value]) => (
+                <div key={name} role="group" aria-label={name} className="col-span-2 grid grid-cols-subgrid">
+                  <dt className="text-slate-500">{name}</dt>
+                  <dd className="font-medium text-slate-900">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
         )}
 
         <section>
@@ -168,7 +187,7 @@ export function ListingDetail({
                     <dt id={`term-${f.id}`} className="text-slate-500">
                       {f.name}
                     </dt>
-                    <dd className={v ? "text-slate-900" : "text-slate-400"}>
+                    <dd className={v ? "font-medium text-slate-900" : "text-slate-400"}>
                       {f.type === "url" && v ? (
                         <a href={v} target="_blank" rel="noreferrer noopener" className="underline">
                           {hostOf(v)}

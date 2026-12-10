@@ -84,16 +84,30 @@ describe("V3: listing details", () => {
     expect(within(panel).getAllByText(/1450 Valencia St/)).toHaveLength(1);
   });
 
-  it("shows the address under a custom title", () => {
-    const { panel } = renderDetail(listing({ title: "Sunny loft", address: "1 Main St", unit: "4" }));
+  it("UI22: shows the address under a custom title, without its ZIP code and country", () => {
+    const { panel } = renderDetail(
+      listing({ title: "Sunny loft", address: "1650 Sawtelle Blvd, Los Angeles, CA 90025, USA", unit: "105" }),
+    );
     expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent("Sunny loft");
-    expect(panel).toHaveTextContent("1 Main St · Unit 4");
+    expect(within(panel).getByText("1650 Sawtelle Blvd, Los Angeles, CA · Unit 105")).toBeInTheDocument();
+    expect(panel).not.toHaveTextContent("90025");
+    expect(panel).not.toHaveTextContent("USA");
   });
 
-  it("shows the built-in facts", () => {
+  it("UI22: the rent and size sit on their own line under the title", () => {
     const { panel } = renderDetail();
-    for (const text of ["$3,250/mo", "1 bd · 1 ba · 720 sq ft", "Condo", "Available Feb 1, 2027"])
-      expect(panel).toHaveTextContent(text);
+    expect(within(panel).getByText("$3,250/mo · 1 bd · 1 ba · 720 sq ft")).toBeInTheDocument();
+  });
+
+  it("UI22: the built-in facts are listed by name, like the custom fields", () => {
+    const { panel } = renderDetail();
+    const value = (name: string) => within(panel).getByRole("group", { name });
+    expect(value("Rent")).toHaveTextContent("$3,250/mo");
+    expect(value("Bedrooms")).toHaveTextContent("1");
+    expect(value("Bathrooms")).toHaveTextContent("1");
+    expect(value("Sq ft")).toHaveTextContent("720");
+    expect(value("Type")).toHaveTextContent("Condo");
+    expect(value("Available")).toHaveTextContent("Feb 1, 2027");
   });
 
   it("L3/L4: shows notes, description, the title as a link to the listing's page, and when it was added", () => {
@@ -125,9 +139,9 @@ describe("V3: listing details", () => {
 });
 
 describe("V5: open the listing in Google Maps from its details", () => {
-  it("links to a Maps search for the listing's address, in a new tab", () => {
+  it("a View in Google Maps button opens a Maps search for the listing's address, in a new tab", () => {
     const { panel } = renderDetail();
-    const link = within(panel).getByRole("link", { name: "Open 1450 Valencia St, San Francisco, CA #3 in Google Maps" });
+    const link = within(panel).getByRole("link", { name: "View in Google Maps" });
     expect(new URL(link.getAttribute("href")!).searchParams.get("query")).toBe("1450 Valencia St, San Francisco, CA");
     expect(link).toHaveAttribute("target", "_blank");
   });

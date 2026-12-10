@@ -31,3 +31,15 @@ export function hostOf(url: string): string {
     return url;
   }
 }
+
+/**
+ * An address without what's not worth reading in a listing's summary: the country and the ZIP code.
+ * "1650 Sawtelle Blvd, Los Angeles, CA 90025, USA" → "1650 Sawtelle Blvd, Los Angeles, CA".
+ */
+export function shortAddress(address: string): string {
+  return address
+    .trim()
+    .replace(/,?\s*(USA|United States( of America)?)\s*$/i, "")
+    .replace(/\s+\d{5}(-\d{4})?\s*$/, "")
+    .trim();
+}

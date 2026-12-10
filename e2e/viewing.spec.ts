@@ -160,21 +160,20 @@ test("UI17: a listing pin is a bigger speech bubble whose tail points at its pla
   await expect(pin).toHaveAttribute("aria-pressed", "true");
 });
 
-test("V5: a listing opens in Google Maps from its list row and its details", async ({ page }) => {
+test("V5: a listing opens in Google Maps from its details (not from its list row)", async ({ page }) => {
   await createCollection(page);
   const address = uniqueName("88 Maps St");
   const panel = await addListing(page, { address });
   const query = (href: string | null) => new URL(href!).searchParams.get("query");
 
-  const fromDetails = panel.getByRole("link", { name: `Open ${address} in Google Maps` });
+  const fromDetails = panel.getByRole("link", { name: "View in Google Maps" });
   await expect(fromDetails).toHaveAttribute("target", "_blank");
   expect(query(await fromDetails.getAttribute("href"))).toBe(address);
 
   await closeDetails(page);
   await showList(page);
-  const fromRow = listRow(page, address).getByRole("link", { name: `Open ${address} in Google Maps` });
-  await expect(fromRow).toHaveAttribute("target", "_blank");
-  expect(query(await fromRow.getAttribute("href"))).toBe(address);
+  await expect(listRow(page, address)).toBeVisible();
+  await expect(listRow(page, address).getByRole("link", { name: /Google Maps/ })).toHaveCount(0);
 });
 
 test("UI21: on desktop, details open as a card over the map without moving it, and fold to their header", async ({
