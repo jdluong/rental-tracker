@@ -325,8 +325,38 @@ export function CollectionView({
         {/* On phones the list sits over the map, so the map always has a real size (maps misbehave
           when they start inside a display:none element). */}
         <div className="relative min-h-0 flex-1 md:contents">
+          <div
+            className={`${mobileView === "list" ? "flex" : "hidden"} absolute inset-0 z-[1001] flex-col bg-white md:static md:z-auto md:col-start-1 md:row-start-1 md:flex md:min-h-0 md:border-r md:border-slate-200`}
+          >
+          {/* H1/H2: All or only favorites. The same filter as "Favorites only" under Filters, so the
+            map shows the same listings. */}
+          <div role="tablist" aria-label="Show listings" className="flex shrink-0 items-center gap-1 border-b border-slate-100 px-3 py-1.5 text-sm">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!find.favoritesOnly}
+              className={`cursor-pointer rounded px-1.5 py-0.5 ${find.favoritesOnly ? "text-slate-500 hover:text-slate-800" : "font-semibold text-slate-900"}`}
+              onClick={() => setFind({ ...find, favoritesOnly: false })}
+            >
+              All
+            </button>
+            <span aria-hidden="true" className="text-slate-300">
+              |
+            </span>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={find.favoritesOnly}
+              aria-label="Favorites"
+              title="Favorites"
+              className={`cursor-pointer rounded px-1.5 py-0.5 text-base leading-none ${find.favoritesOnly ? "text-rose-600" : "text-slate-400 hover:text-rose-500"}`}
+              onClick={() => setFind({ ...find, favoritesOnly: true })}
+            >
+              {find.favoritesOnly ? "♥" : "♡"}
+            </button>
+          </div>
           <ul
-            className={`${mobileView === "list" ? "block" : "hidden"} absolute inset-0 z-[1001] divide-y divide-slate-100 overflow-y-auto bg-white md:static md:z-auto md:col-start-1 md:row-start-1 md:block md:min-h-0 md:border-r md:border-slate-200`}
+            className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto"
             aria-label="Listings"
             data-testid="listing-list"
           >
@@ -424,6 +454,7 @@ export function CollectionView({
               );
             })}
           </ul>
+          </div>
 
           {/* `isolate`: the map's overlays (destinations, preview card) stay under the phone's list. */}
           <div

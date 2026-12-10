@@ -5,7 +5,9 @@ import {
   details,
   expect,
   listRow,
+  listRows,
   mapPin,
+  mapPins,
   showList,
   showMap,
   test,
@@ -72,4 +74,46 @@ test("H1: un-heart a listing from its details; it leaves the overall Favorites",
   const favorites = page.getByRole("list", { name: "Favorites" });
   await expect(favorites.getByRole("link", { name: kept })).toBeVisible();
   await expect(favorites.getByRole("link", { name: dropped })).toHaveCount(0);
+});
+
+test("H2: the All | ♥ tabs above the list show every listing or only favorites, in the list and on the map", async ({
+  page,
+}) => {
+  await createCollection(page);
+  const loved = uniqueName("1 Loved St");
+  const plain = uniqueName("2 Plain St");
+  await addListing(page, { address: loved, pin: true });
+  await closeDetails(page);
+  await addListing(page, { address: plain, pin: true });
+  await closeDetails(page);
+  await showList(page);
+  await heart(listRow(page, loved), loved).click();
+  await expect(heart(listRow(page, loved), loved)).toHaveAttribute("aria-pressed", "true");
+
+  const tabs = page.getByRole("tablist", { name: "Show listings" });
+  await expect(tabs.getByRole("tab", { name: "All" })).toHaveAttribute("aria-selected", "true");
+  await expect(listRows(page)).toHaveCount(2);
+
+  await tabs.getByRole("tab", { name: "Favorites" }).click();
+  await expect(tabs.getByRole("tab", { name: "Favorites" })).toHaveAttribute("aria-selected", "true");
+  await expect(listRows(page)).toHaveCount(1);
+  await expect(listRow(page, loved)).toBeVisible();
+  await showMap(page);
+  await expect(mapPins(page)).toHaveCount(1);
+  await expect(mapPin(page, loved)).toBeVisible();
+
+  // Remembered after a reload. The URL still names the selected listing, so its details reopen.
+  await page.reload();
+  await closeDetails(page);
+  await showList(page);
+  await expect(page.getByRole("tablist", { name: "Show listings" }).getByRole("tab", { name: "Favorites" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(listRows(page)).toHaveCount(1);
+
+  await page.getByRole("tablist", { name: "Show listings" }).getByRole("tab", { name: "All" }).click();
+  await expect(listRows(page)).toHaveCount(2);
+  await showMap(page);
+  await expect(mapPins(page)).toHaveCount(2);
 });

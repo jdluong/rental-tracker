@@ -350,6 +350,56 @@ describe("H1/H2: favorites in the list and on the map", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  const showTab = (name: "All" | "Favorites") =>
+    within(screen.getByRole("tablist", { name: "Show listings" })).getByRole("tab", { name });
+  const rowTitles = (list: HTMLElement) => within(list).queryAllByRole("listitem").map((r) => r.textContent);
+  const pin = (title: string) => screen.queryByRole("button", { name: title, pressed: false });
+
+  it("H2: the ♥ tab shows only favorites in the list and on the map; All shows everything again", async () => {
+    const user = userEvent.setup();
+    const { list } = renderView([fav, plain]);
+    expect(showTab("All")).toHaveAttribute("aria-selected", "true");
+    expect(showTab("Favorites")).toHaveAttribute("aria-selected", "false");
+
+    await user.click(showTab("Favorites"));
+    expect(showTab("Favorites")).toHaveAttribute("aria-selected", "true");
+    expect(rowTitles(list)).toEqual([expect.stringContaining("1 Loved St")]);
+    expect(pin("1 Loved St")).toBeInTheDocument();
+    expect(pin("2 Plain St")).not.toBeInTheDocument();
+
+    await user.click(showTab("All"));
+    expect(showTab("All")).toHaveAttribute("aria-selected", "true");
+    expect(rowTitles(list)).toEqual([expect.stringContaining("1 Loved St"), expect.stringContaining("2 Plain St")]);
+    expect(pin("2 Plain St")).toBeInTheDocument();
+  });
+
+  it("H2: the ♥ tab is the same filter as \"Favorites only\", and is remembered on this device", async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderView([fav, plain]);
+    await user.click(showTab("Favorites"));
+    await user.click(screen.getByRole("button", { name: /^Filters/ }));
+    expect(screen.getByLabelText("Favorites only")).toBeChecked();
+    // Clearing the filter there brings back All.
+    await user.click(screen.getByLabelText("Favorites only"));
+    expect(showTab("All")).toHaveAttribute("aria-selected", "true");
+
+    await user.click(showTab("Favorites"));
+    unmount();
+    const { list } = renderView([fav, plain]);
+    expect(showTab("Favorites")).toHaveAttribute("aria-selected", "true");
+    expect(rowTitles(list)).toEqual([expect.stringContaining("1 Loved St")]);
+  });
+
+  it("H2: with no favorites, the ♥ tab says nothing matches and offers to clear it", async () => {
+    const user = userEvent.setup();
+    const { list } = renderView([plain]);
+    await user.click(showTab("Favorites"));
+    expect(list).toHaveTextContent("No listings match.");
+    await user.click(within(list).getByRole("button", { name: "Clear search and filters" }));
+    expect(showTab("All")).toHaveAttribute("aria-selected", "true");
+    expect(rowTitles(list)).toEqual([expect.stringContaining("2 Plain St")]);
+  });
+
   it("a favorite's pin shows a heart; others don't", () => {
     renderView([fav, plain]);
     expect(screen.getByRole("button", { name: "1 Loved St", pressed: false })).toHaveTextContent("♥ $2k");
