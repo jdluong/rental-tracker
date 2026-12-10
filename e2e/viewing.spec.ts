@@ -188,18 +188,29 @@ test("UI21: on desktop, details open as a card over the map without moving it, a
   await closeDetails(page);
   const pin = mapPin(page, address);
   const map = page.getByTestId("map-pane");
-  // Settled: selected, with its preview card.
+  // Settled: selected, and the map done panning to it (two reads 300ms apart agree).
   await expect(pin).toHaveAttribute("aria-pressed", "true");
-  await page.waitForTimeout(500);
-  const pinBefore = await pin.boundingBox();
+  let pinBefore = await pin.boundingBox();
+  await expect
+    .poll(async () => {
+      const last = pinBefore;
+      await page.waitForTimeout(300);
+      pinBefore = await pin.boundingBox();
+      return JSON.stringify(pinBefore) === JSON.stringify(last);
+    })
+    .toBe(true);
   const mapBefore = await map.boundingBox();
 
   await page.getByRole("button", { name: "Details", exact: true }).click();
   await expect(details(page)).toBeVisible();
   await page.waitForTimeout(500);
-  // The card floats over the map: the map keeps its size and the pin stays put.
+  // The card floats over the map: the map keeps its size. The selected pin is never left under
+  // the card; when the card opened clear of it, the map didn't move at all.
   expect(await map.boundingBox()).toEqual(mapBefore);
-  expect(await pin.boundingBox()).toEqual(pinBefore);
+  const card = (await details(page).boundingBox())!;
+  const pinAfter = (await pin.boundingBox())!;
+  expect(pinAfter.x).toBeGreaterThanOrEqual(card.x + card.width);
+  if (pinBefore!.x >= card.x + card.width) expect(pinAfter).toEqual(pinBefore);
 
   // Folding keeps the title and the listing selected; the rest of the details hide.
   await expect(details(page).getByText("Labels", { exact: true })).toBeVisible();
