@@ -65,27 +65,18 @@ export function ErrorList({ errors }: { errors?: string[] | string }) {
 
 /**
  * Opens a listing's address in Google Maps (V5), like a destination's map-pin (D15): a plain Maps
- * link in a new tab, or the Maps app on a phone.
+ * link in a new tab, or the Maps app on a phone. A button-like link with its pin and words.
  */
-export function OpenListingInMaps({
-  listing,
-  title,
-  className = "",
-}: {
-  listing: { address: string; lat: number | null; lng: number | null };
-  title: string;
-  className?: string;
-}) {
+export function ViewInGoogleMaps({ listing }: { listing: { address: string; lat: number | null; lng: number | null } }) {
   return (
     <a
       href={listingMapsUrl(listing)}
       target="_blank"
       rel="noopener noreferrer"
-      className={`${iconButtonClass} hover:bg-red-50 ${className}`}
-      aria-label={`Open ${title} in Google Maps`}
-      title="Open in Google Maps"
+      className={`${buttonClass.secondary} inline-flex items-center gap-1.5`}
     >
-      <MapPinIcon />
+      <MapPinIcon className="h-4 w-4" />
+      View in Google Maps
     </a>
   );
 }

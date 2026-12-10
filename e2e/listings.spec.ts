@@ -35,8 +35,9 @@ test("L1/L4: add a listing by hand with every built-in detail; its title links t
 
   await expect(panel.getByRole("heading", { name: "Sunny Mission 1BR" })).toBeVisible();
   await expect(panel).toContainText("1450 Valencia St, San Francisco, CA · Unit 3");
-  for (const text of ["$3,250/mo", "1 bd · 1.5 ba · 720 sq ft", "Condo", "Available Feb 1, 2027", "Corner unit, south-facing."])
+  for (const text of ["$3,250/mo", "1 bd · 1.5 ba · 720 sq ft", "Condo", "Corner unit, south-facing."])
     await expect(panel).toContainText(text);
+  await expect(panel.getByRole("group", { name: "Available" })).toContainText("Feb 1, 2027");
   // L4: the title links to the listing's page.
   await expect(panel.getByRole("heading", { level: 2 }).getByRole("link", { name: "Sunny Mission 1BR" })).toHaveAttribute(
     "href",

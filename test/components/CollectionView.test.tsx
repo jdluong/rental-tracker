@@ -118,14 +118,11 @@ describe("V1: list view", () => {
   });
 });
 
-describe("V5: open a listing in Google Maps from the list", () => {
-  it("gives every row, with or without a pin, a Maps link for its own address", () => {
+describe("V5: Google Maps opens from a listing's details, not its row", () => {
+  it("list rows carry no Maps link", () => {
     const { row } = renderView();
     for (const l of [oak, main, noPin]) {
-      const title = listingDisplayTitle(l);
-      const link = within(row(title)).getByRole("link", { name: `Open ${title} in Google Maps` });
-      expect(new URL(link.getAttribute("href")!).searchParams.get("query")).toBe(l.address);
-      expect(link).toHaveAttribute("target", "_blank");
+      expect(within(row(listingDisplayTitle(l))).queryByRole("link", { name: /Google Maps/ })).not.toBeInTheDocument();
     }
   });
 });
