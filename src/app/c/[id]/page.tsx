@@ -7,6 +7,7 @@ import * as repo from "@/db/repo";
 import { CollectionView } from "@/components/CollectionView";
 import { RememberCollection } from "@/components/RememberCollection";
 import { ButtonLink } from "@/components/ui";
+import { CollectionTitle } from "@/components/CollectionForms";
 
 export default function CollectionPage(props: PageProps<"/c/[id]">) {
   return (
@@ -39,9 +40,7 @@ async function Collection({ params, searchParams }: PageProps<"/c/[id]">) {
           ← Back to home
         </Link>
         <div className="flex items-center gap-2 md:gap-3">
-          <h1 className="mr-auto min-w-0 truncate rounded-lg bg-slate-100 px-2.5 py-1 text-base md:px-3 md:text-lg font-semibold text-slate-900 shadow-sm ring-1 ring-slate-200 md:mr-1">
-            {collection.name}
-          </h1>
+          <CollectionTitle collectionId={id} name={collection.name} />
           <ButtonLink href={`/c/${id}/new`} variant="primary" className="shrink-0 max-md:px-2.5">
             + Add<span className="hidden md:inline"> listing</span>
           </ButtonLink>

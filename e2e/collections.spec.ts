@@ -30,6 +30,20 @@ test("C1: rename a collection", async ({ page }) => {
   await expect(page.getByRole("link", { name: new RegExp(`^${renamed}`) })).toBeVisible();
 });
 
+test("C1: rename a collection by double-clicking its name", async ({ page }) => {
+  const name = await createCollection(page);
+  await page.getByRole("heading", { name, level: 1 }).dblclick();
+  const renamed = uniqueName("Inline");
+  await page.getByRole("textbox", { name: "Collection name" }).fill(renamed);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: renamed, level: 1 })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole("heading", { name: renamed, level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "Rental Tracker" }).click();
+  await expect(page.getByRole("link", { name: new RegExp(`^${renamed}`) })).toBeVisible();
+});
+
 test("C1: delete a collection with its listings; it leaves the home page", async ({ page }) => {
   const name = await createCollection(page);
   await addListing(page, { address: "1 Gone St" });

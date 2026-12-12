@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useTransition } from "react";
+import { useActionState, useRef, useState, useTransition } from "react";
 import { createCollectionAction, deleteCollectionAction, renameCollectionAction, type FormState } from "@/app/actions";
 import { buttonClass, ErrorList, inputClass, labelClass } from "./ui";
 import { TrashIcon } from "./icons";
@@ -53,6 +53,86 @@ export function RenameCollectionForm({ collectionId, name }: { collectionId: str
       <ErrorList errors={state?.error} />
       {state?.ok && <p className="text-sm text-green-700">Saved.</p>}
     </form>
+  );
+}
+
+const titleClass =
+  "mr-auto min-w-0 truncate rounded-lg bg-slate-100 px-2.5 py-1 text-base md:px-3 md:text-lg font-semibold text-slate-900 shadow-sm ring-1 ring-slate-200 md:mr-1";
+
+/**
+ * C1: the collection's name as its page heading. Double-click it to rename in place: Enter or
+ * leaving the field saves, Escape cancels. A blank or unchanged name changes nothing.
+ */
+export function CollectionTitle({ collectionId, name }: { collectionId: string; name: string }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(name);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  // The saved name, shown until the refreshed page brings it back as the prop.
+  const [saved, setSaved] = useState<{ from: string; to: string } | null>(null);
+  const done = useRef(false);
+  const shown = saved?.from === name ? saved.to : name;
+
+  function start() {
+    setDraft(shown);
+    setError(null);
+    done.current = false;
+    setEditing(true);
+  }
+
+  function finish(save: boolean) {
+    if (done.current) return;
+    done.current = true;
+    const next = draft.trim();
+    if (!save || !next || next === shown) {
+      setEditing(false);
+      return;
+    }
+    startTransition(async () => {
+      const fd = new FormData();
+      fd.set("name", next);
+      const result = await renameCollectionAction(collectionId, undefined, fd);
+      if (result?.error) {
+        setError(result.error);
+        done.current = false;
+        return;
+      }
+      setSaved({ from: name, to: next });
+      setEditing(false);
+    });
+  }
+
+  if (editing) {
+    return (
+      <div className="mr-auto min-w-0 md:mr-1">
+        <input
+          aria-label="Collection name"
+          className={`${inputClass} py-1 text-base font-semibold md:text-lg`}
+          value={draft}
+          maxLength={80}
+          autoFocus
+          disabled={pending}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => finish(true)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") finish(true);
+            if (e.key === "Escape") finish(false);
+          }}
+        />
+        {error && (
+          <p role="alert" className="mt-1 text-sm text-red-700">
+            {error}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <h1 className={`${titleClass} cursor-text select-none`} title="Double-click to rename" onDoubleClick={start}>
+      {shown}
+    </h1>
   );
 }
 

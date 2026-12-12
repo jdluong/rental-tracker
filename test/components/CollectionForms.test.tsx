@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { DeleteCollection, NewCollectionForm, RenameCollectionForm } from "@/components/CollectionForms";
+import { CollectionTitle, DeleteCollection, NewCollectionForm, RenameCollectionForm } from "@/components/CollectionForms";
 import { COLLECTION_ID } from "./fixtures";
 
 const actions = vi.hoisted(() => ({
@@ -80,5 +80,66 @@ describe("C1: delete a collection", () => {
   it("says so when there are no listings to lose", () => {
     render(<DeleteCollection collectionId={COLLECTION_ID} name="Empty" listingCount={0} />);
     expect(screen.getByText("It has no listings.")).toBeInTheDocument();
+  });
+});
+
+describe("C1: rename a collection by double-clicking its name", () => {
+  it("saves the new name on Enter and shows it as the heading", async () => {
+    const user = userEvent.setup();
+    actions.renameCollectionAction.mockResolvedValue({ ok: true });
+    render(<CollectionTitle collectionId={COLLECTION_ID} name="Culver" />);
+    await user.dblClick(screen.getByRole("heading", { name: "Culver", level: 1 }));
+    const input = screen.getByRole("textbox", { name: "Collection name" });
+    expect(input).toHaveValue("Culver");
+    await user.clear(input);
+    await user.type(input, "Culver City{Enter}");
+
+    const [collectionId, , fd] = actions.renameCollectionAction.mock.calls[0];
+    expect(collectionId).toBe(COLLECTION_ID);
+    expect((fd as FormData).get("name")).toBe("Culver City");
+    expect(await screen.findByRole("heading", { name: "Culver City", level: 1 })).toBeInTheDocument();
+    expect(actions.renameCollectionAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves when the field loses focus", async () => {
+    const user = userEvent.setup();
+    actions.renameCollectionAction.mockResolvedValue({ ok: true });
+    render(<CollectionTitle collectionId={COLLECTION_ID} name="Culver" />);
+    await user.dblClick(screen.getByRole("heading", { name: "Culver" }));
+    const input = screen.getByRole("textbox", { name: "Collection name" });
+    await user.clear(input);
+    await user.type(input, "Palms");
+    await user.click(document.body);
+    expect((actions.renameCollectionAction.mock.calls[0][2] as FormData).get("name")).toBe("Palms");
+    expect(await screen.findByRole("heading", { name: "Palms" })).toBeInTheDocument();
+  });
+
+  it("Escape keeps the old name without saving", async () => {
+    const user = userEvent.setup();
+    render(<CollectionTitle collectionId={COLLECTION_ID} name="Culver" />);
+    await user.dblClick(screen.getByRole("heading", { name: "Culver" }));
+    await user.type(screen.getByRole("textbox", { name: "Collection name" }), "Nope{Escape}");
+    expect(screen.getByRole("heading", { name: "Culver" })).toBeInTheDocument();
+    expect(actions.renameCollectionAction).not.toHaveBeenCalled();
+  });
+
+  it("a blank name changes nothing", async () => {
+    const user = userEvent.setup();
+    render(<CollectionTitle collectionId={COLLECTION_ID} name="Culver" />);
+    await user.dblClick(screen.getByRole("heading", { name: "Culver" }));
+    await user.clear(screen.getByRole("textbox", { name: "Collection name" }));
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("heading", { name: "Culver" })).toBeInTheDocument();
+    expect(actions.renameCollectionAction).not.toHaveBeenCalled();
+  });
+
+  it("shows why a name was rejected and keeps editing", async () => {
+    const user = userEvent.setup();
+    actions.renameCollectionAction.mockResolvedValue({ error: "Name is too long (80 characters max)" });
+    render(<CollectionTitle collectionId={COLLECTION_ID} name="Culver" />);
+    await user.dblClick(screen.getByRole("heading", { name: "Culver" }));
+    await user.type(screen.getByRole("textbox", { name: "Collection name" }), "x{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Name is too long");
+    expect(screen.getByRole("textbox", { name: "Collection name" })).toBeInTheDocument();
   });
 });
