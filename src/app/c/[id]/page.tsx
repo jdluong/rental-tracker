@@ -24,9 +24,10 @@ async function Collection({ params, searchParams }: PageProps<"/c/[id]">) {
   const db = await getDb();
   const collection = await repo.getCollection(db, id);
   if (!collection) notFound();
-  const [listings, destinations] = await Promise.all([
+  const [listings, destinations, collections] = await Promise.all([
     repo.listCollectionListings(db, id),
     repo.listDestinations(db),
+    repo.listCollections(db),
   ]);
 
   return (
@@ -58,6 +59,7 @@ async function Collection({ params, searchParams }: PageProps<"/c/[id]">) {
         listings={listings}
         initialListingId={typeof listing === "string" ? listing : null}
         destinations={destinations}
+        otherCollections={collections.filter((c) => c.id !== id).map((c) => ({ id: c.id, name: c.name }))}
       />
     </div>
   );

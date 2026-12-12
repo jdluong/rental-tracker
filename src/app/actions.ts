@@ -79,6 +79,19 @@ export async function deleteCollectionAction(collectionId: string) {
   redirect("/");
 }
 
+/** C3: duplicates a collection with all its listings, then opens the copy. */
+export async function duplicateCollectionAction(collectionId: string, _: FormState, fd: FormData): Promise<FormState> {
+  const name = nameSchema.safeParse(fd.get("name") ?? "");
+  if (!name.success) return { error: name.error.issues[0].message };
+  let id: string;
+  try {
+    id = await repo.duplicateCollection(await getDb(), collectionId, name.data);
+  } catch (e) {
+    return { error: message(e) };
+  }
+  redirect(`/c/${id}`);
+}
+
 // ---------- fields ----------
 
 const fieldInputSchema = z
@@ -281,6 +294,40 @@ export async function deleteListingAction(listingId: string) {
 export async function removeListingFromCollectionAction(collectionId: string, listingId: string) {
   await repo.removeListingFromCollection(await getDb(), collectionId, listingId);
   refresh();
+}
+
+// ---------- copy or move to another collection (C4) ----------
+
+export type CopyListingResult =
+  | { ok: true; collectionId: string; collectionName: string; listingId: string }
+  | { duplicate: { title: string; reason: "url" | "address" } }
+  | { error: string };
+
+const copyListingSchema = z.object({
+  fromCollectionId: z.string(),
+  listingId: z.string(),
+  to: z.union([z.object({ collectionId: z.string() }), z.object({ newCollectionName: nameSchema })]),
+  move: z.boolean().default(false),
+  allowDuplicate: z.boolean().default(false),
+});
+
+/**
+ * C4: copies (or moves) a listing to another collection, or to a new one. Reports a listing already
+ * there with the same link or address and unit instead of copying, unless `allowDuplicate`.
+ */
+export async function copyListingAction(input: z.input<typeof copyListingSchema>): Promise<CopyListingResult> {
+  const parsed = copyListingSchema.safeParse(input);
+  if (!parsed.success) return { error: message(parsed.error) };
+  try {
+    const db = await getDb();
+    const copy = await repo.copyListingToCollection(db, parsed.data);
+    const target = await repo.getCollection(db, copy.collectionId);
+    refresh();
+    return { ok: true, collectionId: copy.collectionId, collectionName: target?.name ?? "", listingId: copy.listingId };
+  } catch (e) {
+    if (e instanceof repo.DuplicateListingError) return { duplicate: { title: e.existingTitle, reason: e.reason } };
+    return { error: message(e) };
+  }
 }
 
 // ---------- favorites (H1) and labels on a listing (F2) ----------

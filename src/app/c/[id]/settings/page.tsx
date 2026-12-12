@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getDb } from "@/db/client";
 import { getCollection, listCollectionListings, listFieldSuggestions, listLabelSuggestions } from "@/db/repo";
-import { DeleteCollection, RenameCollectionForm } from "@/components/CollectionForms";
+import { DeleteCollection, DuplicateCollection, RenameCollectionForm } from "@/components/CollectionForms";
 import { FieldsManager } from "@/components/FieldsManager";
 import { LabelsManager } from "@/components/LabelsManager";
 
@@ -40,6 +40,7 @@ async function Settings({ params }: PageProps<"/c/[id]/settings">) {
       <RenameCollectionForm collectionId={id} name={collection.name} />
       <FieldsManager collectionId={id} fields={collection.fields} suggestions={suggestions} />
       <LabelsManager collectionId={id} labels={collection.labels} suggestions={labelSuggestions} />
+      <DuplicateCollection collectionId={id} name={collection.name} />
       <DeleteCollection collectionId={id} name={collection.name} listingCount={listings.length} />
     </div>
   );

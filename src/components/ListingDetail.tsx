@@ -12,6 +12,7 @@ import {
 import { appendPhoto } from "@/lib/compress-image";
 import { photoUrl } from "@/lib/photos";
 import { PhotoPicker } from "./PhotoPicker";
+import { CopyListing, type CopyNotice } from "./CopyListing";
 import { FavoriteButton } from "./FavoriteButton";
 import { ChevronDownIcon } from "./icons";
 import { LabelToggles } from "./Labels";
@@ -32,6 +33,8 @@ export function ListingDetail({
   onRemoved = onClose,
   collapsed = false,
   onToggleCollapsed,
+  collections = [],
+  onCopied,
 }: {
   listing: CollectionListing;
   fields: FieldDef[];
@@ -44,6 +47,10 @@ export function ListingDetail({
   collapsed?: boolean;
   /** Desktop: shows a button that folds the details down to their header and back. */
   onToggleCollapsed?: () => void;
+  /** The other collections, for Copy to… and Move to… (C4). */
+  collections?: { id: string; name: string }[];
+  /** Called after the listing is copied or moved (C4); without it, those aren't offered. */
+  onCopied?: (notice: CopyNotice) => void;
 }) {
   const title = listingDisplayTitle(listing);
   // The title defaults to the address; only repeat the address under a custom title.
@@ -219,7 +226,13 @@ export function ListingDetail({
 
         <p className="text-xs text-slate-400">Added {formatDate(listing.addedAt.slice(0, 10))}</p>
 
-        <ListingActions listing={listing} collectionId={collectionId} onRemoved={onRemoved} />
+        <ListingActions
+          listing={listing}
+          collectionId={collectionId}
+          onRemoved={onRemoved}
+          collections={collections}
+          onCopied={onCopied}
+        />
       </div>
     </aside>
   );
@@ -230,10 +243,14 @@ function ListingActions({
   listing,
   collectionId,
   onRemoved,
+  collections,
+  onCopied,
 }: {
   listing: CollectionListing;
   collectionId: string;
   onRemoved: () => void;
+  collections: { id: string; name: string }[];
+  onCopied?: (notice: CopyNotice) => void;
 }) {
   const [pending, startTransition] = useTransition();
   const title = listingDisplayTitle(listing);
@@ -293,6 +310,17 @@ function ListingActions({
           ? "Shown struck through in every collection."
           : "For a rented or withdrawn listing. It stays in every collection, struck through."}
       </p>
+      {onCopied && (
+        // Keyed by listing: the panel stays mounted while the selection changes.
+        <CopyListing
+          key={listing.id}
+          collectionId={collectionId}
+          listingId={listing.id}
+          title={title}
+          collections={collections}
+          onDone={onCopied}
+        />
+      )}
     </section>
   );
 }

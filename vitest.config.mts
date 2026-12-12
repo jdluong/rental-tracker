@@ -16,6 +16,7 @@ const databaseTests = [
   "test/destinations-db.test.ts",
   "test/routes-db.test.ts",
   "test/routes-action.test.ts",
+  "test/copy.test.ts",
 ];
 
 export default defineConfig({

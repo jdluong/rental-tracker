@@ -10,7 +10,15 @@ import {
   type FieldValues,
 } from "@/lib/fields";
 import { labelDefsSchema, newLabelId, type LabelDef, type LabelInput } from "@/lib/labels";
-import type { CollectionListing, ListingFacts, PropertyType } from "@/lib/listings";
+import {
+  findMatchingListing,
+  listingDisplayTitle,
+  type CollectionListing,
+  type ListingFacts,
+  type ListingMatchReason,
+  type PropertyType,
+} from "@/lib/listings";
+import { mergeFieldsForCopy, mergeLabelsForCopy, renewDefinitions } from "@/lib/copy-listing";
 import type { PhotoUpload } from "@/lib/photos";
 import type { Destination, NewDestination, NewFreewayDestination } from "@/lib/destinations";
 import { FREEWAY_CATEGORY, freewayLabel, freewayRefSchema } from "@/lib/freeways";
@@ -452,6 +460,191 @@ export async function removeListingFromCollection(db: Queryable, collectionId: s
     [collectionId, listingId],
   );
   if (rows.length === 0) throw new NotFoundError("Listing is not in this collection");
+}
+
+// ---------- copies (C3, C4) ----------
+// A copy is a new, independent record: new listings, listing_photos and collection_listings rows,
+// and new field and label ids. Nothing links it to its original. Cached routes aren't copied;
+// they're recalculated (and cached) for the copy when needed. created_by/updated_by are left to
+// their defaults, as every other write does until sign-in (A1) gives the server a user.
+
+/** Copies a listing's row (facts, unavailable mark, date created) and its photo. Returns the copy's id. */
+async function copyListingRecord(tx: Queryable, listingId: string): Promise<string> {
+  const [row] = await tx.query<{ id: string }>(
+    `insert into listings (title, address, unit, lat, lng, price, beds, baths, sqft, property_type,
+                           available_date, url, description, unavailable, created_at)
+     select title, address, unit, lat, lng, price, beds, baths, sqft, property_type,
+            available_date, url, description, unavailable, created_at
+       from listings where id = $1
+     returning id`,
+    [listingId],
+  );
+  if (!row) throw new NotFoundError("Listing not found");
+  await tx.query(
+    `insert into listing_photos (listing_id, content_type, image, thumbnail, width, height, updated_at)
+     select $2, content_type, image, thumbnail, width, height, updated_at from listing_photos where listing_id = $1`,
+    [listingId, row.id],
+  );
+  return row.id;
+}
+
+/**
+ * C3: a new collection named `name` with copies of the source's fields, labels, display settings
+ * and every listing (facts, photo, unavailable mark, favorite, labels, values, notes, date added and
+ * date created). Fields and labels get new ids, and values and label ids are remapped to them.
+ * One transaction. Returns the new collection's id.
+ */
+export async function duplicateCollection(db: Db, sourceId: string, name: string): Promise<string> {
+  if (!isUuid(sourceId)) throw new NotFoundError("Collection not found");
+  return db.transaction(async (tx) => {
+    const [src] = await tx.query<CollectionRow & { display: unknown }>(
+      "select id, name, fields, labels, display from collections where id = $1 for share",
+      [sourceId],
+    );
+    if (!src) throw new NotFoundError("Collection not found");
+    const { fields, labels } = toCollection(src);
+    const renewed = renewDefinitions(fields, labels);
+    const [created] = await tx.query<{ id: string }>(
+      `insert into collections (name, fields, labels, display)
+       values ($1, $2::text::jsonb, $3::text::jsonb, $4::text::jsonb) returning id`,
+      [name, JSON.stringify(renewed.fields), JSON.stringify(renewed.labels), JSON.stringify(src.display ?? {})],
+    );
+    const members = await tx.query<{
+      listing_id: string;
+      is_favorite: boolean;
+      label_ids: unknown;
+      values: FieldValues;
+      notes: string | null;
+      status: string;
+      added_at: string;
+    }>(
+      `select listing_id, is_favorite, label_ids, "values", notes, status, added_at::text as added_at
+         from collection_listings where collection_id = $1 order by added_at, listing_id`,
+      [sourceId],
+    );
+    for (const m of members) {
+      const copyId = await copyListingRecord(tx, m.listing_id);
+      const labelIds = Array.isArray(m.label_ids) ? m.label_ids.filter((x): x is string => typeof x === "string") : [];
+      await tx.query(
+        `insert into collection_listings (collection_id, listing_id, is_favorite, label_ids, "values", notes, status, added_at)
+         values ($1, $2, $3, $4::text::jsonb, $5::text::jsonb, $6, $7, $8::timestamptz)`,
+        [
+          created.id,
+          copyId,
+          m.is_favorite,
+          JSON.stringify(renewed.labelIds(labelIds)),
+          JSON.stringify(renewed.values(m.values && typeof m.values === "object" ? m.values : {})),
+          m.notes,
+          m.status,
+          m.added_at,
+        ],
+      );
+    }
+    return created.id;
+  });
+}
+
+/** C4: the target already has this place; the user is asked before copying it again. */
+export class DuplicateListingError extends Error {
+  constructor(
+    public existingTitle: string,
+    public reason: ListingMatchReason,
+  ) {
+    super(`This collection already has ${existingTitle}`);
+  }
+}
+
+export type CopyTarget = { collectionId: string } | { newCollectionName: string };
+
+/**
+ * C4: copies a listing from one collection into another (or into a new collection, created here),
+ * as an independent listing with its facts, photo, unavailable mark, favorite, notes, labels and
+ * values. Values and labels go to the target's fields and labels of the same name (and type); any
+ * the target lacks are added to it first, as are missing choice options. Date added is now; date
+ * created is the original's. With `move`, the original then leaves the source collection, and is
+ * deleted if that leaves it in no collection (C1). Throws DuplicateListingError when the target has
+ * a listing with the same normalized link, or the same address and unit, unless `allowDuplicate`.
+ * One transaction. Returns where the copy is.
+ */
+export async function copyListingToCollection(
+  db: Db,
+  input: {
+    fromCollectionId: string;
+    listingId: string;
+    to: CopyTarget;
+    move?: boolean;
+    allowDuplicate?: boolean;
+  },
+): Promise<{ collectionId: string; listingId: string }> {
+  const { fromCollectionId, listingId, to } = input;
+  if (!isUuid(fromCollectionId) || !isUuid(listingId)) throw new NotFoundError("Listing is not in this collection");
+  if ("collectionId" in to && !isUuid(to.collectionId)) throw new NotFoundError("Collection not found");
+  return db.transaction(async (tx) => {
+    const targetId = "collectionId" in to ? to.collectionId : await createCollection(tx, to.newCollectionName);
+    if (targetId === fromCollectionId) throw new Error("Pick another collection");
+    const [target] = await tx.query<CollectionRow>(
+      "select id, name, fields, labels from collections where id = $1 for update",
+      [targetId],
+    );
+    if (!target) throw new NotFoundError("Collection not found");
+    const [source] = await tx.query<CollectionRow>("select id, name, fields, labels from collections where id = $1", [
+      fromCollectionId,
+    ]);
+    const [member] = await tx.query<
+      { values: FieldValues; notes: string | null; is_favorite: boolean; label_ids: unknown; status: string } & Pick<
+        ListingRow,
+        "address" | "unit" | "url"
+      >
+    >(
+      `select cl."values", cl.notes, cl.is_favorite, cl.label_ids, cl.status, l.address, l.unit, l.url
+         from collection_listings cl join listings l on l.id = cl.listing_id
+        where cl.collection_id = $1 and cl.listing_id = $2
+        for update of cl`,
+      [fromCollectionId, listingId],
+    );
+    if (!source || !member) throw new NotFoundError("Listing is not in this collection");
+
+    if (!input.allowDuplicate) {
+      const others = await tx.query<Pick<ListingRow, "title" | "address" | "unit" | "url">>(
+        `select l.title, l.address, l.unit, l.url
+           from collection_listings cl join listings l on l.id = cl.listing_id
+          where cl.collection_id = $1`,
+        [targetId],
+      );
+      const match = findMatchingListing(member, others);
+      if (match) throw new DuplicateListingError(listingDisplayTitle(match.listing), match.reason);
+    }
+
+    const from = toCollection(source);
+    const into = toCollection(target);
+    const fields = mergeFieldsForCopy(from.fields, into.fields, member.values ?? {});
+    const labelIds = Array.isArray(member.label_ids) ? member.label_ids.filter((x): x is string => typeof x === "string") : [];
+    const labels = mergeLabelsForCopy(from.labels, into.labels, labelIds);
+    await tx.query(
+      `update collections set fields = $2::text::jsonb, labels = $3::text::jsonb, updated_at = now() where id = $1`,
+      [targetId, JSON.stringify(fieldDefsSchema.parse(fields.fields)), JSON.stringify(labelDefsSchema.parse(labels.labels))],
+    );
+
+    const copyId = await copyListingRecord(tx, listingId);
+    await tx.query(
+      `insert into collection_listings (collection_id, listing_id, is_favorite, label_ids, "values", notes, status)
+       values ($1, $2, $3, $4::text::jsonb, $5::text::jsonb, $6, $7)`,
+      [targetId, copyId, member.is_favorite, JSON.stringify(labels.labelIds), JSON.stringify(fields.values), member.notes, member.status],
+    );
+
+    if (input.move) {
+      await tx.query("delete from collection_listings where collection_id = $1 and listing_id = $2", [
+        fromCollectionId,
+        listingId,
+      ]);
+      // C1: a listing is never left in no collection.
+      await tx.query(
+        "delete from listings l where l.id = $1 and not exists (select 1 from collection_listings cl where cl.listing_id = l.id)",
+        [listingId],
+      );
+    }
+    return { collectionId: targetId, listingId: copyId };
+  });
 }
 
 // ---------- favorites (H1) ----------

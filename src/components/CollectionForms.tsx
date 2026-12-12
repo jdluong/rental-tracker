@@ -1,7 +1,13 @@
 "use client";
 
 import { useActionState, useRef, useState, useTransition } from "react";
-import { createCollectionAction, deleteCollectionAction, renameCollectionAction, type FormState } from "@/app/actions";
+import {
+  createCollectionAction,
+  deleteCollectionAction,
+  duplicateCollectionAction,
+  renameCollectionAction,
+  type FormState,
+} from "@/app/actions";
 import { buttonClass, ErrorList, inputClass, labelClass } from "./ui";
 import { TrashIcon } from "./icons";
 
@@ -133,6 +139,46 @@ export function CollectionTitle({ collectionId, name }: { collectionId: string; 
     <h1 className={`${titleClass} cursor-text select-none`} title="Double-click to rename" onDoubleClick={start}>
       {shown}
     </h1>
+  );
+}
+
+/**
+ * C3: makes an independent copy of the collection, with its fields, labels and every listing, under
+ * a new name, then opens it.
+ */
+export function DuplicateCollection({ collectionId, name }: { collectionId: string; name: string }) {
+  const [state, action, pending] = useActionState<FormState, FormData>(
+    duplicateCollectionAction.bind(null, collectionId),
+    undefined,
+  );
+  return (
+    <section aria-labelledby="duplicate-collection" className="space-y-2 border-t border-slate-200 pt-6">
+      <h2 id="duplicate-collection" className="text-base font-semibold text-slate-900">
+        Duplicate collection
+      </h2>
+      <p className="text-sm text-slate-600">
+        A new collection with copies of these fields, labels and listings. Changes to one never affect the other.
+      </p>
+      <form action={action} className="space-y-2">
+        <label htmlFor="duplicate-name" className={labelClass}>
+          Name of the copy
+        </label>
+        <div className="flex gap-2">
+          <input
+            id="duplicate-name"
+            name="name"
+            className={inputClass}
+            defaultValue={`${name} copy`.slice(0, 80)}
+            required
+            maxLength={80}
+          />
+          <button type="submit" className={buttonClass.secondary} disabled={pending}>
+            {pending ? "Duplicating…" : "Duplicate"}
+          </button>
+        </div>
+        <ErrorList errors={state?.error} />
+      </form>
+    </section>
   );
 }
 

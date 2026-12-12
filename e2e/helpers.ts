@@ -58,6 +58,23 @@ export async function addField(page: Page, name: string, type: string, options?:
   await expect(form.getByLabel("Name")).toHaveValue("");
 }
 
+/** Adds a label in collection settings. */
+export async function addLabel(page: Page, name: string, color: string) {
+  const form = page.getByRole("form", { name: "Add label" });
+  await form.getByLabel("Name").fill(name);
+  await form.getByLabel("Color").selectOption({ label: color });
+  await form.getByRole("button", { name: "Add label" }).click();
+  await expect(labelRow(page, name)).toBeVisible();
+  await expect(form.getByLabel("Name")).toHaveValue("");
+}
+
+/** A label's row in collection settings. */
+export const labelRow = (page: Page, name: string) =>
+  page
+    .getByRole("list", { name: "Labels" })
+    .getByRole("listitem")
+    .filter({ has: page.getByText(name, { exact: true }) });
+
 /** A field's row in collection settings. */
 export const fieldRow = (page: Page, name: string) =>
   page.getByTestId("field-list").getByRole("listitem").filter({ has: page.getByText(name, { exact: true }) });

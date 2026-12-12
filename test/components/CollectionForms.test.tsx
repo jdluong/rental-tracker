@@ -2,13 +2,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { CollectionTitle, DeleteCollection, NewCollectionForm, RenameCollectionForm } from "@/components/CollectionForms";
+import {
+  CollectionTitle,
+  DeleteCollection,
+  DuplicateCollection,
+  NewCollectionForm,
+  RenameCollectionForm,
+} from "@/components/CollectionForms";
 import { COLLECTION_ID } from "./fixtures";
 
 const actions = vi.hoisted(() => ({
   createCollectionAction: vi.fn(),
   renameCollectionAction: vi.fn(),
   deleteCollectionAction: vi.fn(async () => {}),
+  duplicateCollectionAction: vi.fn(),
 }));
 vi.mock("@/app/actions", () => actions);
 afterEach(() => vi.restoreAllMocks());
@@ -141,5 +148,29 @@ describe("C1: rename a collection by double-clicking its name", () => {
     await user.type(screen.getByRole("textbox", { name: "Collection name" }), "x{Enter}");
     expect(await screen.findByRole("alert")).toHaveTextContent("Name is too long");
     expect(screen.getByRole("textbox", { name: "Collection name" })).toBeInTheDocument();
+  });
+});
+
+describe("C3: duplicate a collection", () => {
+  it("C3: asks for a name, defaulting to \"<name> copy\", and submits it", async () => {
+    const user = userEvent.setup();
+    actions.duplicateCollectionAction.mockResolvedValue(undefined);
+    render(<DuplicateCollection collectionId={COLLECTION_ID} name="SF search" />);
+    const input = screen.getByLabelText("Name of the copy");
+    expect(input).toHaveValue("SF search copy");
+    await user.clear(input);
+    await user.type(input, "SF backup");
+    await user.click(screen.getByRole("button", { name: "Duplicate" }));
+    const [collectionId, , fd] = actions.duplicateCollectionAction.mock.calls[0];
+    expect(collectionId).toBe(COLLECTION_ID);
+    expect((fd as FormData).get("name")).toBe("SF backup");
+  });
+
+  it("C3: shows why it failed", async () => {
+    const user = userEvent.setup();
+    actions.duplicateCollectionAction.mockResolvedValue({ error: "Collection not found" });
+    render(<DuplicateCollection collectionId={COLLECTION_ID} name="SF search" />);
+    await user.click(screen.getByRole("button", { name: "Duplicate" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Collection not found");
   });
 });
