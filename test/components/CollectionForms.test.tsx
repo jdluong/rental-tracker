@@ -1,14 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import {
-  CollectionTitle,
-  DeleteCollection,
-  DuplicateCollection,
-  NewCollectionForm,
-  RenameCollectionForm,
-} from "@/components/CollectionForms";
+import { CollectionTitle, NewCollectionForm } from "@/components/CollectionForms";
 import { COLLECTION_ID } from "./fixtures";
 
 const actions = vi.hoisted(() => ({
@@ -24,6 +18,7 @@ beforeEach(() => {
   actions.createCollectionAction.mockReset();
   actions.renameCollectionAction.mockReset();
   actions.deleteCollectionAction.mockClear();
+  actions.duplicateCollectionAction.mockReset();
 });
 
 describe("C1: create a collection", () => {
@@ -47,46 +42,70 @@ describe("C1: create a collection", () => {
   });
 });
 
-describe("C1: rename a collection", () => {
-  it("starts from the current name and confirms the save", async () => {
+const menuButton = () => screen.getByRole("button", { name: "SF search: more actions" });
+
+describe("C1/C3: the ⋯ menu beside the collection's name", () => {
+  it("UI23: opens a menu of Rename, Duplicate… and Delete…, and closes on Escape", async () => {
+    const user = userEvent.setup();
+    render(<CollectionTitle collectionId={COLLECTION_ID} name="SF search" listingCount={3} />);
+    expect(menuButton()).toHaveAttribute("aria-expanded", "false");
+    await user.click(menuButton());
+    expect(menuButton()).toHaveAttribute("aria-expanded", "true");
+    const items = within(screen.getByRole("menu", { name: "SF search actions" })).getAllByRole("menuitem");
+    expect(items.map((i) => i.textContent)).toEqual(["Rename", "Duplicate…", "Delete…"]);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("UI23: closes when you press outside it", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <CollectionTitle collectionId={COLLECTION_ID} name="SF search" />
+        <p>Elsewhere</p>
+      </>,
+    );
+    await user.click(menuButton());
+    await user.click(screen.getByText("Elsewhere"));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("C1: Rename puts the name into edit mode, like double-clicking it", async () => {
     const user = userEvent.setup();
     actions.renameCollectionAction.mockResolvedValue({ ok: true });
-    render(<RenameCollectionForm collectionId={COLLECTION_ID} name="SF search" />);
-    const input = screen.getByLabelText("Collection name");
+    render(<CollectionTitle collectionId={COLLECTION_ID} name="SF search" />);
+    await user.click(menuButton());
+    await user.click(screen.getByRole("menuitem", { name: "Rename" }));
+    const input = screen.getByRole("textbox", { name: "Collection name" });
     expect(input).toHaveValue("SF search");
     await user.clear(input);
-    await user.type(input, "SF 2027");
-    await user.click(screen.getByRole("button", { name: "Rename" }));
-
+    await user.type(input, "SF 2027{Enter}");
     const [collectionId, , fd] = actions.renameCollectionAction.mock.calls[0];
     expect(collectionId).toBe(COLLECTION_ID);
     expect((fd as FormData).get("name")).toBe("SF 2027");
-    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "SF 2027", level: 1 })).toBeInTheDocument();
   });
-});
 
-describe("C1: delete a collection", () => {
-  it("deletes only after a confirm that says how many listings go with it", async () => {
+  it("C1: Delete… deletes only after a confirm that says how many listings go with it", async () => {
     const user = userEvent.setup();
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
-    render(<DeleteCollection collectionId={COLLECTION_ID} name="SF search" listingCount={3} />);
-    expect(screen.getByText(/Its 3 listings/)).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Delete SF search" }));
-    expect(actions.deleteCollectionAction).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Delete SF search" }));
+    render(<CollectionTitle collectionId={COLLECTION_ID} name="SF search" listingCount={3} />);
+    await user.click(menuButton());
+    await user.click(screen.getByRole("menuitem", { name: "Delete…" }));
     expect(confirm).toHaveBeenLastCalledWith(expect.stringMatching(/^Delete "SF search"\? Its 3 listings/));
+    expect(actions.deleteCollectionAction).not.toHaveBeenCalled();
+    await user.click(menuButton());
+    await user.click(screen.getByRole("menuitem", { name: "Delete…" }));
     expect(actions.deleteCollectionAction).toHaveBeenCalledWith(COLLECTION_ID);
   });
 
-  it("UI3: shows a trash can and the word Delete, named after the collection", () => {
-    render(<DeleteCollection collectionId={COLLECTION_ID} name="SF search" listingCount={3} />);
-    expect(screen.getByRole("button", { name: "Delete SF search" })).toHaveTextContent(/^Delete$/);
-  });
-
-  it("says so when there are no listings to lose", () => {
-    render(<DeleteCollection collectionId={COLLECTION_ID} name="Empty" listingCount={0} />);
-    expect(screen.getByText("It has no listings.")).toBeInTheDocument();
+  it("C1: Delete… says so when there are no listings to lose", async () => {
+    const user = userEvent.setup();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<CollectionTitle collectionId={COLLECTION_ID} name="SF search" listingCount={0} />);
+    await user.click(menuButton());
+    await user.click(screen.getByRole("menuitem", { name: "Delete…" }));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("It has no listings."));
   });
 });
 
@@ -152,25 +171,38 @@ describe("C1: rename a collection by double-clicking its name", () => {
 });
 
 describe("C3: duplicate a collection", () => {
-  it("C3: asks for a name, defaulting to \"<name> copy\", and submits it", async () => {
+  async function openDuplicate() {
     const user = userEvent.setup();
+    render(<CollectionTitle collectionId={COLLECTION_ID} name="SF search" />);
+    await user.click(menuButton());
+    await user.click(screen.getByRole("menuitem", { name: "Duplicate…" }));
+    return { user, dialog: screen.getByRole("dialog", { name: "Duplicate collection" }) };
+  }
+
+  it("C3: Duplicate… asks for a name, defaulting to \"<name> copy\", and submits it", async () => {
     actions.duplicateCollectionAction.mockResolvedValue(undefined);
-    render(<DuplicateCollection collectionId={COLLECTION_ID} name="SF search" />);
-    const input = screen.getByLabelText("Name of the copy");
+    const { user, dialog } = await openDuplicate();
+    const input = within(dialog).getByLabelText("Name of the copy");
     expect(input).toHaveValue("SF search copy");
     await user.clear(input);
     await user.type(input, "SF backup");
-    await user.click(screen.getByRole("button", { name: "Duplicate" }));
+    await user.click(within(dialog).getByRole("button", { name: "Duplicate" }));
     const [collectionId, , fd] = actions.duplicateCollectionAction.mock.calls[0];
     expect(collectionId).toBe(COLLECTION_ID);
     expect((fd as FormData).get("name")).toBe("SF backup");
   });
 
   it("C3: shows why it failed", async () => {
-    const user = userEvent.setup();
     actions.duplicateCollectionAction.mockResolvedValue({ error: "Collection not found" });
-    render(<DuplicateCollection collectionId={COLLECTION_ID} name="SF search" />);
-    await user.click(screen.getByRole("button", { name: "Duplicate" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Collection not found");
+    const { user, dialog } = await openDuplicate();
+    await user.click(within(dialog).getByRole("button", { name: "Duplicate" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Collection not found");
+  });
+
+  it("C3: Cancel closes it without duplicating", async () => {
+    const { user, dialog } = await openDuplicate();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(actions.duplicateCollectionAction).not.toHaveBeenCalled();
   });
 });

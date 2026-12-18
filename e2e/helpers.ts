@@ -40,7 +40,13 @@ export async function createCollection(page: Page, name = uniqueName("Search")) 
 
 export async function openFieldSettings(page: Page) {
   await page.getByRole("link", { name: /fields (and|&) labels/i }).click();
-  await expect(page.getByRole("heading", { name: "Collection settings" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Fields and labels", level: 1 })).toBeVisible();
+}
+
+/** Picks an item ("Rename", "Duplicate…", "Delete…") from the ⋯ menu beside a collection's name. */
+export async function collectionAction(page: Page, name: string, item: string) {
+  await visible(page.getByRole("button", { name: `${name}: more actions` })).click();
+  await page.getByRole("menu", { name: `${name} actions` }).getByRole("menuitem", { name: item }).click();
 }
 
 export async function backToCollection(page: Page, name: string) {
