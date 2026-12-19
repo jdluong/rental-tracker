@@ -30,3 +30,15 @@ input[type="date"]::-webkit-date-and-time-value {
 .leaflet-container {
   font: inherit;
 }
+
+/* Dropdowns: one chevron, inset from the edge, in every browser. Safari's own arrow sits against
+   the right border, which looks skewed. Unlayered, so it wins over the px-* utilities. */
+select:not([multiple]) {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 2rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23475569' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.625rem center;
+  background-size: 1rem;
+}

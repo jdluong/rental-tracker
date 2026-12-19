@@ -1,4 +1,4 @@
-import { addListing, closeDetails, createCollection, expect, openFieldSettings, test, uniqueName, visible } from "./helpers";
+import { addListing, closeDetails, createCollection, dropdownArrowInset, expect, openFieldSettings, test, uniqueName, visible } from "./helpers";
 
 test("C1: create a collection; it opens empty and appears on the home page with its listing count", async ({ page }) => {
   const name = await createCollection(page);
@@ -100,4 +100,11 @@ test("UI20: on desktop, search and filters sit inset 7.5% of the window from eac
   await page.getByRole("button", { name: /^Filters/ }).click();
   const show = (await page.getByRole("region", { name: "Filters" }).getByText("Show", { exact: true }).boundingBox())!;
   expect(Math.abs(show.x - search.x)).toBeLessThan(2);
+});
+
+test("UI23: a dropdown's arrow sits inside the box, clear of its right edge", async ({ page }) => {
+  await createCollection(page);
+  await openFieldSettings(page);
+  const type = visible(page.getByLabel("Type"));
+  expect(await dropdownArrowInset(page, type)).toBeGreaterThanOrEqual(12);
 });

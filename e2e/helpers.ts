@@ -209,3 +209,34 @@ export async function expectImageLoaded(img: Locator) {
   await expect(img).toBeVisible();
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
 }
+
+/**
+ * How far a dropdown's arrow sits in from the box's right edge, in CSS pixels: the gap between the
+ * rightmost dark pixel of its screenshot (the arrow; the border is light) and the edge.
+ */
+export async function dropdownArrowInset(page: Page, select: Locator): Promise<number> {
+  const png = (await select.screenshot()).toString("base64");
+  const box = (await select.boundingBox())!;
+  return page.evaluate(
+    async ({ png, width }) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${png}`;
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(img, 0, 0);
+      const { data } = ctx.getImageData(0, 0, img.width, img.height);
+      let right = -1;
+      for (let y = 0; y < img.height; y++)
+        for (let x = img.width - 1; x > right; x--) {
+          const i = (y * img.width + x) * 4;
+          if (0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2] < 140) right = x;
+        }
+      const scale = img.width / width;
+      return (img.width - 1 - right) / scale;
+    },
+    { png, width: box.width },
+  );
+}
