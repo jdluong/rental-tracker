@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { addListing, closeDetails, createCollection, details, expect, showMap, test, uniqueName, visible } from "./helpers";
 
 // Place search runs against a local stand-in for Google (e2e/fake-places.ts): any query finds a
@@ -500,22 +500,42 @@ test.describe("D3: hovering routes", () => {
   });
 });
 
+/** A control's background as the browser paints it, in RGB (Tailwind's colors are oklch()). */
+const rgb = (l: Locator) =>
+  l.evaluate((el) => {
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    ctx.fillStyle = getComputedStyle(el).backgroundColor;
+    ctx.fillRect(0, 0, 1, 1);
+    return Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3));
+  });
+
+/** The destinations color: clearly more blue than red or green (once a color change has faded in). */
+async function expectBlue(l: Locator) {
+  await expect(async () => {
+    const [r, g, b] = await rgb(l);
+    expect(b).toBeGreaterThan(r + 80);
+    expect(b).toBeGreaterThan(g + 40);
+  }).toPass({ timeout: 2000 });
+}
+
 test("UI8: the Destinations button is in the destinations color, unlike the other map controls", async ({ page }) => {
   await collectionWithMap(page);
-  // The background as the browser paints it, in RGB (Tailwind's colors are oklch()).
-  const rgb = (l: import("@playwright/test").Locator) =>
-    l.evaluate((el) => {
-      const ctx = document.createElement("canvas").getContext("2d")!;
-      ctx.fillStyle = getComputedStyle(el).backgroundColor;
-      ctx.fillRect(0, 0, 1, 1);
-      return Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3));
-    });
-  const [r, g, b] = await rgb(page.getByRole("button", { name: "Destinations", exact: true }));
-  // Blue: clearly more blue than red or green.
-  expect(b).toBeGreaterThan(r + 80);
-  expect(b).toBeGreaterThan(g + 40);
+  await expectBlue(page.getByRole("button", { name: "Destinations", exact: true }));
   // The map's own controls stay white.
   expect(await rgb(page.getByRole("button", { name: "Zoom in" }))).toEqual([255, 255, 255]);
+});
+
+test("UI25: Calculate is in the destinations color while there are routes to calculate", async ({ page }) => {
+  await collectionWithMap(page);
+  await openDestinations(page);
+  await addDestination(page, uniqueName("Office"));
+  const calculate = panel(page).getByRole("button", { name: "Calculate 1 route" });
+  await expectBlue(calculate);
+  await calculate.click();
+  // Nothing left to calculate: back to a plain light button (white, or light grey under the mouse).
+  const done = panel(page).getByRole("button", { name: "Calculate routes" });
+  await expect(done).toBeDisabled();
+  await expect.poll(async () => Math.min(...(await rgb(done)))).toBeGreaterThan(240);
 });
 
 test("UI9: on desktop the destinations card is top-aligned, as tall as its content, at most 70% of the map", async ({

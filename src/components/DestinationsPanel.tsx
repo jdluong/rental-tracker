@@ -752,7 +752,8 @@ function CalculateRoutes({ travel }: { travel: TravelTimes }) {
         <p className="hidden min-w-0 flex-1 truncate text-xs text-slate-600 md:block">From {travel.origin.title}</p>
         <button
           type="button"
-          className={`${n > 0 ? buttonClass.primary : buttonClass.secondary} shrink-0 py-1.5`}
+          // UI25: in the destinations color while there are routes to calculate.
+          className={`${n > 0 ? buttonClass.destinations : buttonClass.secondary} shrink-0 py-1.5`}
           disabled={n === 0}
           onClick={travel.calculate}
         >
