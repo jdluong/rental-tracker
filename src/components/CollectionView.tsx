@@ -13,6 +13,7 @@ import { photoUrl } from "@/lib/photos";
 import { FavoriteButton } from "./FavoriteButton";
 import { LabelChips } from "./Labels";
 import { ListingDetail } from "./ListingDetail";
+import { CopyNoticeBar, type CopyNotice } from "./CopyListing";
 import { MAP_PROVIDER } from "@/lib/config";
 import { DestinationsPanel, savedKey, type ShownPlace } from "./DestinationsPanel";
 import type { Bounds, Destination, SearchBias } from "@/lib/destinations";
@@ -50,6 +51,7 @@ export function CollectionView({
   listings,
   initialListingId,
   destinations = [],
+  otherCollections = [],
 }: {
   collectionId: string;
   fields: FieldDef[];
@@ -58,6 +60,8 @@ export function CollectionView({
   initialListingId: string | null;
   /** Shared destinations (D1), shown in the panel over the map (D10). */
   destinations?: Destination[];
+  /** Every other collection, for copying or moving a listing there (C4). */
+  otherCollections?: { id: string; name: string }[];
 }) {
   const valid = (id: string | null) => (id && listings.some((l) => l.id === id) ? id : null);
   const [selectedId, setSelectedId] = useState<string | null>(valid(initialListingId));
@@ -100,6 +104,8 @@ export function CollectionView({
   }
 
   const selected = listings.find((l) => l.id === selectedId) ?? null;
+  // C4: where the last copied or moved listing went, with a link there.
+  const [copyNotice, setCopyNotice] = useState<CopyNotice | null>(null);
   const visibleFields = useMemo(() => fields.filter((f) => f.visible), [fields]);
 
   // Search, filters and sort (S1/S2), remembered per collection on this device. The list and the
@@ -263,9 +269,12 @@ export function CollectionView({
     if (selectedId) rowRefs.current.get(selectedId)?.scrollIntoView({ block: "nearest" });
   }, [selectedId]);
 
+  const notice = copyNotice && <CopyNoticeBar notice={copyNotice} onDismiss={() => setCopyNotice(null)} />;
+
   if (listings.length === 0) {
     return (
       <div className="mx-auto mt-16 max-w-sm px-4 text-center">
+        {notice}
         <p className="text-lg font-medium text-slate-900">No listings yet</p>
         <p className="mt-1 text-sm text-slate-600">Add a rental you&apos;re interested in to see it on the map.</p>
         <ButtonLink href={`/c/${collectionId}/new`} variant="primary" className="mt-4">
@@ -558,10 +567,16 @@ export function CollectionView({
               onRemoved={() => select(null)}
               collapsed={detailCollapsed}
               onToggleCollapsed={() => setDetailCollapsed((c) => !c)}
+              collections={otherCollections}
+              onCopied={(notice) => {
+                setCopyNotice(notice);
+                if (notice.verb === "Moved") select(null);
+              }}
             />
           </div>
         )}
       </div>
+      {notice}
     </div>
   );
 }

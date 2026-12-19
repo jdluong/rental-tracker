@@ -164,3 +164,76 @@ export const LISTING_FACT_KEYS: (keyof ListingFacts)[] = [
 ];
 
 export const notesSchema = optionalText(5_000);
+
+// ---------- matching (C4; also what "Add a listing" will use with C2) ----------
+
+/** Query parameters that only track where a click came from; they never pick a different listing. */
+const TRACKING_PARAM = /^(utm_.*|fbclid|gclid|msclkid|mc_[a-z]+|ref|ref_src|referrer|source|src|share|shared)$/i;
+
+/**
+ * A listing link reduced to what identifies the page: no scheme, "www." or fragment, no
+ * tracking parameters, the rest sorted, the host lower-cased and no trailing slash. Two links with
+ * the same normalized form open the same listing. Null for an empty or unreadable link.
+ */
+export function normalizeListingUrl(raw: string | null | undefined): string | null {
+  const s = raw?.trim();
+  if (!s) return null;
+  let url: URL;
+  try {
+    url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(s) ? s : `https://${s}`);
+  } catch {
+    return null;
+  }
+  const host = url.hostname.toLowerCase().replace(/^www\./, "");
+  const path = url.pathname.replace(/\/+$/, "");
+  const params = [...url.searchParams].filter(([k]) => !TRACKING_PARAM.test(k)).sort(([a], [b]) => a.localeCompare(b));
+  const query = params.length ? `?${new URLSearchParams(params).toString()}` : "";
+  return `${host}${url.port ? `:${url.port}` : ""}${path}${query}`;
+}
+
+const ADDRESS_WORDS: Record<string, string> = {
+  street: "st", avenue: "ave", av: "ave", boulevard: "blvd", drive: "dr", road: "rd", lane: "ln",
+  place: "pl", court: "ct", terrace: "ter", parkway: "pkwy", highway: "hwy", circle: "cir", square: "sq",
+  north: "n", south: "s", east: "e", west: "w", northeast: "ne", northwest: "nw", southeast: "se", southwest: "sw",
+};
+
+/** An address in a form that ignores case, punctuation, spacing and common abbreviations. */
+export function normalizeAddress(raw: string | null | undefined): string {
+  return (raw ?? "")
+    .toLowerCase()
+    .replace(/[.,#'’]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => ADDRESS_WORDS[w] ?? w)
+    .join(" ");
+}
+
+/** A unit number without "#", "Apt", "Unit" or spacing: "Apt #4B" → "4b". */
+export function normalizeUnit(raw: string | null | undefined): string {
+  return (raw ?? "")
+    .toLowerCase()
+    .replace(/^\s*(apartment|apt|unit|suite|ste|no)\.?\s*/, "")
+    .replace(/[#\s.-]/g, "");
+}
+
+export type ListingMatchReason = "url" | "address";
+
+/**
+ * The first of `others` that is the same place as `candidate`: the same normalized link, or the
+ * same address and unit. Null when none is.
+ */
+export function findMatchingListing<T extends Pick<ListingFacts, "address" | "unit" | "url">>(
+  candidate: Pick<ListingFacts, "address" | "unit" | "url">,
+  others: T[],
+): { listing: T; reason: ListingMatchReason } | null {
+  const url = normalizeListingUrl(candidate.url);
+  if (url) {
+    const byUrl = others.find((o) => normalizeListingUrl(o.url) === url);
+    if (byUrl) return { listing: byUrl, reason: "url" };
+  }
+  const address = normalizeAddress(candidate.address);
+  const unit = normalizeUnit(candidate.unit);
+  if (!address) return null;
+  const byAddress = others.find((o) => normalizeAddress(o.address) === address && normalizeUnit(o.unit) === unit);
+  return byAddress ? { listing: byAddress, reason: "address" } : null;
+}

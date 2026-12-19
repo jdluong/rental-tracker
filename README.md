@@ -14,7 +14,7 @@ Requirement status is tracked in the spec, where each P0 item has an ID and a ma
 
 | Status | P0 requirements |
 | --- | --- |
-| ✅ Done | C1 collections: create, rename, delete · L1–L6 listings: add, edit, delete, notes, one link, photos (paste or upload), no longer available · F1 custom fields · F2 labels · H1–H2 favorites (hearts, "All | ♥" tabs above the list, overall Favorites view) · V1–V6 list, map, pin details, synced selection, open in Google Maps, Street View in details (Google map only) · S1 filter and sort · S2 search (list and map show the same results) |
+| ✅ Done | C1 collections: create, rename, delete · C3 duplicate a collection · C4 copy or move a listing to another collection · L1–L6 listings: add, edit, delete, notes, one link, photos (paste or upload), no longer available · F1 custom fields · F2 labels · H1–H2 favorites (hearts, "All | ♥" tabs above the list, overall Favorites view) · V1–V6 list, map, pin details, synced selection, open in Google Maps, Street View in details (Google map only) · S1 filter and sort · S2 search (list and map show the same results) |
 | ◐ Partly | A1 access (shared password until sign-in) |
 
 | Status | P1 requirements |
@@ -23,7 +23,7 @@ Requirement status is tracked in the spec, where each P0 item has an ID and a ma
 
 | Status | Polish |
 | --- | --- |
-| ✅ Done | UI3 delete as a trash-can icon · UI8 Destinations button in the destinations color · UI9 shorter destinations card, both cards as map insets · UI11 hovering a list row highlights its pin · UI12 listing preview card in the map's top-left corner · UI13 hovering a destination row highlights its route · UI14 the destinations sheet scrolls as one · UI15 compact phone sheet with peek and expanded heights · UI16 search and sort tucked away on a phone's Map tab · UI17 bigger, easier-to-spot listing pins (white speech bubbles) · UI18 Destinations button at the bottom left on a phone · UI19 collection header with name, Add listing, Manage fields and labels and Back to home · UI20 search and filters inset on desktop · UI21 listing details as a floating, collapsible card over the map on desktop · UI22 compact details header and a named Details section · UI23 dropdown arrows inset from the edge |
+| ✅ Done | UI3 delete as a trash-can icon · UI8 Destinations button in the destinations color · UI9 shorter destinations card, both cards as map insets · UI11 hovering a list row highlights its pin · UI12 listing preview card in the map's top-left corner · UI13 hovering a destination row highlights its route · UI14 the destinations sheet scrolls as one · UI15 compact phone sheet with peek and expanded heights · UI16 search and sort tucked away on a phone's Map tab · UI17 bigger, easier-to-spot listing pins (white speech bubbles) · UI18 Destinations button at the bottom left on a phone · UI19 collection header with name, Add listing, Manage fields and labels and Back to home · UI20 search and filters inset on desktop · UI21 listing details as a floating, collapsible card over the map on desktop · UI22 compact details header and a named Details section · UI23 a ⋯ menu beside the collection name (Rename, Duplicate…, Delete…) · UI24 dropdown arrows inset from the edge |
 
 C2 (add a listing to another collection) moved to the backlog.
 

@@ -1,32 +1,18 @@
 import {
+  addLabel,
   addListing,
   backToCollection,
   closeDetails,
   createCollection,
   details,
   expect,
+  labelRow,
   listRow,
   openFieldSettings,
   showList,
   test,
 } from "./helpers";
 import type { Page } from "@playwright/test";
-
-async function addLabel(page: Page, name: string, color: string) {
-  const form = page.getByRole("form", { name: "Add label" });
-  await form.getByLabel("Name").fill(name);
-  await form.getByLabel("Color").selectOption({ label: color });
-  await form.getByRole("button", { name: "Add label" }).click();
-  await expect(labelRow(page, name)).toBeVisible();
-  await expect(form.getByLabel("Name")).toHaveValue("");
-}
-
-/** A label's row in collection settings. */
-const labelRow = (page: Page, name: string) =>
-  page
-    .getByRole("list", { name: "Labels" })
-    .getByRole("listitem")
-    .filter({ has: page.getByText(name, { exact: true }) });
 
 /** The labels shown on a listing's row in the list. */
 const rowLabels = (page: Page, title: string) => listRow(page, title).getByRole("list", { name: "Labels" }).getByRole("listitem");

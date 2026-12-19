@@ -24,9 +24,10 @@ async function Collection({ params, searchParams }: PageProps<"/c/[id]">) {
   const db = await getDb();
   const collection = await repo.getCollection(db, id);
   if (!collection) notFound();
-  const [listings, destinations] = await Promise.all([
+  const [listings, destinations, collections] = await Promise.all([
     repo.listCollectionListings(db, id),
     repo.listDestinations(db),
+    repo.listCollections(db),
   ]);
 
   return (
@@ -40,7 +41,7 @@ async function Collection({ params, searchParams }: PageProps<"/c/[id]">) {
           ← Back to home
         </Link>
         <div className="flex items-center gap-2 md:gap-3">
-          <CollectionTitle collectionId={id} name={collection.name} />
+          <CollectionTitle collectionId={id} name={collection.name} listingCount={listings.length} />
           <ButtonLink href={`/c/${id}/new`} variant="primary" className="shrink-0 max-md:px-2.5">
             + Add<span className="hidden md:inline"> listing</span>
           </ButtonLink>
@@ -58,6 +59,7 @@ async function Collection({ params, searchParams }: PageProps<"/c/[id]">) {
         listings={listings}
         initialListingId={typeof listing === "string" ? listing : null}
         destinations={destinations}
+        otherCollections={collections.filter((c) => c.id !== id).map((c) => ({ id: c.id, name: c.name }))}
       />
     </div>
   );
