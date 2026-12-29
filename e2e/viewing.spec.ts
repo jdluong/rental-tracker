@@ -220,3 +220,24 @@ test("UI21: on desktop, details open as a card over the map without moving it, a
   await details(page).getByRole("button", { name: "Expand details" }).click();
   await expect(details(page).getByText("Labels", { exact: true })).toBeVisible();
 });
+
+test("UI26: on a phone, the details header has no fold button, only a bigger close", async ({ page, isMobile }) => {
+  await createCollection(page);
+  const address = uniqueName("1 Header St");
+  await addListing(page, { address });
+  const close = details(page).getByRole("button", { name: "Close details" });
+  await expect(close).toBeVisible();
+  const fold = details(page).getByRole("button", { name: "Collapse details" });
+  if (isMobile) {
+    // Full screen, with nothing to fold to: only close, at a 44px tap size.
+    await expect(fold).toBeHidden();
+    const box = (await close.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  } else {
+    // Desktop keeps its fold button.
+    await expect(fold).toBeVisible();
+  }
+  await close.click();
+  await expect(details(page)).toBeHidden();
+});

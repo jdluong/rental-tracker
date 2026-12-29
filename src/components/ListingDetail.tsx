@@ -109,7 +109,9 @@ export function ListingDetail({
           <button
             type="button"
             onClick={onToggleCollapsed}
-            className={`${buttonClass.ghost} hidden md:inline-flex`}
+            // Desktop only: a phone's details are full screen, with nothing to fold to. max-md:hidden,
+            // not hidden + md:inline-flex, which the ghost style's own inline-flex overrides.
+            className={`${buttonClass.ghost} max-md:hidden`}
             aria-label={collapsed ? "Expand details" : "Collapse details"}
             aria-expanded={!collapsed}
             title={collapsed ? "Expand details" : "Collapse details"}
@@ -117,7 +119,13 @@ export function ListingDetail({
             <ChevronDownIcon className={`h-4 w-4 ${collapsed ? "" : "rotate-180"}`} />
           </button>
         )}
-        <button type="button" onClick={onClose} className={buttonClass.ghost} aria-label="Close details">
+        {/* Bigger on a phone (UI26), where it's the header's last button. */}
+        <button
+          type="button"
+          onClick={onClose}
+          className={`${buttonClass.ghost} max-md:-mr-1 max-md:h-11 max-md:w-11 max-md:p-0 max-md:text-[1.35rem]`}
+          aria-label="Close details"
+        >
           ✕
         </button>
         </div>
