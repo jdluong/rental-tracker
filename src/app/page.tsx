@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { getDb } from "@/db/client";
-import { countFavorites, listCollections, listDestinations } from "@/db/repo";
+import { countFavorites, countWatchMatches, listCollections, listDestinations } from "@/db/repo";
 import { NewCollectionForm } from "@/components/CollectionForms";
 import { HomeDestinations } from "@/components/HomeDestinations";
 
@@ -31,6 +31,9 @@ export default function HomePage({ searchParams }: PageProps<"/">) {
           <AddNotice searchParams={searchParams} />
         </Suspense>
         <NewCollectionForm />
+        <Suspense fallback={<div className="h-12 animate-pulse rounded-xl bg-slate-100" />}>
+          <ReviewLink />
+        </Suspense>
       </section>
       <section aria-labelledby="destinations-heading" className="min-w-0 space-y-4">
         <div>
@@ -62,6 +65,23 @@ async function AddNotice({ searchParams }: Pick<PageProps<"/">, "searchParams">)
     <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
       Create a collection first, then add the listing you shared to it.
     </p>
+  );
+}
+
+/** W4: the property manager watch's Review page, with how many matches wait there. */
+async function ReviewLink() {
+  await connection();
+  const matches = await countWatchMatches(await getDb());
+  return (
+    <Link
+      href="/review"
+      className="flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3 hover:bg-slate-50"
+    >
+      <span className="font-medium text-slate-900">Review</span>
+      <span className="text-sm text-slate-500">
+        {matches} {matches === 1 ? "match" : "matches"}
+      </span>
+    </Link>
   );
 }
 

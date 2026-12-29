@@ -19,7 +19,7 @@ Requirement status is tracked in the spec, where each P0 item has an ID and a ma
 
 | Status | P1 requirements |
 | --- | --- |
-| ✅ Done | D1 one shared list of destinations · D2 travel time from the selected listing · D3 routes on the map with their travel times, highlighted when pressed or hovered · D4 concrete destinations (a named place or address) · D6 freeway entrances ("405 N"; the 405, 5, 10 and 101: each listing routes to its nearest entrance, from OpenStreetMap ramps) · D7 trip settings · D8 quick route on a search result (its time and a highlighted route on the map, kept when the place is added) · D9 check which destinations to route to · D10 destinations panel on the map · D11 add a destination by place search, and "Filter saved…" · D12 routes calculated on request and cached · D13 destinations on the home page, beside the collections (add, filter, rename, delete) · D14 a pin for every destination on the map (press one to highlight it; tap a pin to select its row) · D15 open a destination in Google Maps · X1 fill a listing from pasted text (Claude Haiku fills the empty fields; nothing saves until Save) · X4 add a listing from Safari's share sheet (an iPhone Shortcut opens `/new?url=…`; Paste & fill; sign-in page) |
+| ✅ Done | D1 one shared list of destinations · D2 travel time from the selected listing · D3 routes on the map with their travel times, highlighted when pressed or hovered · D4 concrete destinations (a named place or address) · D6 freeway entrances ("405 N"; the 405, 5, 10 and 101: each listing routes to its nearest entrance, from OpenStreetMap ramps) · D7 trip settings · D8 quick route on a search result (its time and a highlighted route on the map, kept when the place is added) · D9 check which destinations to route to · D10 destinations panel on the map · D11 add a destination by place search, and "Filter saved…" · D12 routes calculated on request and cached · D13 destinations on the home page, beside the collections (add, filter, rename, delete) · D14 a pin for every destination on the map (press one to highlight it; tap a pin to select its row) · D15 open a destination in Google Maps · X1 fill a listing from pasted text (Claude Haiku fills the empty fields; nothing saves until Save) · X4 add a listing from Safari's share sheet (an iPhone Shortcut opens `/new?url=…`; Paste & fill; sign-in page) · W1–W5 property manager watch (Check sites reads four managers' own sites; matches wait on `/review` to add to a collection or delete for good) |
 
 | Status | Polish |
 | --- | --- |
@@ -93,6 +93,15 @@ npm run test:e2e   # builds, then drives the app in Chromium (desktop and phone 
   server points the SDK at a local stand-in (`e2e/fake-anthropic.ts`). "Paste & fill" (X4) reads the
   clipboard and fills from it in one tap; if the clipboard can't be read, the text box opens to paste
   by hand.
+- **Property manager watch (W1–W5):** the Review page (`/review`) reads property managers' own sites when
+  **Check sites** is pressed, and lists the units that meet the criteria (`src/lib/watch/criteria.ts`).
+  Each site has a reader in `src/lib/watch/readers/` that turns its page into units; the sites are listed
+  in `src/lib/watch/sites.ts`. Only pages the site's robots.txt allows are read, and a bot check or block
+  is reported as "blocked", never worked around. AppFolio (Stern) allows its listings page but not its
+  units' own pages, and cuts long amenity lists off there, so its laundry is sometimes "not stated".
+  Matches live in `watch_units`, a table of their own; a row stays after its unit is added or deleted,
+  so the unit never comes back. To remove the feature, revert its commit; the unused table is harmless.
+  The e2e tests read saved pages (`test/fixtures/watch`) through a local stand-in (`e2e/fake-sites.ts`).
 
 ## Deploying
 

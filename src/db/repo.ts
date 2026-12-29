@@ -23,6 +23,7 @@ import type { PhotoUpload } from "@/lib/photos";
 import type { Destination, NewDestination, NewFreewayDestination } from "@/lib/destinations";
 import { FREEWAY_CATEGORY, freewayLabel, freewayRefSchema } from "@/lib/freeways";
 import type { RouteResult } from "@/lib/routes";
+import type { Stated, WatchMatch, WatchUnit } from "@/lib/watch/types";
 
 export interface CollectionSummary {
   id: string;
@@ -1143,4 +1144,131 @@ export async function adoptQuickRoutes(db: Queryable, destinationId: string, pla
     "delete from quick_route_cache where abs(place_lat - $1) < $3 and abs(place_lng - $2) < $3",
     [place.lat, place.lng, ROUTE_COORD_TOLERANCE_DEG],
   );
+}
+
+// ---------- property manager watch (W3–W5) ----------
+// Its own table, apart from collections and listings. `status` moves from "match" (on the Review page)
+// to "added" or "deleted"; rows are kept so a unit never comes back.
+
+type WatchRow = {
+  id: string;
+  site: string;
+  unit_key: string;
+  url: string;
+  address: string;
+  unit: string | null;
+  rent: number | null;
+  beds: number | null;
+  baths: number | null;
+  sqft: number | null;
+  photo_url: string | null;
+  laundry: Stated;
+  dogs: Stated;
+  lat: number | null;
+  lng: number | null;
+};
+
+const toWatchMatch = (r: WatchRow): WatchMatch => ({
+  id: r.id,
+  site: r.site,
+  key: r.unit_key,
+  url: r.url,
+  address: r.address,
+  unit: r.unit,
+  rent: r.rent,
+  beds: r.beds,
+  baths: r.baths,
+  sqft: r.sqft,
+  photoUrl: r.photo_url,
+  laundry: r.laundry,
+  dogs: r.dogs,
+  lat: r.lat,
+  lng: r.lng,
+});
+
+const WATCH_COLUMNS =
+  "id, site, unit_key, url, address, unit, rent, beds, baths, sqft, photo_url, laundry, dogs, lat, lng";
+
+/** The matches waiting on the Review page, newest check first, then cheapest. */
+export async function listWatchMatches(db: Queryable): Promise<WatchMatch[]> {
+  const rows = await db.query<WatchRow>(
+    `select ${WATCH_COLUMNS} from watch_units where status = 'match' order by found_at desc, rent, address, unit, id`,
+  );
+  return rows.map(toWatchMatch);
+}
+
+export async function countWatchMatches(db: Queryable): Promise<number> {
+  const [row] = await db.query<{ n: number }>("select count(*)::int as n from watch_units where status = 'match'");
+  return row.n;
+}
+
+export async function getWatchMatch(db: Queryable, id: string): Promise<WatchMatch | null> {
+  if (!isUuid(id)) return null;
+  const [row] = await db.query<WatchRow>(
+    `select ${WATCH_COLUMNS} from watch_units where id = $1 and status = 'match'`,
+    [id],
+  );
+  return row ? toWatchMatch(row) : null;
+}
+
+/** W5: the keys of every unit ever matched, by site, whether it's waiting, added or deleted. */
+export async function listKnownWatchKeys(db: Queryable): Promise<Map<string, Set<string>>> {
+  const rows = await db.query<{ site: string; unit_key: string }>("select site, unit_key from watch_units");
+  const known = new Map<string, Set<string>>();
+  for (const r of rows) known.set(r.site, (known.get(r.site) ?? new Set()).add(r.unit_key));
+  return known;
+}
+
+/** Saves new matches and returns how many were new. A unit already known is left exactly as it is. */
+export function saveWatchMatches(db: Db, site: string, units: WatchUnit[]): Promise<number> {
+  return db.transaction(async (tx) => {
+    let saved = 0;
+    for (const u of units) {
+      const rows = await tx.query(
+        `insert into watch_units (site, unit_key, url, address, unit, rent, beds, baths, sqft, photo_url, laundry, dogs, lat, lng)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+         on conflict (site, unit_key) do nothing returning id`,
+        [site, u.key, u.url, u.address, u.unit, u.rent, u.beds, u.baths, u.sqft, u.photoUrl, u.laundry, u.dogs, u.lat, u.lng],
+      );
+      saved += rows.length;
+    }
+    return saved;
+  });
+}
+
+/** Takes a match off the Review page for good. Throws if it's already gone (e.g. handled in another tab). */
+async function closeWatchMatch(db: Queryable, id: string, status: "added" | "deleted"): Promise<void> {
+  const rows = isUuid(id)
+    ? await db.query("update watch_units set status = $2, updated_at = now() where id = $1 and status = 'match' returning id", [
+        id,
+        status,
+      ])
+    : [];
+  if (rows.length === 0) throw new NotFoundError("This unit is no longer in Review");
+}
+
+export async function deleteWatchMatch(db: Queryable, id: string): Promise<void> {
+  await closeWatchMatch(db, id, "deleted");
+}
+
+/**
+ * W5: creates a listing from a match in a collection, with its photo, and takes the match off the Review
+ * page. All or nothing, so a failure leaves the match in Review and two presses can't add it twice.
+ */
+export function addWatchMatchToCollection(
+  db: Db,
+  id: string,
+  collectionId: string,
+  facts: ListingFacts,
+  photo: PhotoUpload | null,
+): Promise<string> {
+  return db.transaction(async (tx) => {
+    await closeWatchMatch(tx, id, "added");
+    if (!(await getCollection(tx, collectionId))) throw new NotFoundError("Collection not found");
+    // Runs in this transaction instead of opening its own.
+    const nested: Db = { ...tx, transaction: (fn) => fn(tx), close: async () => {} };
+    const listingId = await createListingInCollection(nested, collectionId, facts, {}, null);
+    if (photo) await setListingPhoto(tx, listingId, photo);
+    return listingId;
+  });
 }

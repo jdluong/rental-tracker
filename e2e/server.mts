@@ -5,17 +5,22 @@
 // and Routes APIs, so the app's Google code path runs without calling a paid API. Fill from text (X1)
 // goes to a stand-in for the Anthropic API, with a fake key, so no test ever calls the real model.
 //
+// The property manager watch (W3) reads a stand-in for the managers' sites, fed by the saved pages in
+// test/fixtures/watch, so no test ever touches a live site.
+//
 // The app is built with its empty map centered on Palms, Los Angeles (see test:e2e in package.json),
 // so listings placed in tests have real freeway entrances nearby (D6).
 import { spawn } from "node:child_process";
 import { startPostgres } from "../test/postgres";
 import { startFakePlaces } from "./fake-places";
 import { startFakeAnthropic } from "./fake-anthropic";
+import { fakeSitesPort, startFakeSites } from "./fake-sites";
 
 const port = process.argv[2] ?? "3100";
 const pg = await startPostgres();
 const places = await startFakePlaces();
 const anthropic = await startFakeAnthropic();
+const sites = await startFakeSites(fakeSitesPort(Number(port)));
 const app = spawn("npx", ["next", "start", "-p", port], {
   stdio: "inherit",
   env: {
@@ -28,6 +33,7 @@ const app = spawn("npx", ["next", "start", "-p", port], {
     ANTHROPIC_API_KEY: "e2e-fake-key",
     ANTHROPIC_BASE_URL: anthropic.url,
     ANTHROPIC_AUTH_TOKEN: "",
+    WATCH_BASE_URL: sites.url,
   },
 });
 
@@ -38,6 +44,7 @@ async function stop(code: number) {
   app.kill("SIGTERM");
   places.close();
   anthropic.close();
+  sites.close();
   await pg.stop();
   process.exit(code);
 }

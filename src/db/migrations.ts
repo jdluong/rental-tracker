@@ -229,4 +229,34 @@ export const migrations: { id: string; sql: string }[] = [
         check ((kind = 'freeway') = (freeway is not null));
     `,
   },
+  {
+    // W3–W5: units the property manager watch has matched. A row stays after its unit is added to a
+    // collection or deleted, so a later check never brings it back. Deliberately unconnected to the
+    // other tables: dropping this one removes the feature's data.
+    id: "011_watch_units",
+    sql: /* sql */ `
+      create table watch_units (
+        id         uuid primary key default gen_random_uuid(),
+        site       text not null,
+        unit_key   text not null,
+        status     text not null default 'match' check (status in ('match', 'added', 'deleted')),
+        url        text not null,
+        address    text not null,
+        unit       text,
+        rent       integer,
+        beds       double precision,
+        baths      double precision,
+        sqft       integer,
+        photo_url  text,
+        -- Null: the site doesn't say.
+        laundry    text check (laundry in ('yes', 'no')),
+        dogs       text check (dogs in ('yes', 'no')),
+        lat        double precision,
+        lng        double precision,
+        found_at   timestamptz not null default now(),
+        updated_at timestamptz not null default now(),
+        unique (site, unit_key)
+      );
+    `,
+  },
 ];
