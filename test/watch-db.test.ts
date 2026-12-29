@@ -75,13 +75,13 @@ describe("W3: Check sites", () => {
     const result = await checkSitesAction();
     expect(result).toEqual({
       reports: [
-        { site: "cwp", company: "Century West (CWP)", status: "ok", unitsRead: 21, matches: 3, newMatches: 3 },
-        { site: "stern", company: "Stern", status: "ok", unitsRead: 43, matches: 7, newMatches: 7 },
+        { site: "cwp", company: "Century West (CWP)", status: "ok", unitsRead: 21, matches: 2, newMatches: 2 },
+        { site: "stern", company: "Stern", status: "ok", unitsRead: 43, matches: 1, newMatches: 1 },
         { site: "rst", company: "RST", status: "ok", unitsRead: 46, matches: 0, newMatches: 0 },
         { site: "lamanagement", company: "LA Management", status: "blocked", unitsRead: 0, matches: 0, newMatches: 0 },
       ],
     });
-    expect(await repo.countWatchMatches(state.db)).toBe(10);
+    expect(await repo.countWatchMatches(state.db)).toBe(3);
   });
 
   it("W5: units added or deleted never come back on a later check", async () => {
@@ -93,8 +93,8 @@ describe("W3: Check sites", () => {
 
     const again = await checkSitesAction();
     expect("reports" in again && again.reports.map((r) => [r.matches, r.newMatches])).toEqual([
-      [3, 0],
-      [7, 0],
+      [2, 0],
+      [1, 0],
       [0, 0],
       [0, 0],
     ]);
@@ -106,6 +106,14 @@ describe("W3/W5: saved matches", () => {
   it("W4: a match keeps everything the site gave, including what it doesn't state", async () => {
     expect(await save()).toEqual({ ...unit(), id: expect.any(String), site: "rst" });
     expect(await repo.getWatchMatch(state.db, (await save()).id)).toMatchObject({ dogs: null, laundry: "yes", baths: 1.5 });
+  });
+
+  it("W2: a saved match outside the area is hidden and not counted, but kept", async () => {
+    await save();
+    await save({ key: "far", address: "11155 Huston St, North Hollywood, CA 91601" });
+    expect(await keys()).toEqual(["rst:k1"]);
+    expect(await repo.countWatchMatches(state.db)).toBe(1);
+    expect((await repo.listKnownWatchKeys(state.db)).get("rst")).toEqual(new Set(["k1", "far"]));
   });
 
   it("W5: a deleted match never comes back, and the same key on another site is another unit", async () => {

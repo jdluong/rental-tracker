@@ -41,7 +41,7 @@ test("W3/W4: check the sites from the Review page, linked from home, and see eac
   await checkSites(page);
 
   const report = page.getByRole("list", { name: "Last check" });
-  await expect(report.getByText(/^Century West \(CWP\): 21 units read, 3 matches \(\d new\), ok$/)).toBeVisible();
+  await expect(report.getByText(/^Century West \(CWP\): 21 units read, 2 matches \(\d new\), ok$/)).toBeVisible();
   await expect(report.getByText(/^Stern: \d+ units read, \d+ matches \(\d+ new\), ok$/)).toBeVisible();
   await expect(report.getByText("RST: 46 units read, 0 matches (0 new), ok")).toBeVisible();
   // One site failing doesn't stop the others.

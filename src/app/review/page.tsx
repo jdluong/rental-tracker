@@ -17,7 +17,7 @@ export default function ReviewPage() {
         <h1 className="mt-2 text-2xl font-semibold text-slate-900">Review</h1>
         <p className="mt-1 text-sm text-slate-600">
           Units on property managers&apos; own sites with 2 bedrooms, 1.5 or more baths, rent up to $3,800, dogs
-          allowed and in-unit laundry.
+          allowed and in-unit laundry, from Culver City to Sawtelle and Century City.
         </p>
       </div>
       <Suspense fallback={<div className="h-24 animate-pulse rounded-xl bg-slate-100" />}>

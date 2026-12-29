@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { meetsCriteria, notStated } from "@/lib/watch/criteria";
+import { CRITERIA, meetsCriteria, notStated } from "@/lib/watch/criteria";
 import { appfolioReader, splitAppfolioAddress } from "@/lib/watch/readers/appfolio";
 import { readCwp, readCwpUnitPage } from "@/lib/watch/readers/cwp";
 import { readLaManagement, readLaManagementUnitPage } from "@/lib/watch/readers/lamanagement";
@@ -221,7 +221,7 @@ describe("W2: dogs wording", () => {
 });
 
 describe("W2: criteria", () => {
-  const unit = { beds: 2, baths: 1.5, rent: 3800, laundry: "yes", dogs: "yes" } as const;
+  const unit = { address: "1 Main St, Los Angeles, CA 90034", beds: 2, baths: 1.5, rent: 3800, laundry: "yes", dogs: "yes" } as const;
 
   it("W2: keeps a unit right at the limits", () => {
     expect(meetsCriteria(unit)).toBe(true);
@@ -239,6 +239,20 @@ describe("W2: criteria", () => {
     [{ laundry: "no" as const }],
   ])("W2: leaves out a unit with %o", (over) => {
     expect(meetsCriteria({ ...unit, ...over })).toBe(false);
+  });
+
+  it("W2: keeps the ZIP codes from Culver City to Sawtelle and Century City, and no others", () => {
+    const kept = (zip: string) => meetsCriteria({ ...unit, address: `90210 Main St, Los Angeles, CA ${zip}` });
+    expect(CRITERIA.zips.filter(kept)).toEqual(
+      ["90025", "90034", "90035", "90064", "90066", "90067", "90230", "90232"],
+    );
+    // North Hollywood, Encino, Beverly Hills, Brentwood, Westwood, Santa Monica
+    expect(["91601", "91436", "90212", "90049", "90024", "90404"].filter(kept)).toEqual([]);
+    expect(kept("90034-1234")).toBe(true);
+  });
+
+  it("W2: keeps an address without a ZIP code", () => {
+    expect(meetsCriteria({ ...unit, address: "10760 Rose Ave, Los Angeles" })).toBe(true);
   });
 
   it("W2: keeps and marks what the site doesn't state", () => {

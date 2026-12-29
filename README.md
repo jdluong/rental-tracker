@@ -94,7 +94,7 @@ npm run test:e2e   # builds, then drives the app in Chromium (desktop and phone 
   clipboard and fills from it in one tap; if the clipboard can't be read, the text box opens to paste
   by hand.
 - **Property manager watch (W1–W5):** the Review page (`/review`) reads property managers' own sites when
-  **Check sites** is pressed, and lists the units that meet the criteria (`src/lib/watch/criteria.ts`).
+  **Check sites** is pressed, and lists the units that meet the criteria (`src/lib/watch/criteria.ts`, including the ZIP codes to look in).
   Each site has a reader in `src/lib/watch/readers/` that turns its page into units; the sites are listed
   in `src/lib/watch/sites.ts`. Only pages the site's robots.txt allows are read, and a bot check or block
   is reported as "blocked", never worked around. AppFolio (Stern) allows its listings page but not its

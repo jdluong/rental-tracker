@@ -23,6 +23,7 @@ import type { PhotoUpload } from "@/lib/photos";
 import type { Destination, NewDestination, NewFreewayDestination } from "@/lib/destinations";
 import { FREEWAY_CATEGORY, freewayLabel, freewayRefSchema } from "@/lib/freeways";
 import type { RouteResult } from "@/lib/routes";
+import { inArea } from "@/lib/watch/criteria";
 import type { Stated, WatchMatch, WatchUnit } from "@/lib/watch/types";
 
 export interface CollectionSummary {
@@ -1189,17 +1190,19 @@ const toWatchMatch = (r: WatchRow): WatchMatch => ({
 const WATCH_COLUMNS =
   "id, site, unit_key, url, address, unit, rent, beds, baths, sqft, photo_url, laundry, dogs, lat, lng";
 
-/** The matches waiting on the Review page, newest check first, then cheapest. */
+/**
+ * The matches waiting on the Review page, newest check first, then cheapest. Ones outside the area (W2)
+ * are hidden, not deleted: widening the area brings them back.
+ */
 export async function listWatchMatches(db: Queryable): Promise<WatchMatch[]> {
   const rows = await db.query<WatchRow>(
     `select ${WATCH_COLUMNS} from watch_units where status = 'match' order by found_at desc, rent, address, unit, id`,
   );
-  return rows.map(toWatchMatch);
+  return rows.map(toWatchMatch).filter((m) => inArea(m.address));
 }
 
 export async function countWatchMatches(db: Queryable): Promise<number> {
-  const [row] = await db.query<{ n: number }>("select count(*)::int as n from watch_units where status = 'match'");
-  return row.n;
+  return (await listWatchMatches(db)).length;
 }
 
 export async function getWatchMatch(db: Queryable, id: string): Promise<WatchMatch | null> {

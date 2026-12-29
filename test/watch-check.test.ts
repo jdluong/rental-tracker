@@ -27,25 +27,23 @@ afterEach(() => {
 });
 
 describe("W3: checking one site", () => {
-  it("W1/W2: reads unit pages only for units that otherwise match, and drops the ones with shared laundry", async () => {
+  it("W1/W2: reads unit pages only for units that otherwise match (1033 is outside the area), and drops the ones with shared laundry", async () => {
     const s = cwp();
     const { report, found } = await checkSite(site("cwp"), new Set(), s.fetchHtml);
-    expect(s.unitPages()).toEqual(["1028", "1033", "1197", "1365", "1460", "1466", "2188"]);
+    expect(s.unitPages()).toEqual(["1028", "1197", "1365", "1460", "1466", "2188"]);
     expect(found.map((u) => [u.key, u.laundry, u.dogs])).toEqual([
       ["1466", null, "yes"],
       ["1197", null, "yes"],
-      ["1033", null, "yes"],
     ]);
-    expect(report).toMatchObject({ status: "ok", unitsRead: 21, matches: 3 });
+    expect(report).toMatchObject({ status: "ok", unitsRead: 21, matches: 2 });
   });
 
   it("W5: a known unit isn't returned again or its page fetched, but still counts as a match", async () => {
     const s = cwp();
-    const { report, found } = await checkSite(site("cwp"), new Set(["1466", "1197"]), s.fetchHtml);
-    expect(found.map((u) => u.key)).toEqual(["1033"]);
+    const { report, found } = await checkSite(site("cwp"), new Set(["1466"]), s.fetchHtml);
+    expect(found.map((u) => u.key)).toEqual(["1197"]);
     expect(s.unitPages()).not.toContain("1466");
-    expect(s.unitPages()).not.toContain("1197");
-    expect(report.matches).toBe(3);
+    expect(report.matches).toBe(2);
   });
 
   it("W1: Stern's unit pages, which its robots.txt disallows, are never fetched", async () => {
@@ -75,7 +73,7 @@ describe("W3: checking one site", () => {
   it("W3: a unit page that fails is left for the next check, and the other units are kept", async () => {
     const s = cwp({ "1466": new Error("500") });
     const { report, found } = await checkSite(site("cwp"), new Set(), s.fetchHtml);
-    expect(found.map((u) => u.key)).toEqual(["1197", "1033"]);
+    expect(found.map((u) => u.key)).toEqual(["1197"]);
     expect(report).toMatchObject({ status: "error", note: "1 unit page couldn't be read; the next check tries again" });
   });
 
